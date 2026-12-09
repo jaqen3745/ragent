@@ -196,6 +196,9 @@ public class AIModelProperties {
          * 是否支持思考链功能
          */
         private Boolean supportsThinking = false;
+
+        /** 模型和端点是否支持 response_format 的 json_schema 模式。 */
+        private boolean supportsJsonSchema;
     }
 
     /**

@@ -17,6 +17,7 @@
 
 package com.nageoffer.ai.ragent.rag.core.intent;
 
+import com.nageoffer.ai.ragent.framework.convention.ChatRequest;
 import com.nageoffer.ai.ragent.infra.chat.LLMService;
 import com.nageoffer.ai.ragent.rag.config.OrchestrationProperties;
 import com.nageoffer.ai.ragent.rag.core.prompt.PromptTemplateLoader;
@@ -135,6 +136,25 @@ class DefaultIntentClassifierTest {
 
         assertEquals(1, scores.size());
         assertEquals(0.8, scores.get(0).getScore());
+    }
+
+    @Test
+    void requestsStrictJsonSchemaAndReadsWrappedScores() {
+        stubSingleKbCandidate();
+        when(llmService.chat(any())).thenReturn("""
+                {"results":[{"id":"kb-return","score":0.91,"reason":"退换货"}]}
+                """);
+
+        List<NodeScore> scores = classifier.classifyTargets("收到的耳机能换货吗");
+
+        assertEquals(1, scores.size());
+        assertEquals("kb-return", scores.get(0).getNode().getId());
+        assertEquals(0.91, scores.get(0).getScore());
+        ArgumentCaptor<ChatRequest> captor = ArgumentCaptor.forClass(ChatRequest.class);
+        verify(llmService).chat(captor.capture());
+        Map<String, Object> responseFormat = captor.getValue().getResponseFormat();
+        assertEquals("json_schema", responseFormat.get("type"));
+        assertEquals(true, ((Map<?, ?>) responseFormat.get("json_schema")).get("strict"));
     }
 
     @Test

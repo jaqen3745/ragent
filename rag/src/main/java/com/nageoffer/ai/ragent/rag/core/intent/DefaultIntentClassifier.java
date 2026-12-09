@@ -62,6 +62,26 @@ import static com.nageoffer.ai.ragent.rag.constant.RAGConstant.INTENT_CLASSIFIER
 @RequiredArgsConstructor
 public class DefaultIntentClassifier implements IntentClassifier, IntentNodeRegistry {
 
+    private static final Map<String, Object> RESPONSE_FORMAT = Map.of(
+            "type", "json_schema",
+            "json_schema", Map.of(
+                    "name", "intent_classification",
+                    "strict", true,
+                    "schema", Map.of(
+                            "type", "object",
+                            "properties", Map.of("results", Map.of(
+                                    "type", "array",
+                                    "items", Map.of(
+                                            "type", "object",
+                                            "properties", Map.of(
+                                                    "id", Map.of("type", "string"),
+                                                    "score", Map.of("type", "number", "minimum", 0, "maximum", 1),
+                                                    "reason", Map.of("type", "string")),
+                                            "required", List.of("id", "score", "reason"),
+                                            "additionalProperties", false))),
+                            "required", List.of("results"),
+                            "additionalProperties", false)));
+
     private final LLMService llmService;
     private final IntentNodeMapper intentNodeMapper;
     private final PromptTemplateLoader promptTemplateLoader;
@@ -181,6 +201,7 @@ public class DefaultIntentClassifier implements IntentClassifier, IntentNodeRegi
                 .temperature(0.1D)
                 .topP(0.3D)
                 .thinking(false)
+                .responseFormat(RESPONSE_FORMAT)
                 .build();
 
         // 标准档调用；调用失败或 JSON 非法均返回空意图（下游把空意图当作"无意图"兜底）
@@ -217,7 +238,6 @@ public class DefaultIntentClassifier implements IntentClassifier, IntentNodeRegi
         if (root.isJsonArray()) {
             arr = root.getAsJsonArray();
         } else if (root.isJsonObject() && root.getAsJsonObject().has("results")) {
-            // 容错：如果模型外面又包了一层 { "results": [...] }
             arr = root.getAsJsonObject().getAsJsonArray("results");
         } else {
             throw new IllegalArgumentException("LLM 返回了非预期的 JSON 格式");
@@ -250,7 +270,7 @@ public class DefaultIntentClassifier implements IntentClassifier, IntentNodeRegi
     /**
      * 构造给 LLM 的 Prompt：
      * - 列出当前编排模式可用的【候选叶子节点】的 id / 路径 / 描述 / 示例问题
-     * - 要求 LLM 只在这些 id 中选择，输出 JSON 数组：[{"id": "...", "score": 0.9, "reason": "..."}]
+     * - 要求 LLM 只在这些 id 中选择，并在 JSON 对象的 results 数组中返回打分
      * - 特别强调：如果问题里只提到 "OA系统"，不要选 "保险系统" 的分类
      * - 每个节点都带 type 标识，模板据此区分知识库检索和系统交互
      */

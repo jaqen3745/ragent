@@ -25,6 +25,7 @@ import lombok.Builder.Default;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 通用大模型请求对象
@@ -98,6 +99,9 @@ public class ChatRequest {
      * </p>
      */
     private Integer maxTokens;
+
+    /** 可选的结构化输出格式，仅由支持该格式的模型适配器发送。 */
+    private Map<String, Object> responseFormat;
 
     /**
      * 可选：是否启用「思考模式」开关

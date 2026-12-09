@@ -25,6 +25,7 @@ import com.nageoffer.ai.ragent.infra.model.ModelTarget;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -197,6 +198,21 @@ class ChatRequestThinkingParamTest {
         assertEquals("test-model", body.get("model").getAsString());
         assertEquals(0D, body.get("temperature").getAsDouble());
         assertEquals(1, body.getAsJsonArray("messages").size());
+    }
+
+    @Test
+    void responseFormatRequiresBothModelSupportAndARequest() {
+        BaiLianChatClient client = new BaiLianChatClient();
+        ModelTarget target = target();
+        ChatRequest request = request(false);
+        request.setResponseFormat(Map.of("type", "json_schema", "json_schema", Map.of("strict", true)));
+
+        assertFalse(client.buildRequestBody(request, target, false).has("response_format"));
+        target.candidate().setSupportsJsonSchema(true);
+        JsonObject format = client.buildRequestBody(request, target, false).getAsJsonObject("response_format");
+        assertEquals("json_schema", format.get("type").getAsString());
+        assertTrue(format.getAsJsonObject("json_schema").get("strict").getAsBoolean());
+        assertFalse(client.buildRequestBody(request(false), target, false).has("response_format"));
     }
 
     private JsonObject buildBody(AbstractOpenAIStyleChatClient client, Boolean thinking) {

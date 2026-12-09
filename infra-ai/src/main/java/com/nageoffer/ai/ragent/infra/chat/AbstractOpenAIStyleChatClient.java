@@ -279,6 +279,9 @@ public abstract class AbstractOpenAIStyleChatClient implements ChatClient {
         if (request.getMaxTokens() != null) {
             body.addProperty("max_tokens", request.getMaxTokens());
         }
+        if (request.getResponseFormat() != null && target.candidate().isSupportsJsonSchema()) {
+            body.add("response_format", gson.toJsonTree(request.getResponseFormat()));
+        }
 
         customizeRequestBody(body, request);
         return body;
