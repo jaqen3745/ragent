@@ -1,0 +1,6 @@
+__pycache__/
+*.class
+*.log
+*.jsonl
+*.env
+results/
