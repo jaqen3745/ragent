@@ -1,4 +1,4 @@
-"""检索入口，对应 Java 的 KnowledgeSearchFacade。"""
+"""检索入口。"""
 
 from collections.abc import Sequence
 
@@ -10,7 +10,7 @@ from ragent_agent.retrieval.render import render_evidence
 from ragent_agent.retrieval.repository import KIND_KB, RetrievalRepository
 from ragent_agent.retrieval.rewrite import Rewritten, normalize_terms, rewrite, split_by_rule
 from ragent_agent.retrieval.settings import RetrievalSettings
-from ragent_agent.retrieval.types import Evidence, SubQuestion
+from ragent_agent.retrieval.types import Evidence, IntentNode, SubQuestion
 from ragent_agent.tracing import DISABLED, Tracing
 
 EMPTY_RESULT = "未在知识库中检索到与该问题相关的内容。"
@@ -31,8 +31,7 @@ class KnowledgeSearch:
             rewritten = await self.rewrite(query)
             self._tracing.content(span, input=query, output=[rewritten.question, *rewritten.sub_questions])
         with self._tracing.span("intent_resolve", "chain") as span:
-            leaves, nodes = await self._repository.intent_leaves(KIND_KB)
-            subs = await classify_all(self._router, rewritten.sub_questions, leaves)
+            subs, nodes = await self._classify(rewritten)
             self._tracing.content(span, input=rewritten.sub_questions, output=[_summarize(sub) for sub in subs])
         if self._settings.guidance:
             options = self._settings.guidance_max_options
@@ -46,6 +45,15 @@ class KnowledgeSearch:
             return EMPTY_RESULT
         rules = answer_rules(subs, evidence)
         return render_evidence(chunks, rules, include_doc_name=self._settings.include_doc_name)
+
+    async def retrieve(self, query: str) -> tuple[list[SubQuestion], list[Evidence]]:
+        """只检索，给评测用。不走歧义引导，否则会没有分块可评。"""
+        subs, _ = await self._classify(await self.rewrite(query))
+        return subs, await self._engine.retrieve(subs)
+
+    async def _classify(self, rewritten: Rewritten) -> tuple[list[SubQuestion], dict[str, IntentNode]]:
+        leaves, nodes = await self._repository.intent_leaves(KIND_KB)
+        return await classify_all(self._router, rewritten.sub_questions, leaves), nodes
 
     async def rewrite(self, query: str) -> Rewritten:
         question = normalize_terms(query, await self._repository.term_mappings())

@@ -14,10 +14,8 @@ from psycopg_pool import AsyncConnectionPool
 
 from ragent_agent.config import load_settings
 from ragent_agent.llm.router import ModelRouter
-from ragent_agent.retrieval.engine import RetrievalEngine
 from ragent_agent.retrieval.facade import KnowledgeSearch
-from ragent_agent.retrieval.intent import classify_all
-from ragent_agent.retrieval.repository import KIND_KB, RetrievalRepository
+from ragent_agent.retrieval.repository import RetrievalRepository
 from ragent_agent.retrieval.settings import RetrievalSettings
 
 BASELINE = json.loads((Path(__file__).parents[1] / "fixtures/java/retrieval.json").read_text(encoding="utf-8"))
@@ -37,13 +35,10 @@ async def collect() -> dict:
         await http.get(f"{MODEL_URL}/_requests")
         repository, router = RetrievalRepository(pool), ModelRouter(settings.ai, http)
         search = KnowledgeSearch(repository, router, options)
-        engine = RetrievalEngine(repository, router, options)
         for case in BASELINE:
             question = case["question"]
             text = await search.search(question)
-            leaves, _ = await repository.intent_leaves(KIND_KB)
-            subs = await classify_all(router, (await search.rewrite(question)).sub_questions, leaves)
-            evidence = await engine.retrieve(subs)
+            subs, evidence = await search.retrieve(question)
             requests = (await http.get(f"{MODEL_URL}/_requests")).json()
             out[question] = {
                 "text": text,

@@ -40,6 +40,7 @@ class Services:
     store: ConversationStore
     chat: ChatService
     factory: AgentFactory
+    search: KnowledgeSearch
     tasks: TaskManager
 
 
@@ -65,10 +66,10 @@ async def open_services(settings: Settings):
         memory = MemoryService(
             MemoryRepository(pool, ids), MemoryJudge(pool, plain, limits.memory_max), redis, ids, limits
         )
+        search = KnowledgeSearch(repository, router, retrieval, tracing)
         factory = AgentFactory(
             pool=pool, model=model, memory=memory, compactor=Compactor(pool, ids, plain, limits), settings=settings.agent, repository=repository,
-            search=KnowledgeSearch(repository, router, retrieval, tracing),
-            mcp=McpServers(settings.agent.mcp.servers), tracing=tracing,
+            search=search, mcp=McpServers(settings.agent.mcp.servers), tracing=tracing,
         )
         chat = ChatService(
             pool=pool, ids=ids, store=store, tasks=tasks, factory=factory, memory=memory,
@@ -78,7 +79,7 @@ async def open_services(settings: Settings):
         tasks.start()
         log.info("Agent 服务就绪, 模型: %s, 机器号: %s-%s", settings.agent.chat.model, ids.datacenter_id, ids.worker_id)
         try:
-            yield Services(settings, pool, redis, store, chat, factory, tasks)
+            yield Services(settings, pool, redis, store, chat, factory, search, tasks)
         finally:
             await chat.drain()
             await tasks.close()

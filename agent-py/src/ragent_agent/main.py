@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from ragent_agent.api import chat
+from ragent_agent.api import chat, evaluation
 from ragent_agent.api.deps import envelope
 from ragent_agent.auth import NotLoggedIn
 from ragent_agent.config import load_settings
@@ -33,6 +33,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title="ragent-agent", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings = settings
     app.include_router(chat.router)
+    app.include_router(evaluation.router)
 
     @app.get("/healthz")
     async def healthz():

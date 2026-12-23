@@ -22,7 +22,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nageoffer.ai.ragent.agent.config.AgentProperties;
-import com.nageoffer.ai.ragent.agent.config.ConditionalOnAgentEngine;
 import com.nageoffer.ai.ragent.framework.errorcode.BaseErrorCode;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import com.nageoffer.ai.ragent.framework.exception.ServiceException;
@@ -47,7 +46,6 @@ import java.util.concurrent.TimeUnit;
  */
 @Slf4j
 @Component
-@ConditionalOnAgentEngine
 public class AgentServiceClient {
 
     private static final MediaType JSON = MediaType.get("application/json");
@@ -90,7 +88,17 @@ public class AgentServiceClient {
     }
 
     public <T> T get(String path, Class<T> type, String token) {
-        JsonNode data = readResult(execute(callClient.newCall(request(path, token).build())));
+        return convert(path, readResult(execute(callClient.newCall(request(path, token).build()))), type);
+    }
+
+    /**
+     * 等到有结果为止，不设总时限：耗时取决于 Python 侧的模型调用，那边有自己的超时
+     */
+    public <T> T post(String path, Object body, Class<T> type, String token) {
+        return convert(path, readResult(execute(streamClient.newCall(post(path, body, token)))), type);
+    }
+
+    private <T> T convert(String path, JsonNode data, Class<T> type) {
         try {
             return objectMapper.treeToValue(data, type);
         } catch (JsonProcessingException e) {
