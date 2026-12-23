@@ -32,7 +32,8 @@ async def collect() -> tuple[dict, dict[str, list[dict]]]:
         for _ in range(40):
             for span in (await http.get(f"{MODEL_URL}/_spans")).json():
                 traces.setdefault(span["trace"], []).append(span)
-            if sum(any(s["parent"] is None for s in t) for t in traces.values()) >= 6:
+            roots = {s["attributes"].get("ragent.task.id") for t in traces.values() for s in t if s["parent"] is None}
+            if {m["taskId"] for m in meta.values()} <= roots:
                 break
             await asyncio.sleep(0.25)
     return meta, traces
@@ -82,6 +83,7 @@ def test_final_answer_and_failures_are_marked(collected):
     assert purposes(spans) == ["final_answer"] + ["main"] * 10
     root, spans = runs[meta["model_error"]["taskId"]]
     assert root["attributes"]["ragent.run.outcome"] == "failed"
+    assert root["attributes"]["langfuse.observation.level"] == "ERROR"
     assert any(s["error"] for s in spans)
 
 
@@ -90,3 +92,9 @@ def test_blocked_question_leaves_no_trace(collected):
     text = json.dumps([spans for _, spans in runs.values()], ensure_ascii=False)
     assert GUARD_BLOCKED not in text
     assert "input_guard" not in text
+
+
+def test_no_empty_learn_traces(collected):
+    """没攒够发言时不学习，不该留下空链路。"""
+    _, runs = collected
+    assert all(len(spans) > 1 for _, spans in runs.values())

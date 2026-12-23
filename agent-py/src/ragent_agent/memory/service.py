@@ -4,6 +4,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from enum import Enum
 
@@ -88,9 +89,9 @@ class MemoryService:
         """按用户这句话立刻整理。这是用户的明确要求，撞上后台学习时等一会儿，不直接放弃。"""
         return await self._exclusive(user_id, lambda: self._flush(user_id, message_id), wait=_FLUSH_WAIT_SECONDS)
 
-    async def learn(self, user_id: str) -> Outcome:
-        """后台学习，攒够几句才真正调用模型。"""
-        return await self._exclusive(user_id, lambda: self._learn(user_id))
+    async def learn(self, user_id: str, around: Callable[[], AbstractContextManager] = nullcontext) -> Outcome:
+        """后台学习，攒够几句才真正调用模型。around 只包住真正学习的那一段。"""
+        return await self._exclusive(user_id, lambda: self._learn(user_id, around))
 
     async def _exclusive(
         self, user_id: str, work: Callable[[], Awaitable[Outcome]], wait: float = 0
@@ -127,7 +128,7 @@ class MemoryService:
 
         return await self._judge_and_commit(user_id, judge, commit)
 
-    async def _learn(self, user_id: str) -> Outcome:
+    async def _learn(self, user_id: str, around: Callable[[], AbstractContextManager]) -> Outcome:
         repository = self._repository
         exists, position = await repository.cursor(user_id)
         if not exists:
@@ -146,7 +147,8 @@ class MemoryService:
         async def commit(edit: MemoryEdit) -> bool:
             return await repository.commit_background(user_id, position, batch[-1].id, edit)
 
-        return await self._judge_and_commit(user_id, judge, commit)
+        with around():
+            return await self._judge_and_commit(user_id, judge, commit)
 
     def _plan(self, active, decisions: list[Decision], explanation: str) -> tuple[MemoryEdit, str]:
         return plan_edit(active, decisions, self._limits.memory_max), explanation

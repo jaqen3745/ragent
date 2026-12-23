@@ -1,6 +1,6 @@
-# LangFuse 链路追踪（Agent 模式）
+# LangFuse 链路追踪
 
-本目录提供 LangFuse v4 的本机自托管编排，用于观测 Agent 模式的执行现场：模型每一轮实际看到的完整上下文、ReAct 轮次、每次模型调用的 token 与耗时、每批工具的批区间，以及批内**每个工具各自的**起止、耗时、状态与入参出参。
+本目录提供 LangFuse v4 的本机自托管编排，用于观测 Agent 的执行现场：模型每一轮实际看到的完整上下文、每次模型调用的 token 与耗时、检索各阶段，以及每个工具的耗时、状态与入参出参。
 
 ## 启动
 
@@ -36,43 +36,41 @@ lsof -i :9090 -i :9099 -i :5432 -i :6379 -i :9000 -i :9001
 
 ## 应用侧接入
 
-`application.yaml` 里的追踪总开关默认关闭、内容采集默认开启，密钥已经和编排里的 `LANGFUSE_INIT_*` 对齐。起栈后只需打开追踪：
+追踪由 `agent-py` 上报，Java 不参与。`application.yaml` 里总开关默认关闭、内容采集默认开启，密钥已经和编排里的 `LANGFUSE_INIT_*` 对齐，起栈后只需打开追踪：
 
 ```bash
-AGENT_TRACE_ENABLED=true \
-RAGENT_ENGINE_TYPE=agent \
-java -jar bootstrap/target/ragent.jar
+cd agent-py
+AGENT_TRACE_ENABLED=true uv run uvicorn ragent_agent.main:app --port 9091
 ```
 
-此时 Input / Output 会随 trace 一起上报，无需再额外配置内容开关。环境变量在 Spring 的松散绑定里优先于配置文件，IDE Run Configuration 也遵循同一规则。
-
-只想看骨架（轮次、批区间、逐工具耗时与状态、token）时显式关闭内容采集：
+只想看骨架（步骤、耗时、状态、token）时关闭内容采集，提问、回答、工具的入参和结果都不会上报：
 
 ```bash
-AGENT_TRACE_ENABLED=true \
-AGENT_TRACE_CAPTURE_CONTENT=false \
-RAGENT_ENGINE_TYPE=agent \
-java -jar bootstrap/target/ragent.jar
+AGENT_TRACE_ENABLED=true AGENT_TRACE_CAPTURECONTENT=false uv run uvicorn ragent_agent.main:app --port 9091
 ```
 
-四层节点仍会成树，只是 Input / Output 不记录业务内容。
-
-问一个会调工具的问题，Trace 立刻出现在 LangFuse 的 Tracing 页，树形是这样：
+问一个要查知识库的问题，几秒后在 Tracing 页能看到：
 
 ```
-invoke_agent ragent          根节点带本轮问题与最终回答
-├─ reasoning                 ragent.react.round_index=1
-│  └─ chat                   模型输入输出
-├─ tool_batch                按 callIndex 排序的批次清单与结果
-│  ├─ execute_tool A         A 自己的入参、结果、状态与真实耗时
-│  └─ execute_tool B         B 自己的那一份
-└─ reasoning                 ragent.react.round_index=2
-   └─ chat
+ragent.run.ask                    根节点，带本轮问题与最终回答
+└─ agent run
+   ├─ chat 模型名                  模型输入输出与 token
+   ├─ search_knowledge            工具，带入参与结果
+   │  ├─ query_rewrite            改写
+   │  ├─ intent_resolve           意图识别
+   │  ├─ guidance                 歧义判断
+   │  └─ retrieve #1              第 1 个子问题的检索，下面是 embedding 和 rerank
+   └─ chat 模型名
 ```
 
-轮次、callId、batchId 都在属性里而不在名字里，所以 `reasoning` / `tool_batch` 这两个名字是固定的，可以直接按名字聚合耗时。同名工具并行时靠 `gen_ai.tool.call.id` 与 `ragent.tool.call_index` 区分。按 `langfuse.session.id` 过滤即按会话过滤，它就是库里的 conversationId。
+- 根节点有三种：`ragent.run.ask` 提问，`ragent.run.confirm_resume` 用户点了同意或拒绝之后，`ragent.run.learn` 后台整理长期记忆（没攒够发言时不产生）。
+- 会话就是库里的 conversationId，在 Sessions 页能看到同一会话的全部运行。
+- 运行失败时根节点是 ERROR，用 `level:ERROR` 过滤。
+- 等用户确认的写操作会先留下一个没有结果的工具节点，用户同意后真正执行的那次在 `ragent.run.confirm_resume` 里。
+- 被输入审核拦下的提问不产生链路。
+- Langfuse 连不上时不影响对话，这段时间的链路会丢，日志里有告警。
 
-内容开关只对**新产生的** trace 生效，改完不会回填已有的那些。
+内容开关只对新产生的链路生效。
 
 ## 六个容器一个都砍不掉
 

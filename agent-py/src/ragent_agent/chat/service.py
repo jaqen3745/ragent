@@ -168,16 +168,18 @@ class ChatService:
                 content = await self._settle(run, bridge, outcome)
                 result = "failed" if outcome.broken else "interrupted" if run.cancelled else "completed"
                 span.set_attribute("ragent.run.outcome", result)
+                if outcome.broken:
+                    # 列表里只看得到根节点，不标的话找不出失败的对话
+                    span.set_attribute("langfuse.observation.level", "ERROR")
                 self._tracing.content(span, input=run.inputs.get("user_prompt"), output=content)
         except Exception:
             log.exception("Agent 运行收尾失败, taskId: %s", run.task_id)
         finally:
             await self._tasks.unregister(run.task_id)
             run.stream.close()
-        # 用户已经拿到答复，学习失败不影响他
-        with self._tracing.run("learn", user_id=run.user_id, conversation_id=run.conversation_id, task_id="",
-                               reply_to=""):
-            await self._memory.learn(run.user_id)
+        # 用户已经拿到答复，学习失败不影响他。多数时候没攒够不用学，那就不留链路
+        await self._memory.learn(run.user_id, lambda: self._tracing.run(
+            "learn", user_id=run.user_id, conversation_id=run.conversation_id, task_id="", reply_to=""))
 
     async def _drive(self, run: Run, bridge: EventBridge, deps: RunDeps) -> Outcome:
         """跑完一轮。不管怎么结束，都要拿到到目前为止的消息，下一轮才接得上。"""
