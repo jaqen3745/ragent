@@ -90,6 +90,14 @@ def test_lines_do_not_stick_together(parse, data):
     assert chunk(parse(data.encode()), budget)[0].content == "全额退\n\n扣除折旧\n\n第一行\n\n第二行\n\n家电\n\n数码"
 
 
+@pytest.mark.parametrize("font", ['', 'font-family="没有这种字体"', 'style="font-family:Arial"'])
+def test_svg_text_is_drawn_whatever_font_it_asks_for(font):
+    def draw(text: str) -> bytes:
+        return rasterize(f'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="60"><text x="9" y="40" {font}>{text}</text></svg>'.encode())
+
+    assert draw("退款流程") != draw("")
+
+
 def test_svg_size_is_limited():
     huge = b'<svg xmlns="http://www.w3.org/2000/svg" width="90000" height="90000"><rect width="9" height="9"/></svg>'
     assert png_size(rasterize(huge)) == (1600, 1600)

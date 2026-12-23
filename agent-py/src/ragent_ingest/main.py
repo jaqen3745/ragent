@@ -82,7 +82,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/ingest/v1/embeddings", dependencies=[Depends(authorize)])
     async def embeddings(body: EmbeddingRequest):
-        return ok({"vectors": await embed(app.state.router, body.texts, body.vector)})
+        return ok({"vectors": [vector async for vector in embed(app.state.router, body.texts, body.vector)]})
 
     @app.post("/ingest/v1/pipelines/validate", dependencies=[Depends(authorize)])
     async def validate(request: Request):

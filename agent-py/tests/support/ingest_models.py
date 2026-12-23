@@ -34,8 +34,8 @@ class Control:
 
 
 def vector(text: str, dimension: int) -> list[float]:
-    seed = hashlib.sha256(text.encode()).digest()
-    return [seed[i % 32] / 255 + i % 7 / 10 for i in range(dimension)]
+    seed = [round(byte / 255, 4) for byte in hashlib.sha256(text.encode()).digest()]
+    return (seed * (dimension // 32 + 1))[:dimension]
 
 
 def create_app(port: int) -> FastAPI:

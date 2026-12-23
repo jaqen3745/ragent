@@ -56,15 +56,16 @@ class Pipeline:
             chunks = await self._process(request, processing, source, kind, parsed, steps)
         else:
             chunks = await self._chunk(parsed.blocks, request, steps)
+        origin = {"source_file": source.name} if source.name.strip() else {}
         async with steps.step("embed"):
-            vectors = await embed(self._router, [item.embedding_text for item in chunks], request.vector)
-
+            # 边算边发，不攒着
+            items = iter(chunks)
+            async for vector in embed(self._router, [item.embedding_text for item in chunks], request.vector):
+                item = next(items)
+                await emit({"type": "chunk", "index": item.index, "content": item.content, "embeddingText": item.embedding_text,
+                            "metadata": item.metadata | origin, "vector": vector})
         for asset in parsed.assets:
             await emit({"type": "asset", "key": asset.key, "mime": asset.mime, "data": base64.b64encode(asset.data).decode()})
-        origin = {"source_file": source.name} if source.name.strip() else {}
-        for item, vector in zip(chunks, vectors, strict=True):
-            await emit({"type": "chunk", "index": item.index, "content": item.content, "embeddingText": item.embedding_text,
-                        "metadata": item.metadata | origin, "vector": vector})
         await emit({"type": "done", "parser": parsed.parser, "chunkCount": len(chunks)})
         log.info("文档处理完成, 文档: %s, 类型: %s, 解析器: %s, 分块: %s, 图片: %s, 耗时: %s", request.document_id,
                  request.mime_type, parsed.parser, len(chunks), len(parsed.assets), steps.summary())

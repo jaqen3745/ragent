@@ -5,7 +5,7 @@
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -158,16 +158,14 @@ class ModelRouter:
 
         return await self._first_success("向量", [self._embedding_target(model_id)], call)
 
-    async def embed_many(self, texts: Sequence[str], model_id: str) -> list[list[float]]:
-        """入库用，一篇文档可能有几百段。不走熔断，遇到抖动就等一等再试，免得整篇重来。"""
+    async def embed_batches(self, texts: Sequence[str], model_id: str) -> AsyncIterator[list[list[float]]]:
+        """入库用，算好一批给一批，大文档有几万段，攒在内存里放不下。不走熔断，遇到抖动就等一等再试，免得整篇重来。"""
         target = self._embedding_target(model_id)
         if target.provider is None:
             raise ModelCallError(f"供应商没有配置: {target.candidate.provider}")
         size = _EMBEDDING_BATCH.get(target.candidate.provider, _DEFAULT_EMBEDDING_BATCH)
-        vectors: list[list[float]] = []
         for start in range(0, len(texts), size):
-            vectors += await self._embed_batch(target, texts[start:start + size])
-        return vectors
+            yield await self._embed_batch(target, texts[start:start + size])
 
     async def _embed_batch(self, target: _Target, texts: Sequence[str]) -> list[list[float]]:
         body = {

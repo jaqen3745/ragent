@@ -33,6 +33,11 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class PgVectorStoreService implements VectorStoreService {
 
+    /**
+     * 每批写几条。向量转成文本有十几 KB，几万条拼成一批会撑爆内存
+     */
+    private static final int WRITE_BATCH = 500;
+
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
 
@@ -45,7 +50,7 @@ public class PgVectorStoreService implements VectorStoreService {
         // noinspection SqlDialectInspection,SqlNoDataSourceInspection
         jdbcTemplate.batchUpdate(
                 "INSERT INTO t_knowledge_vector (id, collection_name, content, metadata, embedding) VALUES (?, ?, ?, ?::jsonb, ?::vector)",
-                chunks, chunks.size(), (ps, chunk) -> {
+                chunks, WRITE_BATCH, (ps, chunk) -> {
                     ps.setString(1, chunk.chunkId());
                     ps.setString(2, collectionName);
                     ps.setString(3, chunk.content());

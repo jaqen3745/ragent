@@ -14,6 +14,9 @@ from ragent_ingest.text import has_text, strip
 
 MAX_SVG_WIDTH = 1600
 MAX_SVG_HEIGHT = 8000
+# 只求文字看得清，不管 SVG 自己写的字体：机器上没有那种字体时，整段文字会直接消失。
+# 用排在前面的、机器上有的那个；镜像里装的是文泉驿
+_FONTS = "* { font-family: 'Noto Sans CJK SC', 'WenQuanYi Micro Hei', 'Microsoft YaHei', 'PingFang SC' !important }"
 _LENGTH = re.compile(r"\s*([\d.]+)\s*(px)?\s*$")
 
 
@@ -35,7 +38,8 @@ def rasterize(svg: bytes) -> bytes:
         width, height = _size(root)
         scale = min(1.0, MAX_SVG_WIDTH / width, MAX_SVG_HEIGHT / height)
         png = resvg_py.svg_to_bytes(
-            svg_string=etree.tostring(root, encoding="unicode"), background="white", width=max(1, round(width * scale))
+            svg_string=etree.tostring(root, encoding="unicode"), background="white", width=max(1, round(width * scale)),
+            style_sheet=_FONTS,
         )
     except Exception as e:
         raise ClientError(f"SVG 图片打不开：{e}") from e

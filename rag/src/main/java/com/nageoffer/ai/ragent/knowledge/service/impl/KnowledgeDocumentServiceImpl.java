@@ -230,14 +230,20 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
             log.warn("文档不在分块状态，跳过分块任务, docId={}", docId);
             return;
         }
-        // 上次处理到一半服务崩溃了，日志还停在处理中
+        closeInterruptedLogs(docId);
+        runChunkTask(documentDO);
+    }
+
+    /**
+     * 上次处理到一半服务崩溃了，日志还停在处理中
+     */
+    private void closeInterruptedLogs(String docId) {
         chunkLogMapper.update(Wrappers.lambdaUpdate(KnowledgeDocumentChunkLogDO.class)
                 .set(KnowledgeDocumentChunkLogDO::getStatus, DocumentStatus.FAILED.getCode())
                 .set(KnowledgeDocumentChunkLogDO::getErrorMessage, "处理途中服务中断")
                 .set(KnowledgeDocumentChunkLogDO::getEndTime, new Date())
                 .eq(KnowledgeDocumentChunkLogDO::getDocId, docId)
                 .eq(KnowledgeDocumentChunkLogDO::getStatus, DocumentStatus.RUNNING.getCode()));
-        runChunkTask(documentDO);
     }
 
     /**
@@ -368,6 +374,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
             update.setStatus(DocumentStatus.FAILED.getCode());
             update.setUpdatedBy(UserContext.getUsername());
             documentMapper.updateById(update);
+            closeInterruptedLogs(docId);
         });
     }
 

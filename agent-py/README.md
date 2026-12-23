@@ -67,6 +67,8 @@ scripts/remote.sh run bash -c 'export AGENT_MODEL_URL=http://127.0.0.1:18081 JAV
   && RAGENT_INGEST_JAVA_URL=http://127.0.0.1:9090 uv run pytest tests/ingest'
 ```
 
+`tests/ingest/test_faults.py` 会杀掉服务再看能不能恢复，要另外加 `RAGENT_INGEST_FAULTS=1`，用法见文件开头。
+
 其他检查，用法见各文件开头：
 
 | 脚本 | 看什么 |
