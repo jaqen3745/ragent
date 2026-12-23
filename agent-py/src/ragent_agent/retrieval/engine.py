@@ -1,0 +1,163 @@
+"""按子问题检索：定范围 → 向量召回 → 去重 → 补元数据 → 精排 → 证据闸门。"""
+
+import asyncio
+import dataclasses
+import logging
+import math
+from collections.abc import Sequence
+
+from ragent_agent.llm.router import ModelRouter
+from ragent_agent.retrieval.repository import RetrievalRepository
+from ragent_agent.retrieval.settings import RetrievalSettings
+from ragent_agent.retrieval.types import Chunk, Evidence, Scope, SubQuestion
+
+log = logging.getLogger(__name__)
+
+
+class RetrievalEngine:
+    def __init__(self, repository: RetrievalRepository, router: ModelRouter, settings: RetrievalSettings):
+        self._repository = repository
+        self._router = router
+        self._settings = settings
+
+    async def retrieve(self, subs: Sequence[SubQuestion]) -> list[Evidence]:
+        active = await self._repository.active_collections()
+        return await asyncio.gather(*(self._retrieve_one(sub, active) for sub in subs))
+
+    async def _retrieve_one(self, sub: SubQuestion, active: Sequence[str]) -> Evidence:
+        """一个子问题失败只损失它自己。"""
+        scope = resolve_scope(sub, active, self._settings)
+        try:
+            chunks = await self._recall(sub.text, scope)
+            chunks = (await self._refine(sub.text, chunks))[: self._settings.top_k]
+        except Exception:
+            log.exception("子问题检索失败，按没有结果处理")
+            chunks = []
+        return Evidence(sub.text, tuple(chunks), eligible_intents(sub, scope, chunks))
+
+    # ---------------------------------------------------------------- 召回
+    async def _recall(self, question: str, scope: Scope) -> list[Chunk]:
+        if not scope.collections:
+            log.warning("没有可用的知识库，跳过检索")
+            return []
+        try:
+            async with asyncio.timeout(self._settings.timeout):
+                vector = normalize(await self._router.embed(question))
+                if not scope.directed:
+                    return await self._search(vector, scope.collections, self._settings.recall_budget)
+                primary, extra = split_quota(scope, self._settings)
+                directed, supplement = await asyncio.gather(
+                    self._search(vector, scope.collections, primary), self._supplement(vector, scope, extra)
+                )
+                return by_score([*directed, *supplement])
+        except Exception as e:  # noqa: BLE001
+            log.error("向量召回失败，按没有结果处理, 原因: %s", e or type(e).__name__)
+            return []
+
+    async def _supplement(self, vector: Sequence[float], scope: Scope, limit: int) -> list[Chunk]:
+        """补充名额是兜底，失败了不能连累已经命中的库。"""
+        if limit <= 0:
+            return []
+        try:
+            return await self._search(vector, scope.supplement, limit)
+        except Exception as e:  # noqa: BLE001
+            log.warning("补充范围检索失败，只丢弃补充结果, 原因: %s", e)
+            return []
+
+    async def _search(self, vector: Sequence[float], collections: Sequence[str], limit: int) -> list[Chunk]:
+        return by_score(await self._repository.search_vectors(vector, collections, limit))
+
+    # ---------------------------------------------------------------- 后处理
+    async def _refine(self, question: str, chunks: list[Chunk]) -> list[Chunk]:
+        """每一步失败就跳过这一步，用上一步的结果继续。"""
+        unique: dict[str, Chunk] = {}
+        for chunk in chunks:
+            unique.setdefault(chunk.id, chunk)
+        chunks = list(unique.values())
+        for step in (self._enrich, self._rerank, self._gate):
+            if not chunks:
+                break
+            try:
+                chunks = await step(question, chunks)
+            except Exception:
+                log.exception("检索后处理 %s 失败，跳过这一步", step.__name__)
+        return chunks
+
+    async def _enrich(self, question: str, chunks: list[Chunk]) -> list[Chunk]:
+        metadata = await self._repository.chunk_metadata(chunk.id for chunk in chunks)
+        return [
+            dataclasses.replace(chunk, doc_id=found[0], index=found[1], doc_name=found[2])
+            if (found := metadata.get(chunk.id)) else chunk
+            for chunk in chunks
+        ]
+
+    async def _rerank(self, question: str, chunks: list[Chunk]) -> list[Chunk]:
+        if not self._settings.rerank:
+            return chunks
+        # 同模板文档的续段正文里没有产品名，带上文档名精排才分得清
+        with_name = self._settings.include_doc_name
+        documents = [f"{c.doc_name}\n{c.text}" if with_name and c.doc_name else c.text for c in chunks]
+        hits = await self._router.rerank(question, documents, self._settings.top_k)
+        return [dataclasses.replace(chunks[hit.index], rerank_score=hit.score) for hit in hits]
+
+    async def _gate(self, question: str, chunks: list[Chunk]) -> list[Chunk]:
+        """检索总会返回最像的几条。最高分都不够，说明库里没有答案，整批丢弃。"""
+        minimum = self._settings.min_rerank_score
+        scores = [c.rerank_score for c in chunks if c.rerank_score is not None and math.isfinite(c.rerank_score)]
+        if minimum <= 0:
+            return chunks
+        if not scores:
+            log.warning("没有精排分可读，证据闸门放行 %d 条", len(chunks))
+            return chunks
+        if max(scores) >= minimum:
+            return chunks
+        log.info("最高精排分 %.4f 低于下限 %s，丢弃全部 %d 条", max(scores), minimum, len(chunks))
+        return []
+
+
+def resolve_scope(sub: SubQuestion, active: Sequence[str], settings: RetrievalSettings) -> Scope:
+    """意图够明确就只查它绑定的库，其余库留少量补充名额；否则查全部。"""
+    everything = Scope(False, tuple(active))
+    intents = tuple(s for s in sub.intents if s.score >= settings.min_intent_score and s.node.collections)
+    if not intents or max(s.score for s in intents) < settings.confidence_threshold:
+        return everything
+    # 知识库删了不会回写意图节点，绑定的库要和现存的取交集
+    bound = dict.fromkeys(name for s in intents for name in s.node.collections)
+    targets = tuple(name for name in bound if name in active)
+    if not targets:
+        log.warning("意图绑定的知识库都已失效，改为检索全部: %s", list(bound))
+        return everything
+    return Scope(True, targets, tuple(name for name in active if name not in bound), intents)
+
+
+def split_quota(scope: Scope, settings: RetrievalSettings) -> tuple[int, int]:
+    """(命中库条数, 补充条数)。节点可以自己指定召回条数，补充至少 1 条，但不能挤掉命中库。"""
+    depths = [s.node.top_k if s.node.top_k and s.node.top_k > 0 else settings.recall_budget for s in scope.intents]
+    budget = max(depths)
+    if settings.candidate_limit > 0:
+        budget = min(budget, settings.candidate_limit)
+    if not scope.supplement or settings.supplement_ratio <= 0:
+        return budget, 0
+    # Java 的 Math.round 是四舍五入，Python 的 round 是取偶
+    extra = min(budget - 1, max(1, math.floor(budget * settings.supplement_ratio + 0.5)))
+    return budget - extra, extra
+
+
+def eligible_intents(sub: SubQuestion, scope: Scope, chunks: Sequence[Chunk]) -> frozenset[str]:
+    """意图的回答要求能不能用：收窄检索过的意图，必须真的有它的库的内容留下来。"""
+    if not chunks:
+        return frozenset()
+    directed = {s.node.id for s in scope.intents} if scope.directed else set()
+    surviving = {chunk.collection for chunk in chunks}
+    return frozenset(
+        s.node.id for s in sub.intents if s.node.id not in directed or surviving & set(s.node.collections)
+    )
+
+
+def by_score(chunks: list[Chunk]) -> list[Chunk]:
+    return sorted(chunks, key=lambda chunk: -chunk.score)
+
+
+def normalize(vector: Sequence[float]) -> list[float]:
+    norm = math.sqrt(math.fsum(value * value for value in vector))
+    return [value / norm for value in vector] if norm > 0 else list(vector)

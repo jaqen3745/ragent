@@ -13,6 +13,7 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 
 import httpx
@@ -63,7 +64,7 @@ class ModelServer:
         return "guard" if "输入审核员" in body["messages"][0]["content"] else "llm"
 
     async def replay(self, path: str, body: dict, kind: str):
-        key = hashlib.sha256(json.dumps([path, body], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        key = cache_key(path, body)
         if key not in self.cache:
             if not self.record:
                 print(f"缓存未命中 {kind}: {json.dumps(body, ensure_ascii=False)[:2000]}", flush=True)
@@ -119,6 +120,22 @@ class ModelServer:
         usage = {"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120}
         yield chunk({}, "tool_calls" if reply.calls else "stop", usage)
         yield "data: [DONE]\n\n"
+
+
+_INTENT_BLOCKS = re.compile(r"(?:- id=.+(?:\n  .+)*(?:\n\n)?)+")
+
+
+def cache_key(path: str, body: dict) -> str:
+    """意图节点在提示词里的先后，Java 取决于 HashMap，Python 按配置的顺序。内容一样就算同一个请求。"""
+    text = json.dumps([path, body], sort_keys=True, ensure_ascii=False)
+    if body.get("messages") and body["messages"][0]["role"] == "system":
+        first = body["messages"][0] | {"content": _INTENT_BLOCKS.sub(_sort_blocks, body["messages"][0]["content"])}
+        text = json.dumps([path, body | {"messages": [first, *body["messages"][1:]]}], sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _sort_blocks(match: re.Match[str]) -> str:
+    return "\n\n".join(sorted(match.group().strip().split("\n\n")))
 
 
 def text_of(message: dict) -> str:
