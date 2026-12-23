@@ -51,13 +51,14 @@ class RetrievalRepository:
         leaves = [nodes[row[0]] for row in rows if row[11] == kind and row[0] not in parents]
         return leaves, nodes
 
-    async def active_collections(self) -> list[str]:
+    async def active_collections(self) -> dict[str, str]:
+        """现存知识库的集合名 → 入库用的向量模型。"""
         async with self._pool.connection() as conn:
             cursor = await conn.execute(
-                "SELECT DISTINCT collection_name FROM t_knowledge_base"
+                "SELECT collection_name, embedding_model FROM t_knowledge_base"
                 " WHERE deleted = 0 AND collection_name <> '' ORDER BY collection_name"
             )
-            return [row[0] for row in await cursor.fetchall()]
+            return dict(await cursor.fetchall())
 
     async def search_vectors(self, vector: Sequence[float], collections: Sequence[str], limit: int) -> list[Chunk]:
         literal = "[" + ",".join(map(repr, vector)) + "]"

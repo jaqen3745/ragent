@@ -4,7 +4,8 @@ import asyncio
 import dataclasses
 import logging
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from itertools import zip_longest
 
 from ragent_agent.llm.router import ModelRouter
 from ragent_agent.retrieval.repository import RetrievalRepository
@@ -27,12 +28,12 @@ class RetrievalEngine:
         active = await self._repository.active_collections()
         return await asyncio.gather(*(self._retrieve_one(i, sub, active) for i, sub in enumerate(subs, 1)))
 
-    async def _retrieve_one(self, number: int, sub: SubQuestion, active: Sequence[str]) -> Evidence:
+    async def _retrieve_one(self, number: int, sub: SubQuestion, active: Mapping[str, str]) -> Evidence:
         """一个子问题失败只损失它自己。"""
-        scope = resolve_scope(sub, active, self._settings)
+        scope = resolve_scope(sub, list(active), self._settings)
         with self._tracing.span(f"retrieve #{number}", "chain") as span:
             try:
-                chunks = await self._recall(sub.text, scope)
+                chunks = await self._recall(sub.text, scope, active)
                 chunks = (await self._refine(sub.text, chunks))[: self._settings.top_k]
             except Exception:
                 log.exception("子问题检索失败，按没有结果处理")
@@ -48,35 +49,49 @@ class RetrievalEngine:
         return Evidence(sub.text, tuple(chunks), eligible_intents(sub, scope, chunks))
 
     # ---------------------------------------------------------------- 召回
-    async def _recall(self, question: str, scope: Scope) -> list[Chunk]:
+    async def _recall(self, question: str, scope: Scope, models: Mapping[str, str]) -> list[Chunk]:
+        """问题要用知识库入库时的模型算向量，所以按模型分组查，再合到一起。"""
         if not scope.collections:
             log.warning("没有可用的知识库，跳过检索")
             return []
+        primary, extra = split_quota(scope, self._settings) if scope.directed else (self._settings.recall_budget, 0)
+        groups: dict[str, tuple[list[str], list[str]]] = {}
+        for part, names in enumerate((scope.collections, scope.supplement if extra > 0 else ())):
+            for name in names:
+                groups.setdefault(models[name], ([], []))[part].append(name)
+        found = await asyncio.gather(
+            *(self._recall_by(model, question, *parts, primary, extra) for model, parts in groups.items())
+        )
+        directed = interleave([d for d, _ in found])[:primary]
+        supplement = interleave([s for _, s in found])[:extra]
+        return by_score([*directed, *supplement])
+
+    async def _recall_by(
+        self, model: str, question: str, collections: list[str], supplement: list[str], primary: int, extra: int
+    ) -> tuple[list[Chunk], list[Chunk]]:
+        """一个模型不可用，只损失用它的库。"""
         try:
             async with asyncio.timeout(self._settings.timeout):
-                vector = normalize(await self._router.embed(question))
-                if not scope.directed:
-                    return await self._search(vector, scope.collections, self._settings.recall_budget)
-                primary, extra = split_quota(scope, self._settings)
-                directed, supplement = await asyncio.gather(
-                    self._search(vector, scope.collections, primary), self._supplement(vector, scope, extra)
+                vector = normalize(await self._router.embed(question, model))
+                return await asyncio.gather(
+                    self._search(vector, collections, primary), self._supplement(vector, supplement, extra)
                 )
-                return by_score([*directed, *supplement])
         except Exception as e:  # noqa: BLE001
-            log.error("向量召回失败，按没有结果处理, 原因: %s", e or type(e).__name__)
-            return []
+            log.error("向量召回失败，按没有结果处理, 模型: %s, 知识库: %s, 原因: %s",
+                      model, [*collections, *supplement], e or type(e).__name__)
+            return [], []
 
-    async def _supplement(self, vector: Sequence[float], scope: Scope, limit: int) -> list[Chunk]:
+    async def _supplement(self, vector: Sequence[float], collections: Sequence[str], limit: int) -> list[Chunk]:
         """补充名额是兜底，失败了不能连累已经命中的库。"""
-        if limit <= 0:
-            return []
         try:
-            return await self._search(vector, scope.supplement, limit)
+            return await self._search(vector, collections, limit)
         except Exception as e:  # noqa: BLE001
             log.warning("补充范围检索失败，只丢弃补充结果, 原因: %s", e)
             return []
 
     async def _search(self, vector: Sequence[float], collections: Sequence[str], limit: int) -> list[Chunk]:
+        if not collections:
+            return []
         return by_score(await self._repository.search_vectors(vector, collections, limit))
 
     # ---------------------------------------------------------------- 后处理
@@ -176,6 +191,11 @@ def eligible_intents(sub: SubQuestion, scope: Scope, chunks: Sequence[Chunk]) ->
 
 def by_score(chunks: list[Chunk]) -> list[Chunk]:
     return sorted(chunks, key=lambda chunk: -chunk.score)
+
+
+def interleave(groups: Sequence[Sequence[Chunk]]) -> list[Chunk]:
+    """不同模型的相似度不能直接比大小，截断前按名次轮流取。只有一组时顺序不变。"""
+    return [chunk for row in zip_longest(*groups) for chunk in row if chunk is not None]
 
 
 def normalize(vector: Sequence[float]) -> list[float]:

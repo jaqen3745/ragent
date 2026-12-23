@@ -33,7 +33,7 @@ class Router:
             raise reply
         return reply
 
-    async def embed(self, text):
+    async def embed(self, text, model_id):
         return [3.0, 4.0]
 
     async def rerank(self, *args):
@@ -123,7 +123,7 @@ class Repository:
         self.fail_on = fail_on
 
     async def active_collections(self):
-        return ["a", "b"]
+        return {"a": "m", "b": "m"}
 
     async def search_vectors(self, vector, collections, limit):
         assert vector == [0.6, 0.8]
@@ -145,6 +145,60 @@ async def test_supplement_failure_keeps_targeted_results():
 async def test_recall_failure_means_empty_evidence():
     [evidence] = await RetrievalEngine(Repository(fail_on="a"), Router(), SETTINGS).retrieve([sub()])
     assert evidence.chunks == ()
+
+
+# ---------------------------------------------------------------- 每个库用自己的向量模型
+class MixedRepository(Repository):
+    """a、c 用 m1，b 用 m2。向量对不上模型就查不到。"""
+
+    async def active_collections(self):
+        return {"a": "m1", "b": "m2", "c": "m1"}
+
+    async def search_vectors(self, vector, collections, limit):
+        assert vector == ([1.0, 0.0] if set(collections) <= {"a", "c"} else [0.0, 1.0])
+        # m2 的分数整体偏低，不代表更不相关
+        base = 0.8 if collections[0] == "a" else 0.3
+        return [Chunk(f"{collections[0]}{i}", "t", collections[0], base - i / 100) for i in range(limit)]
+
+
+class MixedRouter(Router):
+    def __init__(self, broken: str = ""):
+        super().__init__()
+        self.broken = broken
+        self.calls = []
+
+    async def embed(self, text, model_id):
+        self.calls.append(model_id)
+        if model_id == self.broken:
+            raise RuntimeError("模型挂了")
+        return {"m1": [2.0, 0.0], "m2": [0.0, 5.0]}[model_id]
+
+
+async def recalled(router: Router, question: SubQuestion) -> list[str]:
+    """送去精排的候选。"""
+    engine = RetrievalEngine(MixedRepository(), router, SETTINGS)
+    active = await MixedRepository().active_collections()
+    scope = resolve_scope(question, list(active), SETTINGS)
+    return [chunk.id for chunk in await engine._recall("q", scope, active)]
+
+
+async def test_each_collection_is_searched_with_its_own_model():
+    router = MixedRouter()
+    found = await recalled(router, sub())
+    assert sorted(router.calls) == ["m1", "m2"]
+    # 总数不变，两个模型各占一半，不因为分数偏低就被挤掉
+    assert sorted(found) == sorted([f"a{i}" for i in range(10)] + [f"b{i}" for i in range(10)])
+
+
+async def test_targeted_and_supplement_quotas_hold_across_models():
+    router = MixedRouter()
+    found = await recalled(router, sub((node("x", "b"), 0.9)))
+    assert sorted(router.calls) == ["m1", "m2"]
+    assert sum(i.startswith("b") for i in found) == 15 and len(found) == 20
+
+
+async def test_broken_model_only_loses_its_own_collections():
+    assert {i[0] for i in await recalled(MixedRouter(broken="m2"), sub())} == {"a"}
 
 
 # ---------------------------------------------------------------- 渲染

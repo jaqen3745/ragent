@@ -96,7 +96,8 @@ class ModelRouter:
         return targets
 
     # ---------------------------------------------------------------- 向量
-    async def embed(self, text: str) -> list[float]:
+    async def embed(self, text: str, model_id: str) -> list[float]:
+        """用指定的模型算向量。不同模型的向量不能混着比，所以失败了也不换别的模型。"""
         async def call(target: _Target) -> list[float]:
             body = {
                 "model": target.candidate.model,
@@ -110,7 +111,19 @@ class ModelRouter:
             except (KeyError, IndexError, TypeError):
                 raise ModelCallError("响应缺少向量") from None
 
-        return await self._first_success("向量", self._ranked_targets(self._settings.embedding), call)
+        return await self._first_success("向量", [self._embedding_target(model_id)], call)
+
+    def _embedding_target(self, model_id: str) -> _Target:
+        group = self._settings.embedding
+        candidates = {c.id: c for c in group.candidates}
+        if model_id not in candidates:
+            # 多半是配置里改了名字，内容还是默认模型算的
+            log.warning("向量模型没有登记: %s, 改用默认的 %s", model_id, group.default_model)
+            model_id = group.default_model
+        candidate = candidates.get(model_id)
+        if candidate is None or not candidate.enabled:
+            raise ModelCallError(f"向量模型没有配置或已停用: {model_id}")
+        return self._target(candidate, _DEFAULT_TIMEOUT)
 
     # ---------------------------------------------------------------- 精排
     async def rerank(self, query: str, documents: Sequence[str], top_n: int) -> list[RerankHit]:

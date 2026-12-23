@@ -20,7 +20,11 @@ SETTINGS = AiSettings.model_validate({
         ],
         "tiers": {"fast": {"candidates": ["one", "missing", "two"], "timeout-ms": 5000}},
     },
-    "embedding": {"default-model": "e", "candidates": [{"id": "e", "provider": "bailian", "model": "e", "dimension": 2}]},
+    "embedding": {"default-model": "e", "candidates": [
+        {"id": "e", "provider": "bailian", "model": "e", "dimension": 2, "priority": 1},
+        {"id": "e2", "provider": "bailian", "model": "e-two", "dimension": 2, "priority": 2},
+        {"id": "off", "provider": "bailian", "model": "x", "dimension": 2, "enabled": False},
+    ]},
     "rerank": {
         "default-model": "r",
         "candidates": [
@@ -80,6 +84,21 @@ async def test_rerank_fills_missing_candidates_without_score():
 async def test_rerank_degrades_to_plain_truncation():
     router, _ = build(lambda *_: httpx.Response(500))
     assert await router.rerank("q", ["a", "b", "c"], 2) == [RerankHit(0, None), RerankHit(1, None)]
+
+
+async def test_embedding_never_switches_to_another_model():
+    router, seen = build(lambda *_: httpx.Response(200, json={"data": [{"embedding": [1, 2]}]}))
+    assert await router.embed("q", "e2") == [1, 2]
+    # 没登记的名字多半是改过名，用默认模型
+    assert await router.embed("q", "renamed") == [1, 2]
+    assert [body["model"] for _, body in seen] == ["e-two", "e"]
+    with pytest.raises(ModelCallError):
+        await router.embed("q", "off")
+
+    router, seen = build(lambda *_: httpx.Response(500))
+    with pytest.raises(ModelCallError):
+        await router.embed("q", "e2")
+    assert [body["model"] for _, body in seen] == ["e-two"]
 
 
 def test_breaker_allows_one_probe_after_cooldown():
