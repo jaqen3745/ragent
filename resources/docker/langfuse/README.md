@@ -29,7 +29,7 @@ docker compose -f langfuse-stack-v4.compose.yaml up -d
 
 ```bash
 docker compose -f langfuse-stack-v4.compose.yaml ps
-lsof -i :9090 -i :9099 -i :5432 -i :6379 -i :9000 -i :9001
+lsof -i :9090 -i :9091 -i :5432 -i :6379 -i :9000 -i :9001
 ```
 
 第二条应该只列出应用自己的进程，没有 langfuse 的容器。

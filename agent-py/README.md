@@ -6,6 +6,20 @@ Java 的 `agent` 模块，由 Java 转发过来。检索只有这一份，`/rag/
 配置直接读 `bootstrap/src/main/resources/application.yaml`，覆盖规则和 Spring 一致。没有搬过来的能力（关键词、图谱、
 联网检索，Milvus，Jev 意图识别，`aliyun` / `jev` 审核，`zenmux-anthropic`）在配置里打开时会启动失败，不会静默忽略。
 
+业务工具在 `src/ragent_agent/tools/`，**一个函数就是一个工具**，启动时自动加载：
+
+```python
+@tool("weather_query", "查询城市天气", read_only=True)
+async def weather_query(ctx: ToolContext, city: Annotated[str, Field(description="城市名称")]) -> str:
+    return f"{city}今天晴"
+```
+
+加完在控制台的意图树里建一个 MCP 节点，工具 ID 填它的名字，Agent 就能用。`read_only=False` 的工具执行前会让用户确认。
+规矩写在 `tools/__init__.py` 开头。外部 MCP 服务也能接，配在 `agent.mcp.servers`。
+
+`tools/mall` 是演示商城，数据在单独的库 `ragent_bit`（配置 `agent.mall`），启动时自动建库建表，再用
+`resources/database/seed/ragent-seed.sh bit` 灌数据。这个库连不上时只是商城的工具用不了，不影响其他对话。
+
 部署用 `agent-py/Dockerfile`，构建上下文是仓库根目录，探活 `GET /healthz`。只在内网开放，Java 通过 `agent.service-url`
 （环境变量 `AGENT_SERVICEURL`）找到它，默认 `http://localhost:9091`。两边要连同一个 PostgreSQL 和 Redis。
 
@@ -20,7 +34,7 @@ uv run pytest                        # 单测，本机就能跑
 ```bash
 scripts/remote.sh setup              # 首次准备
 scripts/remote.sh run bash -c 'uv sync && scripts/infra.sh build && scripts/infra.sh up && scripts/infra.sh restore \
-  && scripts/infra.sh model && scripts/infra.sh mcp && scripts/infra.sh agent && scripts/infra.sh agent 9092 \
+  && scripts/infra.sh model && scripts/infra.sh agent && scripts/infra.sh agent 9092 \
   && scripts/infra.sh java && scripts/infra.sh java 9190 9092 \
   && RAGENT_AGENT_URL=http://127.0.0.1:9090 RAGENT_AGENT_URL_2=http://127.0.0.1:9190 \
      RAGENT_MODEL_URL=http://127.0.0.1:18080 RAGENT_TEST_DB=1 uv run pytest'

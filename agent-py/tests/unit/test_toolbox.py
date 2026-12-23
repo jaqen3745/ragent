@@ -32,7 +32,7 @@ def remote(name: str, *, read_only: bool, properties: dict | None = None, client
 
 def build(nodes, tools):
     builder = ToolboxBuilder()
-    builder.add_remote(nodes, {t.name: t for t in tools})
+    builder.add_business(nodes, {t.name: t for t in tools})
     return builder.build()
 
 

@@ -13,10 +13,10 @@ from pydantic_ai.capabilities import Instrumentation
 from pydantic_ai.models import Model
 from pydantic_ai.tools import DeferredToolRequests
 
+from ragent_agent.agent.business import BusinessTools
 from ragent_agent.agent.completeness import RequireCompleteReply
 from ragent_agent.agent.deps import RunDeps
 from ragent_agent.agent.hooks import FitContext, HideLockedTools, IterationLimit, RecallMemory
-from ragent_agent.agent.mcp import McpServers
 from ragent_agent.agent.model import chat_settings
 from ragent_agent.agent.prompts import KNOWLEDGE_TOOL, MAIN, MEMORY_TOOL, load_prompts
 from ragent_agent.agent.skills import Skill, load_skills, with_resident_skills
@@ -43,7 +43,7 @@ class ActiveAgent:
 
 class AgentFactory:
     def __init__(self, *, pool: AsyncConnectionPool, model: Model, settings: AgentSettings,
-                 search: KnowledgeSearch, repository: RetrievalRepository, mcp: McpServers,
+                 search: KnowledgeSearch, repository: RetrievalRepository, tools: BusinessTools,
                  memory: MemoryService, compactor: Compactor, tracing: Tracing = DISABLED):
         self._pool = pool
         self._model = model
@@ -55,14 +55,14 @@ class AgentFactory:
         self._tracing = [Instrumentation(tracing.instrumentation)] if tracing.instrumentation else []
         self._compactor = compactor
         self._limits = MemoryLimits.of(settings.memory)
-        self.mcp = mcp
+        self.tools = tools
 
     async def create(self) -> ActiveAgent:
-        prompts, skills, (nodes, _), remote = await asyncio.gather(
+        prompts, skills, (nodes, _), available = await asyncio.gather(
             load_prompts(self._pool),
             load_skills(self._pool),
             self._repository.intent_leaves(KIND_MCP),
-            self.mcp.discover(),
+            self.tools.discover(),
         )
         persona = _required(prompts, MAIN)
         if self._settings.skill.resident:
@@ -74,7 +74,7 @@ class AgentFactory:
             builder.add_memory(self._memory, prompts[MEMORY_TOOL])
         if skills:
             builder.add_skills(skills)
-        builder.add_remote([n for n in nodes if n.mcp_tool_id], remote)
+        builder.add_business([n for n in nodes if n.mcp_tool_id], available)
         toolbox = builder.build()
 
         agent: Agent[Any, Any] = Agent(
@@ -97,9 +97,9 @@ class AgentFactory:
         )
         return ActiveAgent(agent, toolbox, skills, self._settings.max_iters + 1)
 
-    async def has_mcp_tools(self) -> bool:
-        (nodes, _), remote = await asyncio.gather(self._repository.intent_leaves(KIND_MCP), self.mcp.discover())
-        return any(node.mcp_tool_id in remote for node in nodes)
+    async def has_business_tools(self) -> bool:
+        (nodes, _), available = await asyncio.gather(self._repository.intent_leaves(KIND_MCP), self.tools.discover())
+        return any(node.mcp_tool_id in available for node in nodes)
 
 
 def _required(prompts: dict[str, str], slot: str) -> str:

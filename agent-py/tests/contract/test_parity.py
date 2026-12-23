@@ -1,6 +1,6 @@
 """和原来全 Java 版录制的基线逐条比对。请求和前端一样打 Java，由它转给 Python。
 
-要先起好依赖和被测服务，再把 RAGENT_AGENT_URL 设成 Java 的地址：scripts/infra.sh up/restore/model/mcp/agent/java
+要先起好依赖和被测服务，再把 RAGENT_AGENT_URL 设成 Java 的地址：scripts/infra.sh up/restore/model/agent/java
 """
 
 import asyncio

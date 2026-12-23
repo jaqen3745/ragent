@@ -178,7 +178,7 @@ RAG / Agent 项目的效果既取决于模型，也取决于工程化能力。�
 
 ## 🏗️ Ragent 核心设计
 
-采用前后端分离的模块化单体架构，后端按职责分为七个 Maven 模块：
+采用前后端分离的模块化单体架构，后端按职责分为六个 Maven 模块：
 
 | 模块 | 职责                                                                                 |
 |:---|:-------------------------------------------------------------------------------------|
@@ -188,9 +188,8 @@ RAG / Agent 项目的效果既取决于模型，也取决于工程化能力。�
 | `agent` | Agent 入口：会话锁、限流、会话管理和看板，对话转给 `agent-py` 执行                            |
 | `bootstrap` | 启动装配层，仅含启动类与主配置                                                       |
 | `framework` | 统一响应与异常、幂等、分布式 ID、SSE 等基础能力             |
-| `mcp-server` | 基于 MCP Java SDK 的独立工具示例服务，内置通用工具（日期、天气、联网搜索）、企业助手和比特严选商城三组工具 |
 
-Agent 对话由 Python 服务 [`agent-py`](agent-py/README.md) 执行（Pydantic AI），包括输入审核、知识检索、MCP 工具、技能、记忆和人工确认。Java 是唯一入口，通过 `agent.service-url` 调用它，所以要同时启动这两个服务。
+Agent 对话由 Python 服务 [`agent-py`](agent-py/README.md) 执行（Pydantic AI），包括输入审核、知识检索、业务工具、技能、记忆和人工确认。Java 是唯一入口，通过 `agent.service-url` 调用它，所以要同时启动这两个服务。
 
 > 早期的 Workflow 问答链路（`/rag/v3/chat`）和 Java 版检索已经从本分支删除，需要参考时看 `main`。
 
@@ -198,7 +197,7 @@ Agent 对话由 Python 服务 [`agent-py`](agent-py/README.md) 执行（Pydantic
 
 ![](assets/ragent-module-layering-v3.png)
 
-MCP 客户端只在 `agent-py` 里，服务地址配置在 `agent.mcp.servers`。意图树中的 MCP 节点指定可用工具及确认规则。`mcp-server` 是独立示例服务，使用 MCP Java SDK 实现服务端协议。
+业务工具写在 `agent-py` 的 [`tools`](agent-py/src/ragent_agent/tools/__init__.py) 目录，一个函数就是一个工具，启动时自动加载；自带日期、天气、联网搜索，以及企业助手和比特严选商城两组示例。外部 MCP 服务也能接，地址配置在 `agent.mcp.servers`。意图树中的 MCP 节点指定 Agent 能用哪些工具及确认规则。
 
 一次提问的路径由模型自己定：知识检索、MCP 工具和 Skills 技能都变成它手里的工具，查不查、查几次、查完接着干什么，在 ReAct 循环里边推理边决定。
 
@@ -212,9 +211,9 @@ MCP 客户端只在 `agent-py` 里，服务地址配置在 `agent.mcp.servers`�
 
 ### 1. 规模与完整度
 
-- **后端**：7 个 Maven 模块，分别承载基础能力、知识库问答、Agent、启动装配和示例 MCP 服务。
+- **后端**：6 个 Maven 模块承载基础能力、知识库管理、Agent 入口和启动装配，`agent-py` 承载对话执行和业务工具。
 - **前端**：知识库管理、意图树、Agent 技能、会话与系统配置。
-- **数据与测试**：平台业务表与 `mcp-server` 演示业务表分别维护，Java 测试覆盖检索、Agent 工具调用和服务端协议。
+- **数据与测试**：平台业务表与演示商城的表分库维护，Python 测试覆盖检索、工具调用、并发下单和对话契约。
 
 代码量本身不等于质量，但这些模块组成了数据进入系统—检索与推理—调用工具—人工确认—追踪与审计的完整闭环，不仅是简单的 API 示例。
 
@@ -258,7 +257,7 @@ AI 写代码很强，但掌舵的还是程序员。能不能接着扩展、改�
 | 检索 | 在 `agent-py` 的 `retrieval/engine.py` 里增加召回来源或后处理步骤 | 复用意图定库、精排、证据下限和 `/rag/eval` 评测 |
 | 入库 | 实现 `IngestionNode` 或 `DocumentFetcher`，补充节点类型和配置 | 新处理步骤或文档来源进入 Pipeline，继续使用任务状态、节点日志和失败定位 |
 | Agent | 在后台新建人设与技能手册，或在 `agent-py` 里注册新的钩子 | 新智能体复用 ReAct 循环、记忆与人工确认，不必改动执行引擎 |
-| MCP | 暴露 MCP 工具规范，在 `agent.mcp.servers` 配置外部 MCP Server | `agent-py` 发现工具并将服务端 Schema 提供给模型 |
+| 工具 | 在 `agent-py` 的 `tools` 目录写一个函数，或在 `agent.mcp.servers` 配置外部 MCP Server | 自动加载并把参数说明提供给模型，写操作自动要求用户确认 |
 
 扩展的改动主要收敛在新实现和配置中，不必复制一套检索或会话主链路。
 

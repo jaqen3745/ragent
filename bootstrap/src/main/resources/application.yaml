@@ -42,9 +42,13 @@ ragent:
 agent:
   service-url: http://localhost:9091  # Python Agent 服务（agent-py），Java 负责登录、加锁、限流和会话管理，对话交给它执行
   mcp:
-    servers:
-      - name: default
-        url: http://localhost:9099
+    servers: []  # 外部 MCP 服务，写 name 和 url。自己写的工具在 agent-py 的 tools 目录，不用配
+  mall:  # 比特严选演示商城，工具在 agent-py 的 tools/mall，库由它自己建
+    url: jdbc:postgresql://127.0.0.1:5432/ragent_bit
+    username: postgres
+    password: postgres
+    order-timeout-minutes: 5  # 待支付订单多久没付就自动取消
+    scan-seconds: 60
   chat:
     provider: deepseek
     model: deepseek-flash

@@ -14,8 +14,7 @@
 #
 # 前提
 #   - Ragent 已按仓库方式初始化：schema_pg.sql + init_data_pg.sql（有 admin 用户）
-#   - mcp-server 至少启动过一次（它负责在 ragent_bit 里建表），并且要在 Ragent 后端之前启动：
-#     后端只在启动时向 mcp-server 拉一次工具清单，后起的 mcp-server 工具挂不上
+#   - agent-py 至少启动过一次（它负责建 ragent_bit 库和表）
 #   - 向量模型可用：kb 步骤要切段，切段要调向量模型
 #   - 运行机器上有 bash、psql、curl；清缓存优先用 redis-cli，没有就用 bash /dev/tcp 直连
 #
@@ -110,9 +109,9 @@ step_check() {
     || warn "没找到内置人设 2001523723396309001，人设回落可能异常"
 
   log "检查比特严选业务库 ${BIT_PGHOST}:${BIT_PGPORT}/${BIT_DB}"
-  q_bit "SELECT 1" >/dev/null || die "连不上 ${BIT_DB}。它由 mcp-server 启动时自动创建，请先启动一次 mcp-server"
+  q_bit "SELECT 1" >/dev/null || die "连不上 ${BIT_DB}。它由 agent-py 启动时自动创建，请先启动一次 agent-py"
   [ "$(q_bit "SELECT to_regclass('public.t_schema_version') IS NOT NULL")" = "t" ] \
-    || die "${BIT_DB} 里还没有表，请先启动一次 mcp-server"
+    || die "${BIT_DB} 里还没有表，请先启动一次 agent-py"
   local ver; ver="$(q_bit "SELECT max(version) FROM t_schema_version")"
   if [ "$ver" != "$EXPECTED_BIT_SCHEMA" ]; then
     warn "${BIT_DB} 结构版本是 ${ver:-空}，本脚本按 ${EXPECTED_BIT_SCHEMA} 编写，字段不一致时 bit 步骤会报错"
@@ -232,7 +231,7 @@ INSERT INTO t_user_coupon (id, user_id, coupon_code, status, order_no, create_ti
 
 -- ---------- 订单 ----------
 -- 订单状态只有 5 个：待支付 / 已支付待发货 / 已发货 / 已签收 / 已取消
--- 101 待支付：mcp-server 默认 5 分钟不付自动取消，灌完 5 分钟内可演示支付，之后可演示"超时释放"
+-- 101 待支付：agent-py 默认 5 分钟不付自动取消，灌完 5 分钟内可演示支付，之后可演示"超时释放"
 -- 104 签收 3 天（七天内）、105 签收 10 天（质量问题档）、106 签收 20 天（超 15 天不受理）
 INSERT INTO t_order (id, order_no, user_id, status, total_amount, discount_amount, pay_amount, coupon_code,
                      receiver_name, receiver_phone, receiver_address, tracking_no,
@@ -320,7 +319,7 @@ step_agent() {
 BEGIN;
 
 -- ---------- 意图树：kind 0=KB 1=SYSTEM 2=MCP；level 0=DOMAIN 1=CATEGORY 2=TOPIC ----------
--- 叶子节点的 mcp_tool_id 必须和 mcp-server 的工具名一致；description 留空 = 沿用服务端工具描述
+-- 叶子节点的 mcp_tool_id 必须和 agent-py 里的工具名一致；description 留空 = 沿用工具自己的描述
 -- 同一工具只能有一个未删除的 MCP 节点（唯一索引），先把别处的同名节点逻辑删除
 UPDATE t_intent_node SET deleted = 1, update_time = CURRENT_TIMESTAMP
  WHERE deleted = 0 AND id NOT LIKE '20990000000000000__'
@@ -910,7 +909,7 @@ step_summary() {
   转人工
     - 发票抬头开错了，帮我转人工处理
 
-提示：订单 1990000000000000101 是待支付，灌数后约 5 分钟会被 mcp-server 自动取消（可顺带演示超时释放）
+提示：订单 1990000000000000101 是待支付，灌数后约 5 分钟会被 agent-py 自动取消（可顺带演示超时释放）
 TXT
 }
 

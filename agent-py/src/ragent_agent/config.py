@@ -43,6 +43,16 @@ class Mcp(Section):
     servers: list[McpServer] = []
 
 
+class MallSettings(Section):
+    """比特严选演示商城的数据库，agent-py 自己建库建表。"""
+
+    url: str = "jdbc:postgresql://127.0.0.1:5432/ragent_bit"
+    username: str = "postgres"
+    password: str = "postgres"
+    order_timeout_minutes: int = Field(default=5, ge=1)
+    scan_seconds: float = Field(default=60, gt=0)
+
+
 class Memory(Section):
     context_window_chars: int = Field(default=1_200_000, ge=8000)
     summary_enabled: bool = True
@@ -69,6 +79,7 @@ class Trace(Section):
 class AgentSettings(Section):
     chat: ChatModel
     mcp: Mcp = Mcp()
+    mall: MallSettings = MallSettings()
     max_iters: int = 10
     max_retries: int = 1
     sse_timeout_ms: int = 900_000
@@ -158,14 +169,13 @@ class Settings:
 
     @cached_property
     def pg_params(self) -> dict[str, Any]:
-        url = urlsplit(self.get("spring.datasource.url").removeprefix("jdbc:"))
-        return {
-            "host": url.hostname,
-            "port": url.port or 5432,
-            "dbname": url.path.lstrip("/"),
-            "user": self._text("spring.datasource.username"),
-            "password": self._text("spring.datasource.password"),
-        }
+        source = "spring.datasource"
+        return _pg_params(self.get(f"{source}.url"), self._text(f"{source}.username"), self._text(f"{source}.password"))
+
+    @cached_property
+    def mall_params(self) -> dict[str, Any]:
+        mall = self.agent.mall
+        return _pg_params(mall.url, mall.username, mall.password)
 
     @cached_property
     def redis_params(self) -> dict[str, Any]:
@@ -175,6 +185,13 @@ class Settings:
             "password": self._text("spring.data.redis.password"),
             "db": int(self.get("spring.data.redis.database", 0)),
         }
+
+
+def _pg_params(jdbc_url: str, user: str | None, password: str | None) -> dict[str, Any]:
+    url = urlsplit(jdbc_url.removeprefix("jdbc:"))
+    return {
+        "host": url.hostname, "port": url.port or 5432, "dbname": url.path.lstrip("/"), "user": user, "password": password,
+    }
 
 
 def load_settings(path: Path | None = None, env: Mapping[str, str] | None = None) -> Settings:

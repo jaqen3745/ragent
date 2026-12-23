@@ -162,7 +162,7 @@ class ChatService:
         try:
             with self._tracing.run(kind, user_id=run.user_id, conversation_id=run.conversation_id,
                                    task_id=run.task_id, reply_to=run.reply_to) as span:
-                async with self._factory.mcp.connected():
+                async with self._factory.tools.connected():
                     outcome = await self._drive(run, bridge, deps)
                 run.settling = True
                 content = await self._settle(run, bridge, outcome)

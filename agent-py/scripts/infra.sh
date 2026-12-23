@@ -3,16 +3,15 @@
 #
 #   infra.sh up                 PostgreSQL、Redis
 #   infra.sh reset              删掉全部容器和数据
-#   infra.sh build              编译 mcp-server 和 Java 后端
+#   infra.sh build              编译 Java 后端
 #   infra.sh model [--record]   测试用模型服务；--record 时未命中的请求转发给百炼并存进缓存
-#   infra.sh mcp                Java mcp-server
 #   infra.sh agent [端口]       Python 服务，默认 9091，模型指向测试用模型服务
 #   infra.sh java [端口] [Python 端口]
 #                               Java 后端（含 RustFS），默认 9090，对话转给 9091 的 Python 服务
 #   infra.sh seed               灌业务数据、技能、人设、知识库，要求 java 已启动
 #   infra.sh snapshot           把种子状态的两个库导出成 tests/fixtures/*.dump
 #   infra.sh restore            用快照重建两个库，之后不需要 Java 入库
-#   infra.sh stop 名字...       停 model / mcp / java-端口 / agent-端口
+#   infra.sh stop 名字...       停 model / java-端口 / agent-端口
 #   infra.sh psql ...           在 PostgreSQL 容器里执行 psql
 set -euo pipefail
 
@@ -78,22 +77,15 @@ up() {
 }
 
 reset() {
-  stop "java-*" "agent-*" mcp model
+  stop "java-*" "agent-*" model
   for c in $(podman ps -aq --filter "name=^$PREFIX-"); do podman rm -f -v "$c" >/dev/null; done
 }
 
 stop() { for name in "$@"; do systemctl stop "$PREFIX-$name" 2>/dev/null || true; done; }
 
-build() { (cd "$ROOT" && bash mvnw -q -T 4 -pl bootstrap,mcp-server -am package -DskipTests); }
+build() { (cd "$ROOT" && bash mvnw -q -T 4 -pl bootstrap -am package -DskipTests); }
 
 model() { service model $MODEL_PORT 1G "$ROOT/agent-py/.venv/bin/python" -m tests.support.model_server $MODEL_PORT "$@"; }
-
-mcp() {
-  export SERVER_ADDRESS=127.0.0.1
-  service mcp 9099 1G "$JAVA" -Xmx384m -Duser.timezone=Asia/Shanghai \
-    -jar "$ROOT/mcp-server/target/mcp-server-0.0.1-SNAPSHOT.jar" \
-    --ragent.bit.datasource.url="jdbc:postgresql://127.0.0.1:$PG_PORT/ragent_bit?client_encoding=UTF8"
-}
 
 java_backend() {
   local port="${1:-9090}"
@@ -148,7 +140,7 @@ restore() {
 
 command="${1:-}"; [ $# -gt 0 ] && shift
 case "$command" in
-  up | reset | stop | build | model | mcp | agent | seed | snapshot | restore) "$command" "$@" ;;
+  up | reset | stop | build | model | agent | seed | snapshot | restore) "$command" "$@" ;;
   java) java_backend "$@" ;;
   psql) psql_in "$@" ;;
   *) sed -n '4,16p' "$0"; exit 2 ;;

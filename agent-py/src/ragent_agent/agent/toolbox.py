@@ -1,11 +1,11 @@
 """一次运行用到的工具。对应 Java 的 AgentToolCatalog。
 
-业务工具 = 意图树里配置的 MCP 节点 ∩ 服务端实际提供的工具。
+业务工具 = 意图树里配置的 MCP 节点 ∩ 现在能用的工具。
 """
 
 import json
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -15,8 +15,8 @@ from pydantic_ai.messages import ToolCallPart, ToolReturn
 from pydantic_ai.toolsets import AbstractToolset, FunctionToolset
 
 from ragent_agent.agent.approval import GuardedToolset
+from ragent_agent.agent.business import BusinessTool
 from ragent_agent.agent.deps import RunDeps
-from ragent_agent.agent.mcp import RemoteTool
 from ragent_agent.agent.skills import (
     LOAD_SKILL,
     LOAD_SKILL_DISPLAY,
@@ -131,15 +131,15 @@ class ToolboxBuilder:
 
         self._add(LOAD_SKILL, describe_skills(skills), skill_schema(skills), load_skill, ToolInfo(LOAD_SKILL_DISPLAY))
 
-    def add_remote(self, nodes: Sequence[IntentNode], remote: dict[str, RemoteTool]) -> None:
+    def add_business(self, nodes: Sequence[IntentNode], available: Mapping[str, BusinessTool]) -> None:
         for node in sorted(nodes, key=lambda n: n.mcp_tool_id or ""):
-            tool = remote.get(node.mcp_tool_id or "")
+            tool = available.get(node.mcp_tool_id or "")
             if tool is None or tool.name in _RESERVED:
-                log.warning("意图树配置的 MCP 工具没有挂载，服务端没提供或与内置工具重名: %s", node.mcp_tool_id)
+                log.warning("意图树配置的工具没有挂载，现在用不了或者和内置工具重名: %s", node.mcp_tool_id)
                 continue
-            self._add_remote(node, tool)
+            self._add_business(node, tool)
 
-    def _add_remote(self, node: IntentNode, tool: RemoteTool) -> None:
+    def _add_business(self, node: IntentNode, tool: BusinessTool) -> None:
         async def call(ctx: RunContext[RunDeps], **args: Any) -> str:
             return await tool.call(args, ctx.deps.user_id)
 

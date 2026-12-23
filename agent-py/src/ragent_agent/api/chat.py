@@ -53,7 +53,7 @@ async def stop(user: UserDep, services: ServicesDep, body: StopCommand):
 @router.get("/meta")
 async def meta(user: UserDep, services: ServicesDep):
     agent = services.settings.agent
-    mcp = await services.factory.has_mcp_tools()
+    mcp = await services.factory.has_business_tools()
     return ok({
         "framework": "Pydantic AI",
         "model": agent.chat.model,

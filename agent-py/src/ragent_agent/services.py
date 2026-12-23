@@ -8,6 +8,7 @@ import httpx
 from psycopg_pool import AsyncConnectionPool
 from redis.asyncio import Redis
 
+from ragent_agent.agent.business import BusinessTools
 from ragent_agent.agent.factory import AgentFactory
 from ragent_agent.agent.mcp import McpServers
 from ragent_agent.agent.model import build_chat_model
@@ -27,6 +28,8 @@ from ragent_agent.memory.service import MemoryService
 from ragent_agent.retrieval.facade import KnowledgeSearch
 from ragent_agent.retrieval.repository import RetrievalRepository
 from ragent_agent.retrieval.settings import RetrievalSettings
+from ragent_agent.tools import load_tools
+from ragent_agent.tools.mall.store import Mall
 from ragent_agent.tracing import Tracing
 
 log = logging.getLogger(__name__)
@@ -50,6 +53,7 @@ async def open_services(settings: Settings):
     # 配置有问题在这里就报，不等第一个请求
     retrieval = RetrievalSettings.from_config(settings)
     guarded = InputGuard.is_enabled(settings)
+    tools = load_tools()
     tracing = Tracing(settings.agent.trace, "ragent-agent")
     redis = Redis(**settings.redis_params)
     async with (
@@ -59,6 +63,8 @@ async def open_services(settings: Settings):
     ):
         ids = await create_snowflake(redis)
         store = ConversationStore(pool, ids)
+        mall = Mall(settings.mall_params, ids, order_timeout_minutes=settings.agent.mall.order_timeout_minutes,
+                    scan_seconds=settings.agent.mall.scan_seconds)
         tasks = TaskManager(redis)
         repository, router = RetrievalRepository(pool), ModelRouter(settings.ai, http, tracing)
         model, limits = build_chat_model(settings), MemoryLimits.of(settings.agent.memory)
@@ -69,7 +75,7 @@ async def open_services(settings: Settings):
         search = KnowledgeSearch(repository, router, retrieval, tracing)
         factory = AgentFactory(
             pool=pool, model=model, memory=memory, compactor=Compactor(pool, ids, plain, limits), settings=settings.agent, repository=repository,
-            search=search, mcp=McpServers(settings.agent.mcp.servers), tracing=tracing,
+            search=search, tools=BusinessTools(tools, http, mall, McpServers(settings.agent.mcp.servers)), tracing=tracing,
         )
         chat = ChatService(
             pool=pool, ids=ids, store=store, tasks=tasks, factory=factory, memory=memory,
@@ -77,10 +83,13 @@ async def open_services(settings: Settings):
             timeout_seconds=settings.agent.sse_timeout_ms / 1000,
         )
         tasks.start()
-        log.info("Agent 服务就绪, 模型: %s, 机器号: %s-%s", settings.agent.chat.model, ids.datacenter_id, ids.worker_id)
+        await mall.start()
+        log.info("Agent 服务就绪, 模型: %s, 工具: %s 个, 机器号: %s-%s", settings.agent.chat.model, len(tools),
+                 ids.datacenter_id, ids.worker_id)
         try:
             yield Services(settings, pool, redis, store, chat, factory, search, tasks)
         finally:
             await chat.drain()
             await tasks.close()
+            await mall.close()
             tracing.shutdown()

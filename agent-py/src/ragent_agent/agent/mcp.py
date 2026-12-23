@@ -1,4 +1,4 @@
-"""MCP 业务工具。对应 Java 的 AgentMcpClients 和 McpToolProxy。"""
+"""外部 MCP 服务提供的工具。自己写的工具在 tools/ 目录，不走这里。"""
 
 import asyncio
 import logging
