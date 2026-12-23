@@ -62,13 +62,12 @@ public class SystemSettingsVO {
     }
 
     /**
-     * 可切换的后端组件，对应 yaml 里 rag.storage 和 rag.graph 的 type 开关
+     * 可切换的后端组件，对应 yaml 里 rag.storage.type
      */
     @Data
     @Builder
     public static class BackendSettings {
         private StorageBackend storage;
-        private GraphBackend graph;
 
         @Data
         @Builder
@@ -83,19 +82,6 @@ public class SystemSettingsVO {
             private String endpoint;
             private String publicUrl;
             private String region;
-        }
-
-        @Data
-        @Builder
-        public static class GraphBackend {
-
-            /**
-             * none / lightrag
-             */
-            private String type;
-            private String baseUrl;
-            private String queryMode;
-            private String embeddingModel;
         }
     }
 
@@ -152,7 +138,6 @@ public class SystemSettingsVO {
         public static class ChannelSettings {
             private Long timeoutMs;
             private Channel vector;
-            private Channel graph;
             private WebSearchChannel webSearch;
         }
 

@@ -127,7 +127,7 @@ DUMPS="$ROOT/agent-py/tests/fixtures"
 snapshot() {
   local skip=()
   for t in t_agent_conversation t_agent_message t_agent_state t_agent_memory t_agent_memory_cursor \
-           t_agent_context_compaction t_rag_trace_run t_rag_trace_node; do skip+=(--exclude-table-data="$t"); done
+           t_agent_context_compaction; do skip+=(--exclude-table-data="$t"); done
   podman exec "$PG" pg_dump -U postgres -Fc "${skip[@]}" ragent > "$DUMPS/ragent.dump"
   podman exec "$PG" pg_dump -U postgres -Fc ragent_bit > "$DUMPS/ragent_bit.dump"
 }

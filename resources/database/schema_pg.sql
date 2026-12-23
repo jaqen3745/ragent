@@ -5,7 +5,7 @@
 CREATE EXTENSION IF NOT EXISTS vector;
 
 -- ============================================
--- User & Conversation Tables
+-- User Tables
 -- ============================================
 
 CREATE TABLE t_user (
@@ -28,79 +28,6 @@ COMMENT ON COLUMN t_user.avatar IS '用户头像';
 COMMENT ON COLUMN t_user.create_time IS '创建时间';
 COMMENT ON COLUMN t_user.update_time IS '更新时间';
 COMMENT ON COLUMN t_user.deleted IS '是否删除 0：正常 1：删除';
-
-CREATE TABLE t_conversation (
-    id              VARCHAR(20) NOT NULL PRIMARY KEY,
-    conversation_id VARCHAR(20) NOT NULL,
-    user_id         VARCHAR(20) NOT NULL,
-    title           VARCHAR(128) NOT NULL,
-    last_time       TIMESTAMP,
-    create_time     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    update_time     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    deleted         SMALLINT    DEFAULT 0,
-    CONSTRAINT uk_conversation_user UNIQUE (conversation_id, user_id)
-);
-CREATE INDEX idx_user_time ON t_conversation (user_id, last_time);
-COMMENT ON TABLE t_conversation IS '会话列表';
-COMMENT ON COLUMN t_conversation.id IS '主键ID';
-COMMENT ON COLUMN t_conversation.conversation_id IS '会话ID';
-COMMENT ON COLUMN t_conversation.user_id IS '用户ID';
-COMMENT ON COLUMN t_conversation.title IS '会话名称';
-COMMENT ON COLUMN t_conversation.last_time IS '最近消息时间';
-COMMENT ON COLUMN t_conversation.create_time IS '创建时间';
-COMMENT ON COLUMN t_conversation.update_time IS '更新时间';
-COMMENT ON COLUMN t_conversation.deleted IS '是否删除 0：正常 1：删除';
-
-CREATE TABLE t_conversation_summary (
-    id              VARCHAR(20)      NOT NULL PRIMARY KEY,
-    conversation_id VARCHAR(20) NOT NULL,
-    user_id         VARCHAR(20) NOT NULL,
-    last_message_id VARCHAR(20) NOT NULL,
-    content         TEXT        NOT NULL,
-    create_time     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    update_time     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    deleted         SMALLINT    DEFAULT 0
-);
-CREATE INDEX idx_conv_user ON t_conversation_summary (conversation_id, user_id);
-COMMENT ON TABLE t_conversation_summary IS '会话摘要表（与消息表分离存储）';
-
-CREATE TABLE t_message (
-    id                VARCHAR(20)      NOT NULL PRIMARY KEY,
-    conversation_id   VARCHAR(20) NOT NULL,
-    user_id           VARCHAR(20) NOT NULL,
-    role              VARCHAR(16) NOT NULL,
-    content           TEXT        NOT NULL,
-    thinking_content  TEXT,
-    thinking_duration INTEGER,
-    sources              JSONB,
-    recommended_questions JSONB,
-    retrieved_chunks  JSONB,
-    reply_to_message_id VARCHAR(20),
-    message_status    VARCHAR(16) NOT NULL DEFAULT 'NORMAL',
-    create_time       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    update_time       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    deleted           SMALLINT    DEFAULT 0
-);
-CREATE INDEX idx_conversation_user_time ON t_message (conversation_id, user_id, create_time);
-CREATE INDEX idx_conversation_summary ON t_message (conversation_id, user_id, create_time);
-COMMENT ON TABLE t_message IS '会话消息记录表';
-
-CREATE TABLE t_message_feedback (
-    id              VARCHAR(20)       NOT NULL PRIMARY KEY,
-    message_id      VARCHAR(20)       NOT NULL,
-    conversation_id VARCHAR(20)  NOT NULL,
-    user_id         VARCHAR(20)  NOT NULL,
-    vote            SMALLINT     NOT NULL,
-    reason          VARCHAR(255),
-    comment         VARCHAR(1024),
-    create_time     TIMESTAMP  NOT NULL,
-    update_time     TIMESTAMP  NOT NULL,
-    deleted         SMALLINT     NOT NULL DEFAULT 0,
-    CONSTRAINT uk_msg_user UNIQUE (message_id, user_id)
-);
-CREATE INDEX idx_conversation_id ON t_message_feedback (conversation_id);
-CREATE INDEX idx_user_id ON t_message_feedback (user_id);
-COMMENT ON TABLE t_message_feedback IS '会话消息反馈表';
 
 CREATE TABLE t_sample_question (
     id          VARCHAR(20)        NOT NULL PRIMARY KEY,
@@ -370,52 +297,6 @@ CREATE INDEX idx_domain ON t_query_term_mapping (domain);
 CREATE INDEX idx_source ON t_query_term_mapping (source_term);
 COMMENT ON TABLE t_query_term_mapping IS '关键词归一化映射表';
 
-CREATE TABLE t_rag_trace_run (
-    id              VARCHAR(20)           NOT NULL PRIMARY KEY,
-    trace_id        VARCHAR(64)      NOT NULL,
-    trace_name      VARCHAR(128),
-    entry_method    VARCHAR(256),
-    conversation_id VARCHAR(20),
-    task_id         VARCHAR(20),
-    user_id         VARCHAR(20),
-    status          VARCHAR(16)      NOT NULL DEFAULT 'RUNNING',
-    error_message   VARCHAR(1000),
-    start_time      TIMESTAMP(3),
-    end_time        TIMESTAMP(3),
-    duration_ms     BIGINT,
-    extra_data      TEXT,
-    create_time     TIMESTAMP      DEFAULT CURRENT_TIMESTAMP,
-    update_time     TIMESTAMP      DEFAULT CURRENT_TIMESTAMP,
-    deleted         SMALLINT         DEFAULT 0,
-    CONSTRAINT uk_run_id UNIQUE (trace_id)
-);
-CREATE INDEX idx_task_id ON t_rag_trace_run (task_id);
-CREATE INDEX idx_user_id_trace ON t_rag_trace_run (user_id);
-COMMENT ON TABLE t_rag_trace_run IS 'Trace 运行记录表';
-
-CREATE TABLE t_rag_trace_node (
-    id             VARCHAR(20)           NOT NULL PRIMARY KEY,
-    trace_id       VARCHAR(20)      NOT NULL,
-    node_id        VARCHAR(20)      NOT NULL,
-    parent_node_id VARCHAR(20),
-    depth          INTEGER          DEFAULT 0,
-    node_type      VARCHAR(16),
-    node_name      VARCHAR(128),
-    class_name     VARCHAR(256),
-    method_name    VARCHAR(128),
-    status         VARCHAR(16)      NOT NULL DEFAULT 'RUNNING',
-    error_message  VARCHAR(1000),
-    start_time     TIMESTAMP(3),
-    end_time       TIMESTAMP(3),
-    duration_ms    BIGINT,
-    extra_data     TEXT,
-    create_time    TIMESTAMP      DEFAULT CURRENT_TIMESTAMP,
-    update_time    TIMESTAMP      DEFAULT CURRENT_TIMESTAMP,
-    deleted        SMALLINT         DEFAULT 0,
-    CONSTRAINT uk_run_node UNIQUE (trace_id, node_id)
-);
-COMMENT ON TABLE t_rag_trace_node IS 'Trace 节点记录表';
-
 -- ============================================
 -- Agent Profile Tables
 -- ============================================
@@ -474,7 +355,7 @@ CREATE INDEX idx_agent_skill_enabled ON t_agent_skill (enabled, deleted);
 COMMENT ON TABLE t_agent_skill IS '智能体技能表';
 
 -- ============================================
--- Agent Engine Tables (v2 ReAct，与 workflow 会话两套分立)
+-- Agent Engine Tables (v2 ReAct)
 -- ============================================
 
 CREATE TABLE t_agent_conversation (
@@ -667,45 +548,6 @@ COMMENT ON COLUMN t_knowledge_vector.embedding IS '向量';
 -- Column Comments
 -- ============================================
 
--- t_conversation_summary
-COMMENT ON COLUMN t_conversation_summary.id IS '主键ID';
-COMMENT ON COLUMN t_conversation_summary.conversation_id IS '会话ID';
-COMMENT ON COLUMN t_conversation_summary.user_id IS '用户ID';
-COMMENT ON COLUMN t_conversation_summary.last_message_id IS '摘要最后消息ID';
-COMMENT ON COLUMN t_conversation_summary.content IS '会话摘要内容';
-COMMENT ON COLUMN t_conversation_summary.create_time IS '创建时间';
-COMMENT ON COLUMN t_conversation_summary.update_time IS '更新时间';
-COMMENT ON COLUMN t_conversation_summary.deleted IS '是否删除 0：正常 1：删除';
-
--- t_message
-COMMENT ON COLUMN t_message.id IS '主键ID';
-COMMENT ON COLUMN t_message.conversation_id IS '会话ID';
-COMMENT ON COLUMN t_message.user_id IS '用户ID';
-COMMENT ON COLUMN t_message.role IS '角色：user/assistant';
-COMMENT ON COLUMN t_message.content IS '消息内容';
-COMMENT ON COLUMN t_message.thinking_content IS '深度思考内容';
-COMMENT ON COLUMN t_message.thinking_duration IS '深度思考耗时（秒）';
-COMMENT ON COLUMN t_message.sources IS '回答来源';
-COMMENT ON COLUMN t_message.recommended_questions IS '推荐追问问题';
-COMMENT ON COLUMN t_message.retrieved_chunks IS '推荐问题 grounding 片段';
-COMMENT ON COLUMN t_message.reply_to_message_id IS '当前助手消息对应的用户消息ID';
-COMMENT ON COLUMN t_message.message_status IS '消息结束状态：NORMAL=正常完成，INTERRUPTED=用户中断，REJECTED=限流拒绝';
-COMMENT ON COLUMN t_message.create_time IS '创建时间';
-COMMENT ON COLUMN t_message.update_time IS '更新时间';
-COMMENT ON COLUMN t_message.deleted IS '是否删除 0：正常 1：删除';
-
--- t_message_feedback
-COMMENT ON COLUMN t_message_feedback.id IS '主键ID';
-COMMENT ON COLUMN t_message_feedback.message_id IS '消息ID';
-COMMENT ON COLUMN t_message_feedback.conversation_id IS '会话ID';
-COMMENT ON COLUMN t_message_feedback.user_id IS '用户ID';
-COMMENT ON COLUMN t_message_feedback.vote IS '投票 1：赞 -1：踩';
-COMMENT ON COLUMN t_message_feedback.reason IS '反馈原因';
-COMMENT ON COLUMN t_message_feedback.comment IS '反馈评论';
-COMMENT ON COLUMN t_message_feedback.create_time IS '创建时间';
-COMMENT ON COLUMN t_message_feedback.update_time IS '更新时间';
-COMMENT ON COLUMN t_message_feedback.deleted IS '是否删除 0：正常 1：删除';
-
 -- t_sample_question
 COMMENT ON COLUMN t_sample_question.id IS 'ID';
 COMMENT ON COLUMN t_sample_question.title IS '展示标题';
@@ -861,44 +703,6 @@ COMMENT ON COLUMN t_query_term_mapping.update_by IS '修改人';
 COMMENT ON COLUMN t_query_term_mapping.create_time IS '创建时间';
 COMMENT ON COLUMN t_query_term_mapping.update_time IS '修改时间';
 COMMENT ON COLUMN t_query_term_mapping.deleted IS '是否删除 0：正常 1：删除';
-
--- t_rag_trace_run
-COMMENT ON COLUMN t_rag_trace_run.id IS 'ID';
-COMMENT ON COLUMN t_rag_trace_run.trace_id IS '全局链路ID';
-COMMENT ON COLUMN t_rag_trace_run.trace_name IS '链路名称';
-COMMENT ON COLUMN t_rag_trace_run.entry_method IS '入口方法';
-COMMENT ON COLUMN t_rag_trace_run.conversation_id IS '会话ID';
-COMMENT ON COLUMN t_rag_trace_run.task_id IS '任务ID';
-COMMENT ON COLUMN t_rag_trace_run.user_id IS '用户ID';
-COMMENT ON COLUMN t_rag_trace_run.status IS 'RUNNING/SUCCESS/ERROR';
-COMMENT ON COLUMN t_rag_trace_run.error_message IS '错误信息';
-COMMENT ON COLUMN t_rag_trace_run.start_time IS '开始时间';
-COMMENT ON COLUMN t_rag_trace_run.end_time IS '结束时间';
-COMMENT ON COLUMN t_rag_trace_run.duration_ms IS '耗时毫秒';
-COMMENT ON COLUMN t_rag_trace_run.extra_data IS '扩展字段(JSON)';
-COMMENT ON COLUMN t_rag_trace_run.create_time IS '创建时间';
-COMMENT ON COLUMN t_rag_trace_run.update_time IS '更新时间';
-COMMENT ON COLUMN t_rag_trace_run.deleted IS '是否删除';
-
--- t_rag_trace_node
-COMMENT ON COLUMN t_rag_trace_node.id IS 'ID';
-COMMENT ON COLUMN t_rag_trace_node.trace_id IS '所属链路ID';
-COMMENT ON COLUMN t_rag_trace_node.node_id IS '节点ID';
-COMMENT ON COLUMN t_rag_trace_node.parent_node_id IS '父节点ID';
-COMMENT ON COLUMN t_rag_trace_node.depth IS '节点深度';
-COMMENT ON COLUMN t_rag_trace_node.node_type IS '节点类型';
-COMMENT ON COLUMN t_rag_trace_node.node_name IS '节点名称';
-COMMENT ON COLUMN t_rag_trace_node.class_name IS '类名';
-COMMENT ON COLUMN t_rag_trace_node.method_name IS '方法名';
-COMMENT ON COLUMN t_rag_trace_node.status IS 'RUNNING/SUCCESS/ERROR';
-COMMENT ON COLUMN t_rag_trace_node.error_message IS '错误信息';
-COMMENT ON COLUMN t_rag_trace_node.start_time IS '开始时间';
-COMMENT ON COLUMN t_rag_trace_node.end_time IS '结束时间';
-COMMENT ON COLUMN t_rag_trace_node.duration_ms IS '耗时毫秒';
-COMMENT ON COLUMN t_rag_trace_node.extra_data IS '扩展字段(JSON)';
-COMMENT ON COLUMN t_rag_trace_node.create_time IS '创建时间';
-COMMENT ON COLUMN t_rag_trace_node.update_time IS '更新时间';
-COMMENT ON COLUMN t_rag_trace_node.deleted IS '是否删除';
 
 -- t_ingestion_pipeline
 COMMENT ON COLUMN t_ingestion_pipeline.id IS 'ID';

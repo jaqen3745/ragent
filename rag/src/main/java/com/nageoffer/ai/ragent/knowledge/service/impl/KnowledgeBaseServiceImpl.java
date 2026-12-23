@@ -228,7 +228,7 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
         }
 
         String operator = UserContext.getUsername();
-        // 软删和登记清理任务在同一个事务里，存储目录、残留向量和图谱由后台任务回收
+        // 软删和登记清理任务在同一个事务里，存储目录和残留向量由后台任务回收
         transactionOperations.executeWithoutResult(tx -> {
             kbDO.setUpdatedBy(operator);
             if (knowledgeBaseMapper.deleteById(kbDO) == 0) {

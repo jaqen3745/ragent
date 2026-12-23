@@ -29,7 +29,7 @@ import java.util.Map;
 /**
  * 块的结构化元数据
  * <p>
- * {@link #toMap()} 是全系统唯一的元数据序列化点，关系库、向量库、图库全部调它，新增字段只改这一处；
+ * {@link #toMap()} 是全系统唯一的元数据序列化点，关系库、向量库都调它，新增字段只改这一处；
  * 键名统一 snake_case，与向量库 metadata 一致，文档级键（{@code doc_id} / {@code chunk_index}）
  * 不是块的内在属性，由各 sink 自己补
  *

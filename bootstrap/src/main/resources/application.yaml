@@ -89,13 +89,6 @@ rag:
       region: cn-hangzhou
       public-url:
 
-  graph:
-    type: none
-    lightrag:
-      base-url: http://127.0.0.1:9621
-      query-mode: hybrid
-    embedding-model: qwen-emb-8b  # 与 LightRAG Compose 的百炼 text-embedding-v4 配置一致
-
   default:
     collection-name: rag_default_store
     dimension: 1536
@@ -136,8 +129,6 @@ rag:
       timeout-ms: 15000
       vector:
         enabled: true
-      graph:
-        enabled: false
       web-search:
         enabled: false
         count: 5
@@ -149,7 +140,6 @@ rag:
       rerank-candidate-limit: 40  # 送入 Rerank 的候选池上限，<=0 不截断（经验值 40~100）
       channel-weights:
         vector: 1.0
-        graph: 0.8
         web-search: 0.5
     # 证据相关性闸门：检索只保证返回最像的 N 条，库里没答案时照样满额返回，这里补一道相关度下限
     evidence:

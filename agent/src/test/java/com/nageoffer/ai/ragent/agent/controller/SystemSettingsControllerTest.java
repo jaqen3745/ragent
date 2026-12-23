@@ -23,7 +23,6 @@ import com.nageoffer.ai.ragent.agent.memory.AgentMemoryProperties;
 import com.nageoffer.ai.ragent.agent.skill.AgentSkillProperties;
 import com.nageoffer.ai.ragent.agent.trace.AgentTraceProperties;
 import com.nageoffer.ai.ragent.infra.config.AIModelProperties;
-import com.nageoffer.ai.ragent.rag.config.GraphProperties;
 import com.nageoffer.ai.ragent.rag.config.RAGConfigProperties;
 import com.nageoffer.ai.ragent.rag.config.RAGDefaultProperties;
 import com.nageoffer.ai.ragent.rag.config.RagStorageProperties;
@@ -60,7 +59,6 @@ class SystemSettingsControllerTest {
                 .withBean(AgentTraceProperties.class, () -> trace)
                 .withBean(AgentSkillProperties.class, () -> skill)
                 .withBean(RagStorageProperties.class, RagStorageProperties::new)
-                .withBean(GraphProperties.class, GraphProperties::new)
                 .withBean(RAGDefaultProperties.class, RAGDefaultProperties::new)
                 .withBean(RAGConfigProperties.class, RAGConfigProperties::new)
                 .withBean(SearchChannelProperties.class, SearchChannelProperties::new)

@@ -11,12 +11,6 @@ export interface SystemSettings {
       publicUrl?: string | null;
       region?: string | null;
     };
-    graph: {
-      type: string;
-      baseUrl?: string | null;
-      queryMode?: string | null;
-      embeddingModel?: string | null;
-    };
   };
   rag: {
     default: {
@@ -39,7 +33,6 @@ export interface SystemSettings {
       channels: {
         timeoutMs: number;
         vector: RetrievalChannel;
-        graph: RetrievalChannel;
         webSearch: RetrievalChannel & {
           count: number;
           timeoutSeconds: number;

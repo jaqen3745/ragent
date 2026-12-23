@@ -9,8 +9,7 @@ import {
   Globe,
   HardDrive,
   Minus,
-  RefreshCw,
-  Share2
+  RefreshCw
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -31,11 +30,6 @@ import { getErrorMessage } from "@/utils/error";
 type Tone = "cyan" | "emerald" | "indigo" | "amber" | "sky" | "slate";
 
 // 选型值到展示文案的映射，未知取值原样透出
-const GRAPH_CAPTIONS: Record<string, string> = {
-  none: "未接入",
-  lightrag: "LightRAG"
-};
-
 const STORAGE_CAPTIONS: Record<string, string> = {
   s3: "S3 兼容（rustfs / minio）",
   oss: "阿里云 OSS"
@@ -401,10 +395,8 @@ export function SystemSettingsPage() {
   const { search, features } = rag;
   const { channels, fusion, scope } = search;
 
-  const graphMissing = backends.graph.type === "none";
   const enabledChannelCount = [
     channels.vector.enabled,
-    channels.graph.enabled,
     channels.webSearch.enabled
   ].filter(Boolean).length;
 
@@ -431,7 +423,7 @@ export function SystemSettingsPage() {
         </div>
       </div>
 
-      <Section title="架构选型" hint="向量库固定用 pgvector，其余切换需修改 yaml 并重启">
+      <Section title="架构选型" hint="向量库固定用 pgvector；对象存储改 yaml 后重启生效">
         <div className="settings-arch-grid">
           <ArchCard
             icon={Database}
@@ -439,14 +431,6 @@ export function SystemSettingsPage() {
             label="向量库"
             value="pg"
             caption="PostgreSQL · pgvector"
-          />
-          <ArchCard
-            icon={Share2}
-            tone="emerald"
-            label="知识图谱"
-            value={backends.graph.type}
-            caption={GRAPH_CAPTIONS[backends.graph.type] ?? backends.graph.type}
-            off={graphMissing}
           />
           <ArchCard
             icon={HardDrive}
@@ -460,7 +444,7 @@ export function SystemSettingsPage() {
 
       <AgentRuntimeSection settings={agent} />
 
-      <Section title="检索管线" hint={`${enabledChannelCount} / 3 通道启用 · 单通道超时 ${formatDurationMs(channels.timeoutMs)}`}>
+      <Section title="检索管线" hint={`${enabledChannelCount} / 2 通道启用 · 单通道超时 ${formatDurationMs(channels.timeoutMs)}`}>
         <div className="settings-card">
           <div className="settings-pipeline">
             <div>
@@ -475,14 +459,6 @@ export function SystemSettingsPage() {
                   name="向量检索"
                   meta="pgvector"
                   channel={channels.vector}
-                />
-                <ChannelRow
-                  icon={Share2}
-                  tone="emerald"
-                  name="图谱检索"
-                  meta={graphMissing ? "后端未接入" : `LightRAG · ${backends.graph.queryMode}`}
-                  channel={channels.graph}
-                  backendMissing={graphMissing}
                 />
                 <ChannelRow
                   icon={Globe}
@@ -690,16 +666,6 @@ export function SystemSettingsPage() {
               <KV label="资产桶（公共读）" value={backends.storage.assetBucket} mono />
             </div>
           </div>
-          {!graphMissing ? (
-            <div className="settings-card">
-              <div className="settings-card-title">LightRAG</div>
-              <div className="settings-kv-grid">
-                <KV label="服务地址" value={backends.graph.baseUrl ?? "—"} mono />
-                <KV label="查询模式" value={backends.graph.queryMode ?? "—"} mono />
-                <KV label="Embedding 模型" value={backends.graph.embeddingModel || "—"} mono />
-              </div>
-            </div>
-          ) : null}
           <div className="settings-card">
             <div className="settings-card-title">上传限额</div>
             <div className="settings-kv-grid">

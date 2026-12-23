@@ -31,9 +31,6 @@ import java.util.List;
 
 /**
  * 向量落点：委托既有的向量写入服务
- * <p>
- * 注入的 {@link VectorStoreService} 在启用图谱时外面包了一层图谱同步；要把图谱从向量写入的副作用
- * 提升为一等落点，加一个 {@link ChunkSink} bean、删掉装饰器即可，内核与写入器都不用改
  */
 @Component
 @RequiredArgsConstructor
@@ -44,8 +41,7 @@ public class VectorChunkSink implements ChunkSink {
 
     @Override
     public void replaceDocument(VectorTarget target, DocumentRef doc, List<EmbeddedChunk> chunks) {
-        // 先删后建：装饰器链的图谱同步正是依赖这个顺序构成 upsert 语义，
-        // 顺序留在实现内部，不暴露给调用方
+        // 先删后建，等于整体替换
         vectorStoreService.deleteDocumentVectors(target.partition(), doc.docId());
         if (!chunks.isEmpty()) {
             vectorStoreService.indexDocumentChunks(target.partition(), doc.docId(), chunks);
