@@ -19,9 +19,9 @@ package com.nageoffer.ai.ragent.knowledge.support;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nageoffer.ai.ragent.core.chunk.model.ChunkBudget;
+import com.nageoffer.ai.ragent.core.ingest.ChunkBudget;
 import com.nageoffer.ai.ragent.core.ingest.IngestionSpec;
-import com.nageoffer.ai.ragent.core.parser.registry.ParseProfile;
+import com.nageoffer.ai.ragent.core.ingest.ParseProfile;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

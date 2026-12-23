@@ -1,9 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
 import {
-  ClipboardList,
-  FileUp,
-  FolderKanban,
   Pencil,
   Plus,
   RefreshCw,
@@ -19,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -28,41 +24,18 @@ import type {
   IngestionPipeline,
   IngestionPipelineNode,
   IngestionPipelinePayload,
-  IngestionTask,
-  IngestionTaskCreatePayload,
-  IngestionTaskNode,
   PageResult
 } from "@/services/ingestionService";
 import {
   createIngestionPipeline,
-  createIngestionTask,
   deleteIngestionPipeline,
   getIngestionPipeline,
   getIngestionPipelines,
-  getIngestionTask,
-  getIngestionTaskNodes,
-  getIngestionTasks,
-  updateIngestionPipeline,
-  uploadIngestionTask
+  updateIngestionPipeline
 } from "@/services/ingestionService";
-import { getSystemSettings } from "@/services/settingsService";
 import { getErrorMessage } from "@/utils/error";
 import { RelativeTime } from "@/components/RelativeTime";
 const PIPELINE_PAGE_SIZE = 10;
-const TASK_PAGE_SIZE = 10;
-
-const STATUS_OPTIONS = [
-  { value: "pending", label: "pending" },
-  { value: "running", label: "running" },
-  { value: "completed", label: "completed" },
-  { value: "failed", label: "failed" }
-];
-
-const SOURCE_OPTIONS = [
-  { value: "file", label: "Local File" },
-  { value: "url", label: "Remote URL" },
-  { value: "feishu", label: "Feishu" }
-];
 
 const NODE_TYPE_OPTIONS = [
   { value: "fetcher", label: "fetcher" },
@@ -91,13 +64,6 @@ const ENRICHER_TASK_OPTIONS = [
   { value: "metadata", label: "metadata" }
 ];
 
-const formatDate = (value?: string | null) => {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString("zh-CN");
-};
-
 const stringifyJson = (value: unknown) => {
   if (!value) return "-";
   try {
@@ -111,23 +77,6 @@ const truncateJson = (value: unknown, max = 120) => {
   const raw = stringifyJson(value);
   if (raw.length <= max) return raw;
   return `${raw.slice(0, max)}...`;
-};
-
-const statusBadgeVariant = (status?: string | null) => {
-  if (!status) return "outline";
-  const normalized = status.toLowerCase();
-  if (normalized === "completed") return "default";
-  if (normalized === "failed") return "destructive";
-  if (normalized === "running") return "secondary";
-  return "outline";
-};
-
-const nodeStatusVariant = (status?: string | null) => {
-  if (!status) return "outline";
-  const normalized = status.toLowerCase();
-  if (normalized === "success") return "default";
-  if (normalized === "failed") return "destructive";
-  return "secondary";
 };
 
 const pipelineSchema = z.object({
@@ -183,33 +132,7 @@ interface PipelineNodeForm {
   };
 }
 
-const taskSchema = z
-  .object({
-    pipelineId: z.string().min(1, "请选择流水线"),
-    sourceType: z.string().min(1, "请选择来源类型"),
-    location: z.string().optional(),
-    fileName: z.string().optional(),
-    credentialsJson: z.string().optional(),
-    metadataJson: z.string().optional()
-  })
-  .superRefine((values, ctx) => {
-    if (values.sourceType !== "file" && !values.location?.trim()) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["location"],
-        message: "请输入来源地址"
-      });
-    }
-  });
-
-type TaskFormValues = z.infer<typeof taskSchema>;
-
 export function IngestionPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const tabParam = searchParams.get("tab");
-  const [activeTab, setActiveTab] = useState<"pipelines" | "tasks">(() =>
-    tabParam === "tasks" ? "tasks" : "pipelines"
-  );
   const [pipelinePage, setPipelinePage] = useState<PageResult<IngestionPipeline> | null>(null);
   const [pipelineKeyword, setPipelineKeyword] = useState("");
   const [pipelineSearch, setPipelineSearch] = useState("");
@@ -226,21 +149,7 @@ export function IngestionPage() {
   }>({ open: false, pipeline: null });
   const [pipelineDeleteTarget, setPipelineDeleteTarget] = useState<IngestionPipeline | null>(null);
 
-  const [pipelineOptions, setPipelineOptions] = useState<IngestionPipeline[]>([]);
-
-  const [taskPage, setTaskPage] = useState<PageResult<IngestionTask> | null>(null);
-  const [taskStatus, setTaskStatus] = useState<string | undefined>();
-  const [taskPageNo, setTaskPageNo] = useState(1);
-  const [taskLoading, setTaskLoading] = useState(false);
-  const [taskDialogOpen, setTaskDialogOpen] = useState(false);
-  const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
-  const [taskDetail, setTaskDetail] = useState<{ open: boolean; taskId: string | null }>({
-    open: false,
-    taskId: null
-  });
-
   const pipelines = pipelinePage?.records || [];
-  const tasks = taskPage?.records || [];
 
   const loadPipelines = useCallback(async (pageNo = pipelinePageNo, keyword = pipelineKeyword) => {
     setPipelineLoading(true);
@@ -255,52 +164,9 @@ export function IngestionPage() {
     }
   }, [pipelineKeyword, pipelinePageNo]);
 
-  const loadPipelineOptions = async () => {
-    try {
-      const data = await getIngestionPipelines(1, 200);
-      setPipelineOptions(data.records || []);
-    } catch (error) {
-      console.error(error);
-    }
-  };
-
-  const loadTasks = useCallback(async (pageNo = taskPageNo, status = taskStatus) => {
-    setTaskLoading(true);
-    try {
-      const data = await getIngestionTasks(pageNo, TASK_PAGE_SIZE, status);
-      setTaskPage(data);
-    } catch (error) {
-      toast.error(getErrorMessage(error, "加载任务失败"));
-      console.error(error);
-    } finally {
-      setTaskLoading(false);
-    }
-  }, [taskPageNo, taskStatus]);
-
   useEffect(() => {
     loadPipelines();
   }, [loadPipelines]);
-
-  useEffect(() => {
-    loadTasks();
-  }, [loadTasks]);
-
-  useEffect(() => {
-    loadPipelineOptions();
-  }, []);
-
-  useEffect(() => {
-    if (tabParam === "tasks" || tabParam === "pipelines") {
-      setActiveTab(tabParam);
-      return;
-    }
-    setSearchParams({ tab: "pipelines" }, { replace: true });
-  }, [tabParam, setSearchParams]);
-
-  const handleTabChange = (next: "pipelines" | "tasks") => {
-    setActiveTab(next);
-    setSearchParams({ tab: next }, { replace: true });
-  };
 
   const handlePipelineSearch = () => {
     setPipelinePageNo(1);
@@ -310,13 +176,6 @@ export function IngestionPage() {
   const handlePipelineRefresh = () => {
     setPipelinePageNo(1);
     loadPipelines(1, pipelineKeyword);
-    loadPipelineOptions();
-  };
-
-  const handleTaskRefresh = () => {
-    setTaskPageNo(1);
-    loadTasks(1, taskStatus);
-    loadPipelineOptions();
   };
 
   const handlePipelineDelete = async () => {
@@ -326,7 +185,6 @@ export function IngestionPage() {
       toast.success("删除成功");
       setPipelineDeleteTarget(null);
       await loadPipelines(1, pipelineKeyword);
-      await loadPipelineOptions();
     } catch (error) {
       toast.error(getErrorMessage(error, "删除失败"));
       console.error(error);
@@ -343,38 +201,16 @@ export function IngestionPage() {
     }
   };
 
-  const taskStatusLabel = (status?: string | null) =>
-    status ? status.toLowerCase() : "unknown";
-
   return (
     <div className="admin-page">
       <div className="admin-page-header">
         <div>
           <h1 className="admin-page-title">数据通道</h1>
-          <p className="admin-page-subtitle">管理通道流水线与任务执行情况</p>
-        </div>
-        <div className="admin-page-actions">
-          <Button
-            variant={activeTab === "pipelines" ? "default" : "outline"}
-            size="sm"
-            onClick={() => handleTabChange("pipelines")}
-          >
-            <FolderKanban className="mr-2 h-4 w-4" />
-            流水线
-          </Button>
-          <Button
-            variant={activeTab === "tasks" ? "default" : "outline"}
-            size="sm"
-            onClick={() => handleTabChange("tasks")}
-          >
-            <ClipboardList className="mr-2 h-4 w-4" />
-            任务
-          </Button>
+          <p className="admin-page-subtitle">管理文档入库时的处理步骤</p>
         </div>
       </div>
 
-      {activeTab === "pipelines" ? (
-        <Card>
+      <Card>
           <CardHeader>
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
               <div>
@@ -473,109 +309,6 @@ export function IngestionPage() {
             />
           </CardContent>
         </Card>
-      ) : (
-        <Card>
-          <CardHeader>
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-              <div>
-                <CardTitle>通道任务</CardTitle>
-                <CardDescription>监控执行状态与节点日志</CardDescription>
-              </div>
-              <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
-                <Select
-                  value={taskStatus || "all"}
-                  onValueChange={(value) => {
-                    setTaskPageNo(1);
-                    setTaskStatus(value === "all" ? undefined : value);
-                  }}
-                >
-                  <SelectTrigger className="w-[180px]">
-                    <SelectValue placeholder="任务状态" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">全部状态</SelectItem>
-                    {STATUS_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button variant="outline" onClick={handleTaskRefresh}>
-                  <RefreshCw className="mr-2 h-4 w-4" />
-                  刷新
-                </Button>
-                <Button variant="outline" onClick={() => setUploadDialogOpen(true)}>
-                  <FileUp className="mr-2 h-4 w-4" />
-                  上传文件
-                </Button>
-                <Button className="admin-primary-gradient" onClick={() => setTaskDialogOpen(true)}>
-                  <Plus className="mr-2 h-4 w-4" />
-                  新建任务
-                </Button>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent>
-            {taskLoading ? (
-              <div className="py-10 text-center text-muted-foreground">加载中...</div>
-            ) : tasks.length === 0 ? (
-              <div className="py-10 text-center text-muted-foreground">暂无任务</div>
-            ) : (
-              <Table className="min-w-[980px]">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-[220px]">任务ID</TableHead>
-                    <TableHead>来源</TableHead>
-                    <TableHead className="w-[120px]">状态</TableHead>
-                    <TableHead className="w-[120px]">负责人</TableHead>
-                    <TableHead className="w-[90px]">分片数</TableHead>
-                    <TableHead className="w-[170px]">创建时间</TableHead>
-                    <TableHead className="w-[140px] text-left">操作</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {tasks.map((task) => (
-                    <TableRow key={task.id}>
-                      <TableCell className="font-mono text-xs">{task.id}</TableCell>
-                      <TableCell>
-                        <div className="text-sm">
-                          <span className="font-medium">{task.sourceType || "-"}</span>
-                          <span className="text-muted-foreground">
-                            {" "}
-                            {task.sourceFileName || task.sourceLocation || ""}
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={statusBadgeVariant(task.status)}>
-                          {taskStatusLabel(task.status)}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>{task.createdBy || "-"}</TableCell>
-                      <TableCell>{task.chunkCount ?? "-"}</TableCell>
-                      <TableCell><RelativeTime value={task.createTime} /></TableCell>
-                      <TableCell className="text-right">
-                        <Button size="sm" variant="outline" onClick={() => setTaskDetail({ open: true, taskId: task.id })}>
-                          查看详情
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-
-            <Pagination
-              current={taskPage?.current || 1}
-              pages={taskPage?.pages || 1}
-              total={taskPage?.total || 0}
-              onPrev={() => setTaskPageNo((prev) => Math.max(1, prev - 1))}
-              onNext={() => setTaskPageNo((prev) => Math.min(taskPage?.pages || 1, prev + 1))}
-            />
-          </CardContent>
-        </Card>
-      )}
 
       <PipelineDialog
         open={pipelineDialog.open}
@@ -592,7 +325,6 @@ export function IngestionPage() {
           }
           setPipelineDialog({ open: false, mode: "create", pipeline: null });
           await loadPipelines(1, pipelineKeyword);
-          await loadPipelineOptions();
         }}
       />
 
@@ -619,41 +351,6 @@ export function IngestionPage() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <TaskDialog
-        open={taskDialogOpen}
-        pipelineOptions={pipelineOptions}
-        onOpenChange={setTaskDialogOpen}
-        onSubmit={async (payload) => {
-          const result = await createIngestionTask(payload);
-          toast.success(`任务已创建：${result.taskId}`);
-          setTaskDialogOpen(false);
-          await loadTasks(1, taskStatus);
-        }}
-        onUpload={async (pipelineId, file) => {
-          const result = await uploadIngestionTask(pipelineId, file);
-          toast.success(`上传成功：${result.taskId}`);
-          setTaskDialogOpen(false);
-          await loadTasks(1, taskStatus);
-        }}
-      />
-
-      <UploadDialog
-        open={uploadDialogOpen}
-        pipelineOptions={pipelineOptions}
-        onOpenChange={setUploadDialogOpen}
-        onSubmit={async (pipelineId, file) => {
-          const result = await uploadIngestionTask(pipelineId, file);
-          toast.success(`上传成功：${result.taskId}`);
-          setUploadDialogOpen(false);
-          await loadTasks(1, taskStatus);
-        }}
-      />
-
-      <TaskDetailDialog
-        open={taskDetail.open}
-        taskId={taskDetail.taskId}
-        onOpenChange={(open) => setTaskDetail({ open, taskId: open ? taskDetail.taskId : null })}
-      />
     </div>
   );
 }
@@ -1817,521 +1514,6 @@ function PipelineNodesDialog({ open, pipeline, onOpenChange }: PipelineNodesDial
               ))}
             </TableBody>
           </Table>
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-interface TaskDialogProps {
-  open: boolean;
-  pipelineOptions: IngestionPipeline[];
-  onOpenChange: (open: boolean) => void;
-  onSubmit: (payload: IngestionTaskCreatePayload) => Promise<void>;
-  onUpload: (pipelineId: string, file: File) => Promise<void>;
-}
-
-function TaskDialog({ open, pipelineOptions, onOpenChange, onSubmit, onUpload }: TaskDialogProps) {
-  const [saving, setSaving] = useState(false);
-  const [localFile, setLocalFile] = useState<File | null>(null);
-  const [maxFileSize, setMaxFileSize] = useState<number>(50 * 1024 * 1024);
-  const form = useForm<TaskFormValues>({
-    resolver: zodResolver(taskSchema),
-    defaultValues: {
-      pipelineId: pipelineOptions[0]?.id || "",
-      sourceType: "file",
-      location: "",
-      fileName: "",
-      credentialsJson: "",
-      metadataJson: ""
-    }
-  });
-
-  const sourceType = form.watch("sourceType");
-  const isLocalFile = sourceType === "file";
-
-  const sourceMeta = (() => {
-    switch (sourceType) {
-      case "file":
-        return {
-          locationPlaceholder: "/path/to/file 或 file://path/to/file",
-          locationHint: "支持本地文件路径或 file:// 协议",
-          credentialsHint: ""
-        };
-      case "feishu":
-        return {
-          locationPlaceholder: "https://open.feishu.cn/...",
-          locationHint: "填写飞书文档链接",
-          credentialsHint: '{"tenantAccessToken":"..."} 或 {"app_id":"...","app_secret":"..."}'
-        };
-      case "url":
-      default:
-        return {
-          locationPlaceholder: "https://example.com/file.pdf",
-          locationHint: "支持 http/https 链接",
-          credentialsHint: '{"token":"xxx"} 或 {"Authorization":"Bearer xxx"}'
-        };
-    }
-  })();
-
-  const showCredentials = sourceType === "url" || sourceType === "feishu";
-
-  useEffect(() => {
-    if (open) {
-      form.reset({
-        pipelineId: pipelineOptions[0]?.id || "",
-        sourceType: "file",
-        location: "",
-        fileName: "",
-        credentialsJson: "",
-        metadataJson: ""
-      });
-      setLocalFile(null);
-      getSystemSettings()
-        .then((settings) => setMaxFileSize(settings.upload.maxFileSize))
-        .catch(() => {});
-    }
-  }, [open, pipelineOptions, form]);
-
-  useEffect(() => {
-    if (!isLocalFile) {
-      setLocalFile(null);
-    }
-  }, [isLocalFile]);
-
-  const parseJsonField = (value?: string) => {
-    if (!value || !value.trim()) return undefined;
-    try {
-      return JSON.parse(value);
-    } catch {
-      return null;
-    }
-  };
-
-  const handleSubmit = async (values: TaskFormValues) => {
-    if (values.sourceType === "file") {
-      if (!localFile) {
-        toast.error("请选择文件");
-        return;
-      }
-      if (localFile.size > maxFileSize) {
-        const sizeMB = Math.floor(maxFileSize / 1024 / 1024);
-        toast.error(`上传文件大小超过限制，最大允许 ${sizeMB}MB`);
-        return;
-      }
-      setSaving(true);
-      try {
-        await onUpload(values.pipelineId, localFile);
-      } catch (error) {
-        toast.error(getErrorMessage(error, "上传失败"));
-        console.error(error);
-      } finally {
-        setSaving(false);
-      }
-      return;
-    }
-
-    const credentials = parseJsonField(values.credentialsJson);
-    if (credentials === null) {
-      form.setError("credentialsJson", { message: "凭证JSON格式错误" });
-      return;
-    }
-    const metadata = parseJsonField(values.metadataJson);
-    if (metadata === null) {
-      form.setError("metadataJson", { message: "元数据JSON格式错误" });
-      return;
-    }
-
-    setSaving(true);
-    try {
-      const location = values.location?.trim() || "";
-      if (!location) {
-        form.setError("location", { message: "请输入来源地址" });
-        return;
-      }
-      const normalizedType = values.sourceType ? values.sourceType.toUpperCase() : values.sourceType;
-      const payload: IngestionTaskCreatePayload = {
-        pipelineId: values.pipelineId,
-        source: {
-          type: normalizedType,
-          location,
-          fileName: values.fileName?.trim() || undefined,
-          credentials: credentials as Record<string, string> | undefined
-        },
-        metadata: metadata as Record<string, unknown> | undefined
-      };
-      await onSubmit(payload);
-    } catch (error) {
-      toast.error(getErrorMessage(error, "创建失败"));
-      console.error(error);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sidebar-scroll sm:max-w-[720px]">
-        <DialogHeader>
-          <DialogTitle>新建通道任务</DialogTitle>
-          <DialogDescription>支持 Local File / URL / Feishu 来源，Local File 会直接上传文件</DialogDescription>
-        </DialogHeader>
-        <Form {...form}>
-          <form className="space-y-4" onSubmit={form.handleSubmit(handleSubmit)}>
-            <FormField
-              control={form.control}
-              name="pipelineId"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>流水线</FormLabel>
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="选择流水线" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {pipelineOptions.map((pipeline) => (
-                        <SelectItem key={pipeline.id} value={pipeline.id}>
-                          {pipeline.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <div className="grid gap-4 md:grid-cols-2">
-              <FormField
-                control={form.control}
-                name="sourceType"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>来源类型</FormLabel>
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="选择来源" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {SOURCE_OPTIONS.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              {isLocalFile ? (
-                <FormItem>
-                  <FormLabel>本地文件</FormLabel>
-                  <FormControl>
-                    <Input
-                      type="file"
-                      onChange={(event) => setLocalFile(event.target.files?.[0] || null)}
-                    />
-                  </FormControl>
-                </FormItem>
-              ) : (
-                <FormField
-                  control={form.control}
-                  name="fileName"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>文件名（可选）</FormLabel>
-                      <FormControl>
-                        <Input placeholder="例如：doc.md" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              )}
-            </div>
-
-            {isLocalFile ? null : (
-              <FormField
-                control={form.control}
-                name="location"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>来源地址</FormLabel>
-                    <FormControl>
-                      <Input placeholder={sourceMeta.locationPlaceholder} {...field} />
-                    </FormControl>
-                    <FormDescription>{sourceMeta.locationHint}</FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            )}
-
-            {showCredentials ? (
-              <FormField
-                control={form.control}
-                name="credentialsJson"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>访问凭证（JSON，可选）</FormLabel>
-                    <FormControl>
-                      <Textarea placeholder={sourceMeta.credentialsHint || '{"token":"xxx"}'} rows={4} {...field} />
-                    </FormControl>
-                    {sourceMeta.credentialsHint ? (
-                      <FormDescription>示例：{sourceMeta.credentialsHint}</FormDescription>
-                    ) : null}
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            ) : null}
-
-            <FormField
-              control={form.control}
-              name="metadataJson"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>任务元数据（JSON，可选）</FormLabel>
-                  <FormControl>
-                    <Textarea placeholder='{"source":"manual"}' rows={4} {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-                取消
-              </Button>
-              <Button type="submit" disabled={saving}>
-                {saving ? "创建中..." : "创建任务"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </Form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-interface UploadDialogProps {
-  open: boolean;
-  pipelineOptions: IngestionPipeline[];
-  onOpenChange: (open: boolean) => void;
-  onSubmit: (pipelineId: string, file: File) => Promise<void>;
-}
-
-function UploadDialog({ open, pipelineOptions, onOpenChange, onSubmit }: UploadDialogProps) {
-  const [pipelineId, setPipelineId] = useState(pipelineOptions[0]?.id || "");
-  const [file, setFile] = useState<File | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [maxFileSize, setMaxFileSize] = useState<number>(50 * 1024 * 1024);
-
-  useEffect(() => {
-    if (open) {
-      setPipelineId(pipelineOptions[0]?.id || "");
-      setFile(null);
-      getSystemSettings()
-        .then((settings) => setMaxFileSize(settings.upload.maxFileSize))
-        .catch(() => {});
-    }
-  }, [open, pipelineOptions]);
-
-  const handleSubmit = async () => {
-    if (!pipelineId) {
-      toast.error("请选择流水线");
-      return;
-    }
-    if (!file) {
-      toast.error("请选择文件");
-      return;
-    }
-    if (file.size > maxFileSize) {
-      const sizeMB = Math.floor(maxFileSize / 1024 / 1024);
-      toast.error(`上传文件大小超过限制，最大允许 ${sizeMB}MB`);
-      return;
-    }
-    setSaving(true);
-    try {
-      await onSubmit(pipelineId, file);
-    } catch (error) {
-      toast.error(getErrorMessage(error, "上传失败"));
-      console.error(error);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[520px]">
-        <DialogHeader>
-          <DialogTitle>上传文件并进入通道</DialogTitle>
-          <DialogDescription>上传文件后立即触发通道任务</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div>
-            <label className="text-sm font-medium">流水线</label>
-            <Select value={pipelineId} onValueChange={setPipelineId}>
-              <SelectTrigger className="mt-2">
-                <SelectValue placeholder="选择流水线" />
-              </SelectTrigger>
-              <SelectContent>
-                {pipelineOptions.map((pipeline) => (
-                  <SelectItem key={pipeline.id} value={pipeline.id}>
-                    {pipeline.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <label className="text-sm font-medium">文件</label>
-            <Input
-              type="file"
-              className="mt-2"
-              onChange={(event) => setFile(event.target.files?.[0] || null)}
-            />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-            取消
-          </Button>
-          <Button onClick={handleSubmit} disabled={saving}>
-            {saving ? "上传中..." : "上传"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-interface TaskDetailDialogProps {
-  open: boolean;
-  taskId: string | null;
-  onOpenChange: (open: boolean) => void;
-}
-
-function TaskDetailDialog({ open, taskId, onOpenChange }: TaskDetailDialogProps) {
-  const [task, setTask] = useState<IngestionTask | null>(null);
-  const [nodes, setNodes] = useState<IngestionTaskNode[]>([]);
-  const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    if (!open || !taskId) return;
-    let active = true;
-    const load = async () => {
-      setLoading(true);
-      try {
-        const [detail, nodeLogs] = await Promise.all([
-          getIngestionTask(taskId),
-          getIngestionTaskNodes(taskId)
-        ]);
-        if (!active) return;
-        setTask(detail);
-        setNodes(nodeLogs || []);
-      } catch (error) {
-        toast.error(getErrorMessage(error, "加载任务详情失败"));
-        console.error(error);
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-    load();
-    return () => {
-      active = false;
-    };
-  }, [open, taskId]);
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sidebar-scroll sm:max-w-[820px]">
-        <DialogHeader>
-          <DialogTitle>任务详情</DialogTitle>
-          <DialogDescription>{taskId || ""}</DialogDescription>
-        </DialogHeader>
-        {loading || !task ? (
-          <div className="py-6 text-center text-muted-foreground">加载中...</div>
-        ) : (
-          <div className="space-y-6">
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <Badge variant={statusBadgeVariant(task.status)}>{task.status || "-"}</Badge>
-                  {task.errorMessage ? (
-                    <Badge variant="destructive">error</Badge>
-                  ) : null}
-                </div>
-                <div className="text-sm text-muted-foreground">Pipeline: {task.pipelineId}</div>
-                <div className="text-sm text-muted-foreground">
-                  Source: {task.sourceType || "-"} {task.sourceFileName || task.sourceLocation || ""}
-                </div>
-                <div className="text-sm text-muted-foreground">Chunks: {task.chunkCount ?? "-"}</div>
-              </div>
-              <div className="space-y-2 text-sm text-muted-foreground">
-                <div>Created: {formatDate(task.createTime)}</div>
-                <div>Started: {formatDate(task.startedAt)}</div>
-                <div>Completed: {formatDate(task.completedAt)}</div>
-              </div>
-            </div>
-
-            {task.errorMessage ? (
-              <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-                {task.errorMessage}
-              </div>
-            ) : null}
-
-            <div>
-              <h3 className="text-sm font-medium">任务元数据</h3>
-              <pre className="mt-2 rounded-lg bg-muted p-3 text-xs text-muted-foreground">
-                {stringifyJson(task.metadata)}
-              </pre>
-            </div>
-
-            <div>
-              <h3 className="text-sm font-medium">节点执行日志</h3>
-              {nodes.length === 0 ? (
-                <div className="mt-2 text-sm text-muted-foreground">暂无节点日志</div>
-              ) : (
-                <Table className="min-w-[720px]">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="w-[180px]">节点</TableHead>
-                      <TableHead className="w-[120px]">类型</TableHead>
-                      <TableHead className="w-[100px]">状态</TableHead>
-                      <TableHead className="w-[110px]">耗时</TableHead>
-                      <TableHead>消息</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {nodes.map((node) => (
-                      <TableRow key={node.id}>
-                        <TableCell className="font-mono text-xs">{node.nodeId}</TableCell>
-                        <TableCell>{node.nodeType}</TableCell>
-                        <TableCell>
-                          <Badge variant={nodeStatusVariant(node.status)}>{node.status || "-"}</Badge>
-                        </TableCell>
-                        <TableCell>{node.durationMs ?? "-"} ms</TableCell>
-                        <TableCell>
-                          <div className="text-xs text-muted-foreground">
-                            {node.message || node.errorMessage || "-"}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </div>
-          </div>
         )}
       </DialogContent>
     </Dialog>

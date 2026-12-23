@@ -33,4 +33,4 @@ class DocumentRequest(_Request):
 
 class EmbeddingRequest(_Request):
     vector: VectorSpec
-    texts: list[Text] = Field(min_length=1, max_length=20_000)
+    texts: list[str] = Field(min_length=1, max_length=1000)

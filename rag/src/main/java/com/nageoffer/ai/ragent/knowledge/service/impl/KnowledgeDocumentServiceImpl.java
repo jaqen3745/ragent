@@ -32,22 +32,20 @@ import com.mzt.logapi.starter.annotation.LogRecord;
 import com.nageoffer.ai.ragent.audit.constant.BizChangeBizType;
 import com.nageoffer.ai.ragent.audit.constant.BizChangeOperationType;
 import com.nageoffer.ai.ragent.audit.support.BizChangeLogContext;
-import com.nageoffer.ai.ragent.core.chunk.model.EmbeddedChunk;
+import com.nageoffer.ai.ragent.core.ingest.EmbeddedChunk;
+import com.nageoffer.ai.ragent.core.ingest.DocumentIngestor;
 import com.nageoffer.ai.ragent.core.ingest.DocumentRef;
-import com.nageoffer.ai.ragent.core.ingest.IngestionKernel;
 import com.nageoffer.ai.ragent.core.ingest.IngestionOutcome;
 import com.nageoffer.ai.ragent.core.ingest.IngestionSpec;
+import com.nageoffer.ai.ragent.core.ingest.IngestionStep;
+import com.nageoffer.ai.ragent.core.ingest.SupportedFileTypes;
 import com.nageoffer.ai.ragent.core.ingest.VectorTarget;
-import com.nageoffer.ai.ragent.core.ingest.sink.ChunkIndexWriter;
-import com.nageoffer.ai.ragent.core.parser.registry.ParserRegistry;
+import com.nageoffer.ai.ragent.core.ingest.ChunkIndexWriter;
 import com.nageoffer.ai.ragent.framework.context.UserContext;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import com.nageoffer.ai.ragent.framework.exception.ServiceException;
 import com.nageoffer.ai.ragent.ingestion.dao.entity.IngestionPipelineDO;
 import com.nageoffer.ai.ragent.ingestion.dao.mapper.IngestionPipelineMapper;
-import com.nageoffer.ai.ragent.ingestion.domain.context.IngestionContext;
-import com.nageoffer.ai.ragent.ingestion.domain.pipeline.PipelineDefinition;
-import com.nageoffer.ai.ragent.ingestion.engine.IngestionEngine;
 import com.nageoffer.ai.ragent.ingestion.service.IngestionPipelineService;
 import com.nageoffer.ai.ragent.knowledge.config.KnowledgeScheduleProperties;
 import com.nageoffer.ai.ragent.knowledge.controller.request.KnowledgeDocumentPageRequest;
@@ -76,7 +74,6 @@ import com.nageoffer.ai.ragent.knowledge.support.IngestionSpecCodec;
 import com.nageoffer.ai.ragent.knowledge.support.VectorTargetResolver;
 import com.nageoffer.ai.ragent.knowledge.task.KnowledgeDocumentChunkHandler;
 import com.nageoffer.ai.ragent.knowledge.task.KnowledgeTaskStore;
-import com.nageoffer.ai.ragent.rag.core.vector.VectorSpaceId;
 import com.nageoffer.ai.ragent.rag.core.vector.VectorStoreService;
 import com.nageoffer.ai.ragent.rag.dto.StoredFileDTO;
 import com.nageoffer.ai.ragent.rag.service.FileStorageService;
@@ -90,6 +87,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
@@ -106,8 +104,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
 
     private final KnowledgeBaseMapper knowledgeBaseMapper;
     private final KnowledgeDocumentMapper documentMapper;
-    private final ParserRegistry parserRegistry;
-    private final IngestionKernel ingestionKernel;
+    private final DocumentIngestor documentIngestor;
     private final ChunkIndexWriter chunkIndexWriter;
     private final IngestionSpecCodec ingestionSpecCodec;
     private final FileStorageService fileStorageService;
@@ -117,7 +114,6 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
     private final KnowledgeDocumentScheduleService scheduleService;
     private final IngestionPipelineService ingestionPipelineService;
     private final IngestionPipelineMapper ingestionPipelineMapper;
-    private final IngestionEngine ingestionEngine;
     private final KnowledgeDocumentChunkLogMapper chunkLogMapper;
     private final KnowledgeChunkMapper chunkMapper;
     private final TransactionOperations transactionOperations;
@@ -148,7 +144,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         ProcessModeConfig modeConfig = resolveProcessModeConfig(requestParam);
         StoredFileDTO stored = resolveStoredFile(kbDO.getCollectionName(), sourceType, requestParam.getSourceLocation(), file);
         // 前置拦截：与分块阶段同一套 MIME 路由，无解析器的类型直接拒绝，不落库
-        if (!parserRegistry.canParse(stored.getMimeType())) {
+        if (!SupportedFileTypes.contains(stored.getMimeType())) {
             fileStorageService.deleteByUrl(stored.getUrl());
             throw new ClientException("暂不支持的文件类型：" + stored.getDetectedType());
         }
@@ -260,44 +256,20 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
                 .build();
         chunkLogMapper.insert(chunkLog);
 
-        long totalStartTime = System.currentTimeMillis();
-        long extractDuration = 0;
-        long chunkDuration = 0;
-        long embedDuration = 0;
-        long persistDuration = 0;
-
+        long startTime = System.currentTimeMillis();
+        List<IngestionStep> steps = new ArrayList<>();
         try {
-            // 管道模式暂停服务：管道将按自定义代码 / 动态脚本重新设计，届时分块沿用同一内核，
-            // 下面这段连同 runPipelineProcess 一并重写。此处显式失败，不静默改用默认分块配置
+            // 数据通道正在重做，先明确报错，不悄悄改用默认参数
             if (ProcessMode.PIPELINE == processMode) {
-                // long start = System.currentTimeMillis();
-                // List<EmbeddedChunk> chunks = runPipelineProcess(documentDO, kbDO, target);
-                // chunkDuration = System.currentTimeMillis() - start;
-                //
-                // long persistStart = System.currentTimeMillis();
-                // chunkIndexWriter.replaceDocument(target, doc, chunks);
-                // persistDuration = System.currentTimeMillis() - persistStart;
-                // savedCount = chunks.size();
-                throw new ClientException("管道模式重构中，暂不可用，请改用直接分块：docId=" + docId);
+                throw new ClientException("数据通道暂不可用，请改用直接分块");
             }
-
-            IngestionOutcome outcome = ingestionKernel.run(doc, readFileBytes(documentDO), spec, target);
-            extractDuration = outcome.timings().parseMillis();
-            chunkDuration = outcome.timings().chunkMillis();
-            embedDuration = outcome.timings().embedMillis();
-            persistDuration = outcome.timings().indexMillis();
-            int savedCount = outcome.chunkCount();
+            IngestionOutcome outcome = documentIngestor.run(doc, readFileBytes(documentDO), spec, target, steps::add);
             // 回填字节探测出的真实 MIME；展示用的 file_type 仍由扩展名决定，两者互不导出
             refreshMimeType(docId, outcome.mimeType());
-
-            markChunkSucceeded(docId, savedCount);
-            long totalDuration = System.currentTimeMillis() - totalStartTime;
-            updateChunkLog(chunkLog.getId(), DocumentStatus.SUCCESS.getCode(), savedCount,
-                    extractDuration, chunkDuration, embedDuration, persistDuration, totalDuration, null);
+            markChunkSucceeded(docId, outcome.chunkCount());
+            finishChunkLog(chunkLog.getId(), DocumentStatus.SUCCESS, outcome.chunkCount(), steps, startTime, null);
         } catch (Exception e) {
-            long totalDuration = System.currentTimeMillis() - totalStartTime;
-            updateChunkLog(chunkLog.getId(), DocumentStatus.FAILED.getCode(), 0,
-                    extractDuration, chunkDuration, embedDuration, persistDuration, totalDuration, e.getMessage());
+            finishChunkLog(chunkLog.getId(), DocumentStatus.FAILED, 0, steps, startTime, e.getMessage());
             throw e;
         }
     }
@@ -330,67 +302,27 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         }
     }
 
-    private void updateChunkLog(String logId, String status, int chunkCount, long extractDuration,
-                                long chunkDuration, long embedDuration, long persistDuration,
-                                long totalDuration, String errorMessage) {
-        KnowledgeDocumentChunkLogDO update = KnowledgeDocumentChunkLogDO.builder()
+    private void finishChunkLog(String logId, DocumentStatus status, int chunkCount, List<IngestionStep> steps,
+                                long startTime, String errorMessage) {
+        chunkLogMapper.updateById(KnowledgeDocumentChunkLogDO.builder()
                 .id(logId)
-                .status(status)
+                .status(status.getCode())
                 .chunkCount(chunkCount)
-                .extractDuration(extractDuration)
-                .chunkDuration(chunkDuration)
-                .embedDuration(embedDuration)
-                .persistDuration(persistDuration)
-                .totalDuration(totalDuration)
+                .extractDuration(durationOf(steps, IngestionStep.PARSE))
+                .chunkDuration(durationOf(steps, IngestionStep.CHUNK))
+                .embedDuration(durationOf(steps, IngestionStep.EMBED))
+                .persistDuration(durationOf(steps, IngestionStep.PERSIST))
+                .totalDuration(System.currentTimeMillis() - startTime)
                 .errorMessage(errorMessage)
                 .endTime(new Date())
-                .build();
-        chunkLogMapper.updateById(update);
+                .build());
+    }
+
+    private static long durationOf(List<IngestionStep> steps, String name) {
+        return steps.stream().filter(step -> name.equals(step.name())).mapToLong(IngestionStep::durationMs).sum();
     }
 
     private record ProcessModeConfig(ProcessMode processMode, String ingestionSpec, String pipelineId) {
-    }
-
-    /**
-     * 使用 Pipeline 处理文档，失败直接抛异常，由 runChunkTask 统一处理错误状态
-     */
-    private List<EmbeddedChunk> runPipelineProcess(KnowledgeDocumentDO documentDO,
-                                                   KnowledgeBaseDO kbDO,
-                                                   VectorTarget target) {
-        String docId = String.valueOf(documentDO.getId());
-        String pipelineId = documentDO.getPipelineId();
-
-        if (pipelineId == null) {
-            throw new IllegalStateException("Pipeline模式下Pipeline ID为空：docId=" + docId);
-        }
-
-        PipelineDefinition pipelineDef = ingestionPipelineService.getDefinition(pipelineId);
-        byte[] fileBytes = readFileBytes(documentDO);
-
-        IngestionContext context = IngestionContext.builder()
-                .taskId(docId)
-                .pipelineId(pipelineId)
-                .rawBytes(fileBytes)
-                .vectorTarget(target)
-                .vectorSpaceId(VectorSpaceId.builder()
-                        .logicalName(kbDO.getCollectionName())
-                        .build())
-                .skipIndexerWrite(true)
-                .build();
-
-        IngestionContext result = ingestionEngine.execute(pipelineDef, context);
-
-        if (result.getError() != null) {
-            throw new RuntimeException("Pipeline执行失败：" + result.getError().getMessage(), result.getError());
-        }
-
-        List<EmbeddedChunk> chunks = result.getChunks();
-        if (chunks == null || chunks.isEmpty()) {
-            log.warn("Pipeline执行完成但未产生分块：docId={}", docId);
-            return List.of();
-        }
-
-        return chunks;
     }
 
     public void chunkDocument(KnowledgeDocumentDO documentDO) {

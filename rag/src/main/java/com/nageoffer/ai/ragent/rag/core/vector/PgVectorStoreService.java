@@ -18,7 +18,7 @@
 package com.nageoffer.ai.ragent.rag.core.vector;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nageoffer.ai.ragent.core.chunk.model.EmbeddedChunk;
+import com.nageoffer.ai.ragent.core.ingest.EmbeddedChunk;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -106,7 +106,7 @@ public class PgVectorStoreService implements VectorStoreService {
 
     private String buildMetadataJson(String docId, EmbeddedChunk chunk) {
         // 结构化元数据统一走唯一序列化点：新增字段自动出现在所有索引后端，不必逐个后端补写
-        Map<String, Object> meta = new LinkedHashMap<>(chunk.metadata().toMap());
+        Map<String, Object> meta = new LinkedHashMap<>(chunk.metadata());
         meta.put("doc_id", docId);
         meta.put("chunk_index", chunk.index());
         try {

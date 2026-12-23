@@ -17,8 +17,6 @@
 
 package com.nageoffer.ai.ragent.core.ingest;
 
-import com.nageoffer.ai.ragent.core.chunk.model.ChunkBudget;
-import com.nageoffer.ai.ragent.core.parser.registry.ParseProfile;
 
 /**
  * 文档级摄取配置（L3）：这一篇怎么解析、怎么切，对应 {@code t_knowledge_document.ingestion_spec} 一个 JSONB 列

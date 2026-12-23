@@ -7,6 +7,7 @@
 #   infra.sh model [--record]   测试用模型服务；--record 时未命中的请求转发给百炼并存进缓存
 #   infra.sh agent [端口]       Python 服务，默认 9091，模型指向测试用模型服务
 #   infra.sh ingest [端口]      入库服务，默认 9092
+#   infra.sh fakes [端口]       入库测试用的假向量、图片识别和 MinerU，默认 18081
 #   infra.sh java [端口] [Python 端口]
 #                               Java 后端（含 RustFS），默认 9090，对话转给 9091 的 Python 服务
 #   infra.sh seed               灌业务数据、技能、人设、知识库，要求 java 已启动
@@ -78,7 +79,7 @@ up() {
 }
 
 reset() {
-  stop "java-*" "agent-*" "ingest-*" model
+  stop "java-*" "agent-*" "ingest-*" "fakes-*" model
   for c in $(podman ps -aq --filter "name=^$PREFIX-"); do podman rm -f -v "$c" >/dev/null; done
 }
 
@@ -95,7 +96,7 @@ java_backend() {
     -e RUSTFS_ADDRESS=127.0.0.1:9000 -e RUSTFS_CONSOLE_ENABLE=false docker.io/rustfs/rustfs:1.0.0-alpha.72
   wait_for RustFS 60 port_open 9000
   # 模型请求全部走测试用模型服务，真实 key 不给 Java
-  export SERVER_ADDRESS=127.0.0.1 AI_PROVIDERS_BAILIAN_URL=http://127.0.0.1:$MODEL_PORT BAILIAN_API_KEY=stub
+  export SERVER_ADDRESS=127.0.0.1 AI_PROVIDERS_BAILIAN_URL="${JAVA_MODEL_URL:-http://127.0.0.1:$MODEL_PORT}" BAILIAN_API_KEY=stub
   export AGENT_SERVICEURL="http://localhost:${2:-9091}"
   service "java-$port" "$port" 3G "$JAVA" -Xmx1g -Duser.timezone=Asia/Shanghai -jar "$(ls "$ROOT"/bootstrap/target/*.jar | head -1)" --server.port="$port"
 }
@@ -110,6 +111,11 @@ ingest() {
   local port="${1:-9092}"
   export AI_PROVIDERS_BAILIAN_URL="${AGENT_MODEL_URL:-http://127.0.0.1:$MODEL_PORT}"
   service "ingest-$port" "$port" 4G "$ROOT/agent-py/.venv/bin/uvicorn" ragent_ingest.main:app --host 127.0.0.1 --port "$port"
+}
+
+fakes() {
+  local port="${1:-18081}"
+  service "fakes-$port" "$port" 512M "$ROOT/agent-py/.venv/bin/python" -m tests.support.ingest_models "$port"
 }
 
 seed() {
@@ -147,8 +153,8 @@ restore() {
 
 command="${1:-}"; [ $# -gt 0 ] && shift
 case "$command" in
-  up | reset | stop | build | model | agent | ingest | seed | snapshot | restore) "$command" "$@" ;;
+  up | reset | stop | build | model | agent | ingest | fakes | seed | snapshot | restore) "$command" "$@" ;;
   java) java_backend "$@" ;;
   psql) psql_in "$@" ;;
-  *) sed -n '4,17p' "$0"; exit 2 ;;
+  *) sed -n '4,18p' "$0"; exit 2 ;;
 esac

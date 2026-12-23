@@ -10,7 +10,7 @@ from ragent_ingest.chunking import chunk
 from ragent_ingest.parsers.markdown import parse_markdown
 from ragent_ingest.parsers.mineru import Mineru
 from ragent_ingest.parsers.registry import Parsers, Source, route
-from tests.ingest.baseline import BUDGETS, ROOT, block_dict, chunk_dict, digest, load
+from tests.ingest.baseline import BUDGETS, block_dict, chunk_dict, digest, load, sample
 from tests.ingest.fakes import FakeMineru, asset_name, describe
 
 CASES = [(path, profile) for path, item in load("java/files.json.gz").items() for profile in ("fast", "fidelity") if profile in item]
@@ -50,7 +50,7 @@ async def test_file_matches_java(path: str, profile: str):
     recorded = load("java/files.json.gz")[path]
     expected, name = recorded[profile], path.rsplit("/", 1)[-1]
     parsers, _ = build_parsers()
-    source = Source(name, recorded["mime"], (ROOT / path).read_bytes(), "doc-1", "http://assets.test/bucket/")
+    source = Source(name, recorded["mime"], sample(path), "doc-1", "http://assets.test/bucket/")
     if "error" in expected:
         with pytest.raises(Exception, match="打不开"):
             await parsers.parse(source, profile)

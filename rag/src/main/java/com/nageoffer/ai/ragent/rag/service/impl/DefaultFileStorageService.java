@@ -18,6 +18,7 @@
 package com.nageoffer.ai.ragent.rag.service.impl;
 
 import cn.hutool.core.lang.Assert;
+import com.nageoffer.ai.ragent.core.ingest.MimeTypeDetector;
 import com.nageoffer.ai.ragent.framework.exception.ServiceException;
 import com.nageoffer.ai.ragent.rag.config.RagStorageProperties;
 import com.nageoffer.ai.ragent.rag.core.storage.ObjectStorageClient;
@@ -77,10 +78,7 @@ public class DefaultFileStorageService implements FileStorageService {
         long size = file.getSize();
 
         // TIKA 只读流的前几 KB 来探测类型，不会加载整个文件
-        String detectedContentType;
-        try (InputStream is = file.getInputStream()) {
-            detectedContentType = TIKA.detect(is, originalFilename);
-        }
+        String detectedContentType = MimeTypeDetector.detect(file, originalFilename);
 
         // MultipartFile.getInputStream() 每次调用都返回新流（从底层临时文件重新打开），无需再创建临时文件
         try (InputStream is = file.getInputStream()) {
@@ -127,13 +125,9 @@ public class DefaultFileStorageService implements FileStorageService {
     }
 
     @Override
-    @SneakyThrows
-    public StoredFileDTO uploadAsset(byte[] content, String originalFilename, String contentType) {
-        Assert.notNull(content, "上传内容不能为空");
-        String detected = resolveContentType(originalFilename, contentType);
-        String key = randomKey(originalFilename);
-        objectStorageClient.streamPut(assetBucket, key, new ByteArrayInputStream(content), content.length, detected);
-        return buildStoredFileDTO(key, originalFilename, detected, content.length);
+    public void putAsset(String key, byte[] content, String contentType) {
+        Assert.notBlank(key, "对象 key 不能为空");
+        objectStorageClient.streamPut(assetBucket, key, new ByteArrayInputStream(content), content.length, contentType);
     }
 
     @Override
@@ -149,9 +143,8 @@ public class DefaultFileStorageService implements FileStorageService {
     }
 
     @Override
-    public String getPublicUrl(String key) {
-        Assert.notBlank(key, "对象 key 不能为空");
-        return objectStorageClient.buildPublicUrl(assetBucket, key);
+    public String assetBaseUrl() {
+        return objectStorageClient.buildPublicUrl(assetBucket, "");
     }
 
     @Override

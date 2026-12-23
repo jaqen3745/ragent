@@ -27,7 +27,7 @@ import com.nageoffer.ai.ragent.agent.skill.AgentSkillProperties;
 import com.nageoffer.ai.ragent.agent.trace.AgentTraceProperties;
 import com.nageoffer.ai.ragent.framework.convention.Result;
 import com.nageoffer.ai.ragent.framework.web.Results;
-import com.nageoffer.ai.ragent.infra.config.AIModelProperties;
+import com.nageoffer.ai.ragent.agent.config.AIModelProperties;
 import com.nageoffer.ai.ragent.rag.config.RAGConfigProperties;
 import com.nageoffer.ai.ragent.rag.config.RAGDefaultProperties;
 import com.nageoffer.ai.ragent.rag.config.RagStorageProperties;

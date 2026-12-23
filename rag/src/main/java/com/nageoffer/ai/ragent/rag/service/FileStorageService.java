@@ -68,11 +68,9 @@ public interface FileStorageService {
     StoredFileDTO reliableUpload(String namespace, InputStream content, long size, String originalFilename, String contentType);
 
     /**
-     * 上传多模态资产（公共读）
-     * <p>
-     * 写入资产桶，供 {@link #getPublicUrl} 转成浏览器可匿名直连的预览 URL
+     * 按指定名字存一张图片到资产桶，浏览器用 {@link #assetBaseUrl()} 加名字就能打开
      */
-    StoredFileDTO uploadAsset(byte[] content, String originalFilename, String contentType);
+    void putAsset(String key, byte[] content, String contentType);
 
     /**
      * 打开我方文档的输入流（落知识库桶）
@@ -89,14 +87,9 @@ public interface FileStorageService {
     void deleteByUrl(String key);
 
     /**
-     * 把我方资产裸 key 转为浏览器可匿名直连的公开预览 URL（落资产桶）
-     * <p>
-     * 要求资产桶已开公共读，仅用于多模态资产等可公开预览的对象
-     *
-     * @param key 资产对象裸 key
-     * @return 公开 HTTP URL
+     * 资产桶的公开地址前缀，以 / 结尾。要求资产桶已开公共读
      */
-    String getPublicUrl(String key);
+    String assetBaseUrl();
 
     /**
      * 创建知识库空间（幂等）：在全局知识库桶下建立目录（写 {@code {namespace}/} 标记对象）

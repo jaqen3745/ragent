@@ -22,7 +22,6 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.nageoffer.ai.ragent.ingestion.controller.request.IngestionPipelineCreateRequest;
 import com.nageoffer.ai.ragent.ingestion.controller.request.IngestionPipelineUpdateRequest;
 import com.nageoffer.ai.ragent.ingestion.controller.vo.IngestionPipelineVO;
-import com.nageoffer.ai.ragent.ingestion.domain.pipeline.PipelineDefinition;
 
 /**
  * 数据清洗流水线服务接口
@@ -69,12 +68,4 @@ public interface IngestionPipelineService {
      * @param pipelineId 流水线ID
      */
     void delete(String pipelineId);
-
-    /**
-     * 获取流水线定义
-     *
-     * @param pipelineId 流水线ID
-     * @return 流水线定义
-     */
-    PipelineDefinition getDefinition(String pipelineId);
 }

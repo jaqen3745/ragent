@@ -17,7 +17,7 @@
 
 package com.nageoffer.ai.ragent.rag.core.vector;
 
-import com.nageoffer.ai.ragent.core.chunk.model.EmbeddedChunk;
+import com.nageoffer.ai.ragent.core.ingest.EmbeddedChunk;
 
 import java.util.List;
 

@@ -58,6 +58,15 @@ scripts/remote.sh run bash -c 'uv sync && scripts/infra.sh build && scripts/infr
      RAGENT_MODEL_URL=http://127.0.0.1:18080 RAGENT_TEST_DB=1 uv run pytest'
 ```
 
+入库的完整流程（上传、分块、改分块、启停、定时刷新）另外测，模型和 MinerU 都用假的：
+
+```bash
+scripts/remote.sh run bash -c 'export AGENT_MODEL_URL=http://127.0.0.1:18081 JAVA_MODEL_URL=http://127.0.0.1:18081 \
+    MINERU_API_KEY=test MINERU_APIURL=http://127.0.0.1:18081/api/v4 MINERU_POLLINTERVALSECONDS=1 \
+  && scripts/infra.sh up && scripts/infra.sh fakes && scripts/infra.sh ingest && scripts/infra.sh java \
+  && RAGENT_INGEST_JAVA_URL=http://127.0.0.1:9090 uv run pytest tests/ingest'
+```
+
 其他检查，用法见各文件开头：
 
 | 脚本 | 看什么 |
@@ -75,7 +84,8 @@ scripts/remote.sh run bash -c 'uv sync && scripts/infra.sh build && scripts/infr
 
 - `docs/contract.md`：前端依赖的接口行为。
 - `tests/fixtures/java/`：原来全 Java 版录下的真实行为，现在的 Java + Python 按它验收。
-- `tests/fixtures/ingest/`：入库的样本和 Java 版的结果，样本由 `scripts/ingest_samples.py` 生成。
+- `tests/fixtures/ingest/`：入库的样本和 Java 版的结果。样本由 `scripts/ingest_samples.py` 生成；录制程序 `IngestBaselineRecorder` 和
+  那版解析代码在提交 `b833792c`。
 - `tests/fixtures/*.dump`：测试库快照，`infra.sh restore` 还原。
 
 基线录自全 Java 版。那版代码和录制脚本 `scripts/record_java.py` 都在提交 `bbe2d1d7`，要重录就切回那里。

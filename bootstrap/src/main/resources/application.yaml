@@ -288,6 +288,7 @@ ai:
         provider: bailian
         model: qwen-vl-max
 
+# PDF、Word、PPT 的云端解析，由入库服务调用
 mineru:
   api-url: https://mineru.net/api/v4
   api-key: ${MINERU_API_KEY:}
@@ -297,10 +298,7 @@ mineru:
   enable-formula: true
   ocr: false
   language: ch
-  concurrency-limit: 5
-  semaphore-name: rag:mineru:parse
-  max-wait-seconds: 30
-  lease-seconds: 900
+  concurrency-limit: 5  # 每个入库服务进程同时解析几份，超过的排队
 
 sa-token:
   token-name: Authorization

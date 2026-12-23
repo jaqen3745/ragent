@@ -23,7 +23,6 @@ import {
   Sparkles,
   Upload,
   Users,
-  FolderKanban,
   type LucideIcon
 } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
@@ -116,24 +115,9 @@ const menuGroups: MenuGroup[] = [
         ]
       },
       {
-        id: "ingestion",
         path: "/admin/ingestion",
         label: "数据通道",
-        icon: Upload,
-        children: [
-          {
-            path: "/admin/ingestion",
-            label: "流水线管理",
-            icon: FolderKanban,
-            search: "?tab=pipelines"
-          },
-          {
-            path: "/admin/ingestion",
-            label: "流水线任务",
-            icon: ClipboardList,
-            search: "?tab=tasks"
-          }
-        ]
+        icon: Upload
       },
       {
         path: "/admin/mappings",
@@ -197,7 +181,7 @@ export function AdminLayout() {
     confirmPassword: ""
   });
   const starCount = useGitHubStars();
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ ingestion: true, intent: true });
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ intent: true });
   const [kbQuery, setKbQuery] = useState("");
   const [kbOptions, setKbOptions] = useState<KnowledgeBase[]>([]);
   const [docOptions, setDocOptions] = useState<KnowledgeDocumentSearchItem[]>([]);
@@ -288,16 +272,6 @@ export function AdminLayout() {
       }
     }
 
-    if (section === "ingestion") {
-      const searchParams = new URLSearchParams(location.search);
-      const tab = searchParams.get("tab");
-      if (tab === "tasks") {
-        items.push({ label: "流水线任务" });
-      } else if (tab === "pipelines") {
-        items.push({ label: "流水线管理" });
-      }
-    }
-
     if (section === "knowledge" && segments.length > 2) {
       items.push({ label: "文档管理" });
     }
@@ -311,7 +285,7 @@ export function AdminLayout() {
     }
 
     return items;
-  }, [location.pathname, location.search]);
+  }, [location.pathname]);
 
   const avatarUrl = user?.avatar?.trim();
   const showAvatar = Boolean(avatarUrl);
@@ -323,17 +297,15 @@ export function AdminLayout() {
     const text = String(rounded).replace(/\.0$/, "");
     return `${text}k`;
   }, [starCount]);
-  const isIngestionActive = location.pathname.startsWith("/admin/ingestion");
   const isIntentActive =
     location.pathname.startsWith("/admin/intent-tree") || location.pathname.startsWith("/admin/intent-list");
 
   useEffect(() => {
     setOpenGroups((prev) => ({
       ...prev,
-      ingestion: prev.ingestion || isIngestionActive,
       intent: prev.intent || isIntentActive
     }));
-  }, [isIngestionActive, isIntentActive]);
+  }, [isIntentActive]);
 
   const handlePasswordSubmit = async () => {
     if (!passwordForm.currentPassword || !passwordForm.newPassword) {

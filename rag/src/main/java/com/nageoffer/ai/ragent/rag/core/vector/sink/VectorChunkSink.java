@@ -17,10 +17,10 @@
 
 package com.nageoffer.ai.ragent.rag.core.vector.sink;
 
-import com.nageoffer.ai.ragent.core.chunk.model.EmbeddedChunk;
+import com.nageoffer.ai.ragent.core.ingest.EmbeddedChunk;
 import com.nageoffer.ai.ragent.core.ingest.DocumentRef;
 import com.nageoffer.ai.ragent.core.ingest.VectorTarget;
-import com.nageoffer.ai.ragent.core.ingest.sink.ChunkSink;
+import com.nageoffer.ai.ragent.core.ingest.ChunkSink;
 import com.nageoffer.ai.ragent.rag.core.vector.VectorStoreService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.Ordered;

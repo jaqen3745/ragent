@@ -17,6 +17,7 @@
 
 package com.nageoffer.ai.ragent.ingestion.service.impl;
 
+import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.lang.Assert;
 import cn.hutool.core.util.StrUtil;
@@ -40,7 +41,6 @@ import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import com.nageoffer.ai.ragent.framework.exception.ServiceException;
 import com.nageoffer.ai.ragent.ingestion.service.IntentTreeService;
 import lombok.RequiredArgsConstructor;
-import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -95,7 +95,7 @@ public class IntentTreeServiceImpl implements IntentTreeService {
         result.setCollectionNames(effectiveCollectionNames(current));
         List<IntentNodeDO> children = parentMap.getOrDefault(current.getIntentCode(), Collections.emptyList());
 
-        if (!CollectionUtils.isEmpty(children)) {
+        if (!CollUtil.isEmpty(children)) {
             List<IntentNodeTreeVO> childVOs = children.stream()
                     .map(child -> buildTree(child, parentMap))
                     .collect(Collectors.toList());
@@ -330,7 +330,7 @@ public class IntentTreeServiceImpl implements IntentTreeService {
             List<IntentNodeDO> enabledButNotSelected = descendants.stream()
                     .filter(item -> Objects.equals(item.getEnabled(), 1) && !targetIdSet.contains(item.getId()))
                     .collect(Collectors.toList());
-            if (CollectionUtils.isNotEmpty(enabledButNotSelected)) {
+            if (CollUtil.isNotEmpty(enabledButNotSelected)) {
                 throw new ClientException(
                         String.format(
                                 "批量停用失败：节点 [%s] 存在已启用的子节点未包含在本次操作中（如：%s），请先选择全量子节点",
@@ -371,11 +371,11 @@ public class IntentTreeServiceImpl implements IntentTreeService {
             List<IntentNodeDO> notSelectedDescendants = descendants.stream()
                     .filter(item -> !targetIdSet.contains(item.getId()))
                     .collect(Collectors.toList());
-            if (CollectionUtils.isNotEmpty(notSelectedDescendants)) {
+            if (CollUtil.isNotEmpty(notSelectedDescendants)) {
                 List<IntentNodeDO> enabledDescendants = notSelectedDescendants.stream()
                         .filter(item -> Objects.equals(item.getEnabled(), 1))
                         .collect(Collectors.toList());
-                if (CollectionUtils.isNotEmpty(enabledDescendants)) {
+                if (CollUtil.isNotEmpty(enabledDescendants)) {
                     throw new ClientException(
                             String.format(
                                     "批量删除失败：节点 [%s] 存在已启用的子节点未包含在本次操作中（如：%s），请先选择全量子节点",
@@ -503,7 +503,7 @@ public class IntentTreeServiceImpl implements IntentTreeService {
     }
 
     private List<String> effectiveCollectionNames(IntentNodeDO node) {
-        if (CollectionUtils.isNotEmpty(node.getCollectionNames())) {
+        if (CollUtil.isNotEmpty(node.getCollectionNames())) {
             return normalizeCollectionNames(node.getCollectionNames());
         }
         if (StrUtil.isNotBlank(node.getCollectionName())) {
@@ -513,7 +513,7 @@ public class IntentTreeServiceImpl implements IntentTreeService {
     }
 
     private String firstOrNull(List<String> values) {
-        return CollectionUtils.isEmpty(values) ? null : values.get(0);
+        return CollUtil.isEmpty(values) ? null : values.get(0);
     }
 
     private record CollectionBinding(List<String> collectionNames, String primaryKbId) {

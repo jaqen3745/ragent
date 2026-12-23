@@ -35,11 +35,10 @@ import com.nageoffer.ai.ragent.knowledge.controller.request.KnowledgeChunkCreate
 import com.nageoffer.ai.ragent.knowledge.controller.request.KnowledgeChunkPageRequest;
 import com.nageoffer.ai.ragent.knowledge.controller.request.KnowledgeChunkUpdateRequest;
 import com.nageoffer.ai.ragent.knowledge.controller.vo.KnowledgeChunkVO;
-import com.nageoffer.ai.ragent.core.chunk.model.Chunk;
-import com.nageoffer.ai.ragent.core.chunk.model.ChunkAssembler;
-import com.nageoffer.ai.ragent.core.chunk.model.EmbeddedChunk;
+import com.nageoffer.ai.ragent.core.ingest.EmbeddedChunk;
+import com.nageoffer.ai.ragent.core.ingest.IngestServiceClient;
 import com.nageoffer.ai.ragent.core.ingest.VectorTarget;
-import com.nageoffer.ai.ragent.core.ingest.embed.ChunkEmbeddingService;
+import com.nageoffer.ai.ragent.knowledge.support.TokenCounter;
 import com.nageoffer.ai.ragent.knowledge.support.VectorTargetResolver;
 import com.nageoffer.ai.ragent.knowledge.dao.entity.KnowledgeChunkDO;
 import com.nageoffer.ai.ragent.knowledge.dao.entity.KnowledgeBaseDO;
@@ -50,7 +49,6 @@ import com.nageoffer.ai.ragent.knowledge.dao.mapper.KnowledgeDocumentMapper;
 import com.nageoffer.ai.ragent.framework.context.UserContext;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import com.nageoffer.ai.ragent.framework.exception.ServiceException;
-import com.nageoffer.ai.ragent.infra.token.TokenCounterService;
 import com.nageoffer.ai.ragent.knowledge.enums.DocumentStatus;
 import com.nageoffer.ai.ragent.rag.core.vector.VectorStoreService;
 import com.nageoffer.ai.ragent.knowledge.service.KnowledgeChunkService;
@@ -63,7 +61,9 @@ import org.springframework.util.StringUtils;
 
 import cn.hutool.crypto.SecureUtil;
 import java.util.ArrayList;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -77,9 +77,8 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
     private final KnowledgeChunkMapper chunkMapper;
     private final KnowledgeDocumentMapper documentMapper;
     private final KnowledgeBaseMapper knowledgeBaseMapper;
-    private final ChunkEmbeddingService chunkEmbeddingService;
+    private final IngestServiceClient ingestServiceClient;
     private final VectorTargetResolver vectorTargetResolver;
-    private final TokenCounterService tokenCounterService;
     private final VectorStoreService vectorStoreService;
     private final TransactionOperations transactionOperations;
     private final BizChangeLogContext bizChangeLogContext;
@@ -100,7 +99,6 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     @LogRecord(
             success = "新增 Chunk：{{#_ret.id}}",
             fail = "新增 Chunk 失败：{{#_errorMsg}}",
@@ -136,19 +134,17 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
         String contentHash = SecureUtil.sha256(content);
         int charCount = content.length();
         KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(documentDO.getKbId());
-        String embeddingModel = kbDO.getEmbeddingModel();
         String collectionName = kbDO.getCollectionName();
-        Integer tokenCount = resolveTokenCount(content);
 
         KnowledgeChunkDO chunkDO = KnowledgeChunkDO.builder()
-                .id(requestParam.getChunkId())
+                .id(StrUtil.blankToDefault(requestParam.getChunkId(), IdUtil.getSnowflakeNextIdStr()))
                 .kbId(documentDO.getKbId())
                 .docId(docId)
                 .chunkIndex(chunkIndex)
                 .content(content)
                 .contentHash(contentHash)
                 .charCount(charCount)
-                .tokenCount(tokenCount)
+                .tokenCount(TokenCounter.count(content))
                 // 人工块没有结构信息，向量文本等于正文；显式写下而不是留空，重建时才不必猜
                 .embeddingText(content)
                 .enabled(1)
@@ -156,22 +152,22 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
                 .updatedBy(UserContext.getUsername())
                 .build();
 
-        chunkMapper.insert(chunkDO);
+        // 先算向量再开事务，等模型的时候不占数据库连接
+        List<EmbeddedChunk> vectors = embedPersisted(List.of(chunkDO), vectorTargetResolver.resolve(kbDO));
+        transactionOperations.executeWithoutResult(status -> {
+            chunkMapper.insert(chunkDO);
+            documentMapper.update(Wrappers.lambdaUpdate(KnowledgeDocumentDO.class)
+                    .eq(KnowledgeDocumentDO::getId, docId)
+                    .setSql("chunk_count = chunk_count + 1"));
+            vectorStoreService.indexDocumentChunks(collectionName, docId, vectors);
+        });
         log.info("新增 Chunk 成功, kbId={}, docId={}, chunkId={}, chunkIndex={}", documentDO.getKbId(), docId, chunkDO.getId(), chunkIndex);
-
-        documentMapper.update(Wrappers.lambdaUpdate(KnowledgeDocumentDO.class)
-                .eq(KnowledgeDocumentDO::getId, docId)
-                .setSql("chunk_count = chunk_count + 1"));
-
-        // 同步写入向量库
-        syncChunkToVector(collectionName, docId, chunkDO, vectorTargetResolver.resolve(kbDO));
 
         bizChangeLogContext.put(String.valueOf(chunkDO.getId()), null, chunkDO);
         return BeanUtil.toBean(chunkDO, KnowledgeChunkVO.class);
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     @LogRecord(
             success = "更新 Chunk：{{#chunkId}}",
             fail = "更新 Chunk 失败：{{#_errorMsg}}",
@@ -205,24 +201,21 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
         chunkDO.setContentHash(SecureUtil.sha256(newContent));
         chunkDO.setCharCount(newContent.length());
         KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(documentDO.getKbId());
-        String embeddingModel = kbDO.getEmbeddingModel();
         String collectionName = kbDO.getCollectionName();
-        chunkDO.setTokenCount(resolveTokenCount(newContent));
+        chunkDO.setTokenCount(TokenCounter.count(newContent));
         // 向量文本必须跟着正文一起改：否则向量按新正文更新、库里那份还是旧文本，下次重建就用错的文本
         chunkDO.setEmbeddingText(newContent);
         chunkDO.setUpdatedBy(UserContext.getUsername());
 
-        chunkMapper.updateById(chunkDO);
-
-        log.info("更新 Chunk 成功, kbId={}, docId={}, chunkId={}", documentDO.getKbId(), docId, chunkId);
-
-        //chunk 或 doc 被禁用后，执行Embedding操作，会检索到不允许的向量
-        if(Integer.valueOf(0).equals(chunkDO.getEnabled()) || Integer.valueOf(0).equals(documentDO.getEnabled())){
-            log.warn("分块或文档未启用，暂不执行向量化操作");
-        }else{
-            vectorStoreService.updateChunk(collectionName, docId,
-                    embedPersisted(List.of(chunkDO), vectorTargetResolver.resolve(kbDO)).get(0));
-        }
+        // 分块或文档停用时不写向量，不然会被检索到；重新启用时会补上
+        boolean searchable = Integer.valueOf(1).equals(chunkDO.getEnabled()) && Integer.valueOf(1).equals(documentDO.getEnabled());
+        List<EmbeddedChunk> vectors = searchable
+                ? embedPersisted(List.of(chunkDO), vectorTargetResolver.resolve(kbDO)) : List.of();
+        transactionOperations.executeWithoutResult(status -> {
+            chunkMapper.updateById(chunkDO);
+            vectors.forEach(vector -> vectorStoreService.updateChunk(collectionName, docId, vector));
+        });
+        log.info("更新 Chunk 成功, kbId={}, docId={}, chunkId={}, 已更新向量={}", documentDO.getKbId(), docId, chunkId, searchable);
         bizChangeLogContext.put(chunkId, before, chunkMapper.selectById(chunkId));
     }
 
@@ -266,7 +259,6 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     @LogRecord(
             success = "{{#enabled ? '启用' : '禁用'}} Chunk：{{#chunkId}}",
             fail = "修改 Chunk 启用状态失败：{{#_errorMsg}}",
@@ -298,18 +290,20 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
 
         chunkDO.setEnabled(enabledValue);
         chunkDO.setUpdatedBy(UserContext.getUsername());
-        chunkMapper.updateById(chunkDO);
 
         KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(documentDO.getKbId());
         String collectionName = kbDO.getCollectionName();
+        List<EmbeddedChunk> vectors = enabled
+                ? embedPersisted(List.of(chunkDO), vectorTargetResolver.resolve(kbDO)) : List.of();
+        transactionOperations.executeWithoutResult(status -> {
+            chunkMapper.updateById(chunkDO);
+            if (enabled) {
+                vectorStoreService.indexDocumentChunks(collectionName, docId, vectors);
+            } else {
+                deleteChunkFromVector(collectionName, chunkId);
+            }
+        });
         log.info("{}Chunk 成功, kbId={}, docId={}, chunkId={}", enabled ? "启用" : "禁用", documentDO.getKbId(), docId, chunkId);
-
-        if (enabled) {
-            String embeddingModel = kbDO.getEmbeddingModel();
-            syncChunkToVector(collectionName, docId, chunkDO, vectorTargetResolver.resolve(kbDO));
-        } else {
-            deleteChunkFromVector(collectionName, chunkId);
-        }
         bizChangeLogContext.put(chunkId, before, chunkMapper.selectById(chunkId));
     }
 
@@ -455,17 +449,6 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
     }
 
     /**
-     * 将单个 chunk 同步到向量库
-     */
-    private void syncChunkToVector(String collectionName, String docId, KnowledgeChunkDO chunkDO,
-                                   VectorTarget target) {
-        EmbeddedChunk chunk = embedPersisted(List.of(chunkDO), target).get(0);
-        vectorStoreService.indexDocumentChunks(collectionName, docId, List.of(chunk));
-
-        log.debug("同步 Chunk 到向量库成功, collectionName={}, docId={}, chunkId={}", collectionName, docId, chunkDO.getId());
-    }
-
-    /**
      * 从向量库删除单个 chunk
      */
     private void deleteChunkFromVector(String collectionName, String chunkId) {
@@ -474,23 +457,18 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
     }
 
     /**
-     * 已入库块重新向量化：向量文本取库里那一份，块 ID 沿用关系库主键
-     * <p>
-     * 全系统"行 → 向量"的唯一入口，见 {@link ChunkAssembler#restore}
+     * 已入库的分块重新算向量，所有“数据库里的分块 → 向量”都走这里
      */
     private List<EmbeddedChunk> embedPersisted(List<KnowledgeChunkDO> rows, VectorTarget target) {
-        List<Chunk> chunks = rows.stream()
-                .map(each -> ChunkAssembler.restore(each.getId(),
-                        each.getChunkIndex() == null ? 0 : each.getChunkIndex(),
-                        each.getContent(), each.getEmbeddingText()))
-                .toList();
-        return chunkEmbeddingService.embed(chunks, target);
-    }
-
-    private Integer resolveTokenCount(String content) {
-        if (!StringUtils.hasText(content)) {
-            return 0;
+        List<String> texts = rows.stream()
+                .map(each -> StrUtil.blankToDefault(each.getEmbeddingText(), each.getContent())).toList();
+        List<float[]> vectors = ingestServiceClient.embed(texts, target);
+        List<EmbeddedChunk> result = new ArrayList<>(rows.size());
+        for (int i = 0; i < rows.size(); i++) {
+            KnowledgeChunkDO row = rows.get(i);
+            result.add(new EmbeddedChunk(row.getId(), row.getChunkIndex() == null ? 0 : row.getChunkIndex(),
+                    row.getContent(), texts.get(i), Map.of(), vectors.get(i)));
         }
-        return tokenCounterService.countTokens(content);
+        return result;
     }
 }

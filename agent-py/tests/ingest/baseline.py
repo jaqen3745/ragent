@@ -22,6 +22,9 @@ from ragent_ingest.parsers.blocks import (
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = ROOT / "agent-py/tests/fixtures/ingest"
 FILES = FIXTURES / "files"
+# Java 录制时的路径 → 现在的位置
+MOVED = {"rag/src/test/resources/fixtures/chunking/images/": "agent-py/tests/fixtures/ingest/documents/",
+         "rag/src/test/resources/fixtures/chunking/": "agent-py/tests/fixtures/ingest/documents/"}
 
 BUDGETS = {
     "default": Budget(max_chars=1024, overlap_chars=128, rows_per_chunk=50),
@@ -38,9 +41,10 @@ def load(name: str) -> Any:
     return json.loads(gzip.decompress(path.read_bytes()) if name.endswith(".gz") else path.read_bytes())
 
 
-def java_file(name: str, profile: str = "fast") -> dict[str, Any]:
-    files = load("java/files.json.gz")
-    return next(value for key, value in files.items() if key.endswith("/" + name))[profile]
+def sample(path: str) -> bytes:
+    for old, new in MOVED.items():
+        path = path.replace(old, new)
+    return (ROOT / path).read_bytes()
 
 
 def block_dict(block: Block) -> dict[str, Any]:

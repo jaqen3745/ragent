@@ -23,8 +23,6 @@
         <sa-token.version>1.45.0</sa-token.version>
         <transmittable-thread-local.version>2.14.5</transmittable-thread-local.version>
         <redisson.version>4.6.1</redisson.version>
-        <commonmark.version>0.22.0</commonmark.version>
-        <batik.version>1.18</batik.version>
         <okhttp.version>5.3.2</okhttp.version>
         <bizlog-sdk.version>3.0.6</bizlog-sdk.version>
         <javax-validation-api.version>2.0.1.Final</javax-validation-api.version>
@@ -38,7 +36,6 @@
 
     <modules>
         <module>framework</module>
-        <module>infra-ai</module>
         <module>system</module>
         <module>rag</module>
         <module>agent</module>
@@ -129,30 +126,6 @@
                 <groupId>org.redisson</groupId>
                 <artifactId>redisson-spring-boot-starter</artifactId>
                 <version>${redisson.version}</version>
-            </dependency>
-
-            <dependency>
-                <groupId>org.commonmark</groupId>
-                <artifactId>commonmark</artifactId>
-                <version>${commonmark.version}</version>
-            </dependency>
-
-            <dependency>
-                <groupId>org.commonmark</groupId>
-                <artifactId>commonmark-ext-gfm-tables</artifactId>
-                <version>${commonmark.version}</version>
-            </dependency>
-
-            <dependency>
-                <groupId>org.apache.xmlgraphics</groupId>
-                <artifactId>batik-transcoder</artifactId>
-                <version>${batik.version}</version>
-            </dependency>
-
-            <dependency>
-                <groupId>org.apache.xmlgraphics</groupId>
-                <artifactId>batik-codec</artifactId>
-                <version>${batik.version}</version>
             </dependency>
 
             <dependency>

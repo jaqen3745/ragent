@@ -39,9 +39,7 @@ import com.nageoffer.ai.ragent.ingestion.dao.mapper.IngestionPipelineMapper;
 import com.nageoffer.ai.ragent.ingestion.dao.mapper.IngestionPipelineNodeMapper;
 import com.nageoffer.ai.ragent.framework.context.UserContext;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
-import com.nageoffer.ai.ragent.ingestion.domain.enums.IngestionNodeType;
-import com.nageoffer.ai.ragent.ingestion.domain.pipeline.NodeConfig;
-import com.nageoffer.ai.ragent.ingestion.domain.pipeline.PipelineDefinition;
+import com.nageoffer.ai.ragent.ingestion.IngestionNodeType;
 import com.nageoffer.ai.ragent.ingestion.service.IngestionPipelineService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
@@ -173,22 +171,6 @@ public class IngestionPipelineServiceImpl implements IngestionPipelineService {
         bizChangeLogContext.put(pipelineId, before, null);
     }
 
-    @Override
-    public PipelineDefinition getDefinition(String pipelineId) {
-        IngestionPipelineDO pipeline = pipelineMapper.selectById(pipelineId);
-        Assert.notNull(pipeline, () -> new ClientException("未找到流水线"));
-
-        List<NodeConfig> nodes = fetchNodes(pipeline.getId()).stream()
-                .map(this::toNodeConfig)
-                .toList();
-        return PipelineDefinition.builder()
-                .id(String.valueOf(pipeline.getId()))
-                .name(pipeline.getName())
-                .description(pipeline.getDescription())
-                .nodes(nodes)
-                .build();
-    }
-
     private void upsertNodes(String pipelineId, List<IngestionPipelineNodeRequest> nodes) {
         if (nodes == null) {
             return;
@@ -231,16 +213,6 @@ public class IngestionPipelineServiceImpl implements IngestionPipelineService {
         vo.setSettings(parseJson(node.getSettingsJson()));
         vo.setCondition(parseJson(node.getConditionJson()));
         return vo;
-    }
-
-    private NodeConfig toNodeConfig(IngestionPipelineNodeDO node) {
-        return NodeConfig.builder()
-                .nodeId(node.getNodeId())
-                .nodeType(normalizeNodeType(node.getNodeType()))
-                .settings(parseJson(node.getSettingsJson()))
-                .condition(parseJson(node.getConditionJson()))
-                .nextNodeId(node.getNextNodeId())
-                .build();
     }
 
     private String toJson(JsonNode node) {
