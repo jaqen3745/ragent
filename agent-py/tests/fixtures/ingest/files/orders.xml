@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<orders xmlns:x="urn:test"><!-- 注释 -->
+  <order id="1"><name>空气炸锅</name><price>299</price></order>
+  <x:order id="2"><name><![CDATA[蓝牙 & 音箱]]></name><price>199</price></x:order>
+</orders>

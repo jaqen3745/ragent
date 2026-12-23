@@ -1,0 +1,34 @@
+[ {
+  "authorization" : "Bearer test-key",
+  "body" : {
+    "enable_formula" : true,
+    "enable_table" : true,
+    "language" : "ch",
+    "files" : [ {
+      "name" : "broken.xlsx",
+      "is_ocr" : false,
+      "data_id" : "doc-1"
+    } ]
+  },
+  "contentType" : "application/json; charset=utf-8",
+  "method" : "POST",
+  "path" : "/api/v4/file-urls/batch"
+}, {
+  "authorization" : null,
+  "body" : "14 bytes",
+  "contentType" : null,
+  "method" : "PUT",
+  "path" : "/upload/1"
+}, {
+  "authorization" : "Bearer test-key",
+  "body" : "0 bytes",
+  "contentType" : null,
+  "method" : "GET",
+  "path" : "/api/v4/extract-results/batch/batch-1"
+}, {
+  "authorization" : "Bearer test-key",
+  "body" : "0 bytes",
+  "contentType" : null,
+  "method" : "GET",
+  "path" : "/api/v4/extract-results/batch/batch-1"
+} ]
