@@ -6,6 +6,8 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.115",
     "httpx>=0.27",
+    "opentelemetry-exporter-otlp-proto-http>=1.30",
+    "opentelemetry-sdk>=1.30",
     "psycopg[binary,pool]>=3.2",
     "pydantic-ai-slim[mcp,openai]==2.83.0",
     "pyyaml>=6",
@@ -35,3 +37,7 @@ pythonpath = ["."]
 
 [tool.ruff]
 line-length = 110
+
+[tool.ruff.lint.per-file-ignores]
+# 一次性脚本，阻塞事件循环无所谓
+"scripts/*" = ["ASYNC"]

@@ -49,7 +49,7 @@ def answer(text: str) -> httpx.Response:
 async def test_falls_back_then_trips_the_breaker():
     router, seen = build(lambda host, _: httpx.Response(500, text="x") if host == "a" else answer("ok"))
     for _ in range(3):
-        assert await router.chat([], FAST) == "ok"
+        assert await router.chat([], FAST, purpose="test") == "ok"
     # 连续两次失败后熔断，第三次不再打第一个候选
     assert [host for host, _ in seen] == ["a", "b", "a", "b", "b"]
     assert seen[0][1]["enable_thinking"] is False
@@ -60,14 +60,14 @@ async def test_rejected_content_does_not_count_as_failure():
     rejected = httpx.Response(400, json={"error": {"code": "data_inspection_failed", "message": "用户原话"}})
     router, seen = build(lambda host, _: rejected if host == "a" else answer("ok"))
     for _ in range(3):
-        await router.chat([], FAST)
+        await router.chat([], FAST, purpose="test")
     assert [host for host, _ in seen] == ["a", "b"] * 3
 
 
 async def test_error_message_never_contains_response_body():
     router, _ = build(lambda *_: httpx.Response(400, json={"code": "bad", "message": "用户原话"}))
     with pytest.raises(ModelCallError) as e:
-        await router.chat([], FAST)
+        await router.chat([], FAST, purpose="test")
     assert "用户原话" not in str(e.value)
 
 

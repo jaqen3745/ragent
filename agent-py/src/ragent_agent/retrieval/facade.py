@@ -11,25 +11,34 @@ from ragent_agent.retrieval.repository import KIND_KB, RetrievalRepository
 from ragent_agent.retrieval.rewrite import Rewritten, normalize_terms, rewrite, split_by_rule
 from ragent_agent.retrieval.settings import RetrievalSettings
 from ragent_agent.retrieval.types import Evidence, SubQuestion
+from ragent_agent.tracing import DISABLED, Tracing
 
 EMPTY_RESULT = "未在知识库中检索到与该问题相关的内容。"
 
 
 class KnowledgeSearch:
-    def __init__(self, repository: RetrievalRepository, router: ModelRouter, settings: RetrievalSettings):
+    def __init__(self, repository: RetrievalRepository, router: ModelRouter, settings: RetrievalSettings,
+                 tracing: Tracing = DISABLED):
         self._repository = repository
         self._router = router
         self._settings = settings
-        self._engine = RetrievalEngine(repository, router, settings)
+        self._tracing = tracing
+        self._engine = RetrievalEngine(repository, router, settings, tracing)
 
     async def search(self, query: str) -> str:
         """返回给主 Agent 看的文本：证据、请用户选择的提示，或者“没有检索到”。"""
-        rewritten = await self.rewrite(query)
-        leaves, nodes = await self._repository.intent_leaves(KIND_KB)
-        subs = await classify_all(self._router, rewritten.sub_questions, leaves)
+        with self._tracing.span("query_rewrite", "chain") as span:
+            rewritten = await self.rewrite(query)
+            self._tracing.content(span, input=query, output=[rewritten.question, *rewritten.sub_questions])
+        with self._tracing.span("intent_resolve", "chain") as span:
+            leaves, nodes = await self._repository.intent_leaves(KIND_KB)
+            subs = await classify_all(self._router, rewritten.sub_questions, leaves)
+            self._tracing.content(span, input=rewritten.sub_questions, output=[_summarize(sub) for sub in subs])
         if self._settings.guidance:
             options = self._settings.guidance_max_options
-            if guidance := await detect_ambiguity(self._router, rewritten.question, subs, nodes, options):
+            with self._tracing.span("guidance", "chain"):
+                guidance = await detect_ambiguity(self._router, rewritten.question, subs, nodes, options)
+            if guidance:
                 return guidance
         evidence = await self._engine.retrieve(subs)
         chunks = [chunk for item in evidence for chunk in item.chunks]
@@ -41,6 +50,10 @@ class KnowledgeSearch:
     async def rewrite(self, query: str) -> Rewritten:
         question = normalize_terms(query, await self._repository.term_mappings())
         return await rewrite(self._router, question) if self._settings.rewrite else split_by_rule(question)
+
+
+def _summarize(sub: SubQuestion) -> dict:
+    return {"question": sub.text, "intents": {s.node.full_path: s.score for s in sub.intents}}
 
 
 def answer_rules(subs: Sequence[SubQuestion], evidence: Sequence[Evidence]) -> list[str]:

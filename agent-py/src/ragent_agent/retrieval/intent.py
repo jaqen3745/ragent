@@ -56,7 +56,8 @@ async def classify_all(
 async def _classify(router: ModelRouter, question: str, prompt: str, by_id: dict[str, IntentNode]) -> SubQuestion:
     messages = [{"role": "system", "content": prompt}, {"role": "user", "content": question}]
     try:
-        raw = await router.chat(messages, STANDARD, temperature=0.1, top_p=0.3, response_format=_RESPONSE_FORMAT)
+        raw = await router.chat(messages, STANDARD, purpose="intent_classify", temperature=0.1, top_p=0.3,
+                                response_format=_RESPONSE_FORMAT)
         scored = _parse(raw, by_id)
     except Exception as e:  # noqa: BLE001
         log.warning("意图识别失败，按没有意图处理, 原因: %s", e or type(e).__name__)

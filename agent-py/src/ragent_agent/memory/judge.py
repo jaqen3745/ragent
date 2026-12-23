@@ -28,23 +28,26 @@ class MemoryJudge:
         return await self._ask(
             {"memories": _items(active), "background": _views(background), "request": _view(request),
              "later": _views(later)},
-            [request],
+            [request], "memory_judge_flush",
         )
 
     async def judge_batch(
         self, active: Sequence[MemoryItem], messages: Sequence[StoredMessage], background: Sequence[StoredMessage]
     ) -> tuple[list[Decision], str]:
         return await self._ask(
-            {"memories": _items(active), "background": _views(background), "messages": _views(messages)}, messages
+            {"memories": _items(active), "background": _views(background), "messages": _views(messages)}, messages,
+            "memory_judge_background",
         )
 
-    async def _ask(self, material: dict[str, Any], sources: Sequence[StoredMessage]) -> tuple[list[Decision], str]:
+    async def _ask(
+        self, material: dict[str, Any], sources: Sequence[StoredMessage], purpose: str
+    ) -> tuple[list[Decision], str]:
         template = (await load_prompts(self._pool)).get(MEMORY_EXTRACTION)
         if not template:
             raise ValueError("长期记忆抽取的提示词为空")
         prompt = fill(template, {"memory_max_chars": str(self._memory_max)})
         request = ModelRequest([SystemPromptPart(prompt), UserPromptPart(json.dumps(material, ensure_ascii=False))])
-        return parse_judgement(await self._model.complete([request], "low"), sources)
+        return parse_judgement(await self._model.complete([request], "low", purpose), sources)
 
 
 def parse_judgement(raw: str, sources: Sequence[StoredMessage]) -> tuple[list[Decision], str]:

@@ -10,29 +10,41 @@ from ragent_agent.llm.router import ModelRouter
 from ragent_agent.retrieval.repository import RetrievalRepository
 from ragent_agent.retrieval.settings import RetrievalSettings
 from ragent_agent.retrieval.types import Chunk, Evidence, Scope, SubQuestion
+from ragent_agent.tracing import DISABLED, Tracing, warn
 
 log = logging.getLogger(__name__)
 
 
 class RetrievalEngine:
-    def __init__(self, repository: RetrievalRepository, router: ModelRouter, settings: RetrievalSettings):
+    def __init__(self, repository: RetrievalRepository, router: ModelRouter, settings: RetrievalSettings,
+                 tracing: Tracing = DISABLED):
         self._repository = repository
         self._router = router
         self._settings = settings
+        self._tracing = tracing
 
     async def retrieve(self, subs: Sequence[SubQuestion]) -> list[Evidence]:
         active = await self._repository.active_collections()
-        return await asyncio.gather(*(self._retrieve_one(sub, active) for sub in subs))
+        return await asyncio.gather(*(self._retrieve_one(i, sub, active) for i, sub in enumerate(subs, 1)))
 
-    async def _retrieve_one(self, sub: SubQuestion, active: Sequence[str]) -> Evidence:
+    async def _retrieve_one(self, number: int, sub: SubQuestion, active: Sequence[str]) -> Evidence:
         """一个子问题失败只损失它自己。"""
         scope = resolve_scope(sub, active, self._settings)
-        try:
-            chunks = await self._recall(sub.text, scope)
-            chunks = (await self._refine(sub.text, chunks))[: self._settings.top_k]
-        except Exception:
-            log.exception("子问题检索失败，按没有结果处理")
-            chunks = []
+        with self._tracing.span(f"retrieve #{number}", "chain") as span:
+            try:
+                chunks = await self._recall(sub.text, scope)
+                chunks = (await self._refine(sub.text, chunks))[: self._settings.top_k]
+            except Exception:
+                log.exception("子问题检索失败，按没有结果处理")
+                warn(span, "检索失败，按没有结果处理")
+                chunks = []
+            span.set_attribute("ragent.rag.chunk_count", len(chunks))
+            self._tracing.content(
+                span,
+                input={"question": sub.text, "directed": scope.directed, "collections": scope.collections,
+                       "supplement": scope.supplement},
+                output=[_locate(chunk) for chunk in chunks],
+            )
         return Evidence(sub.text, tuple(chunks), eligible_intents(sub, scope, chunks))
 
     # ---------------------------------------------------------------- 召回
@@ -97,8 +109,11 @@ class RetrievalEngine:
         # 同模板文档的续段正文里没有产品名，带上文档名精排才分得清
         with_name = self._settings.include_doc_name
         documents = [f"{c.doc_name}\n{c.text}" if with_name and c.doc_name else c.text for c in chunks]
-        hits = await self._router.rerank(question, documents, self._settings.top_k)
-        return [dataclasses.replace(chunks[hit.index], rerank_score=hit.score) for hit in hits]
+        with self._tracing.span("rerank", "chain", **{"rag.input_count": len(chunks)}) as span:
+            hits = await self._router.rerank(question, documents, self._settings.top_k)
+            ranked = [dataclasses.replace(chunks[hit.index], rerank_score=hit.score) for hit in hits]
+            self._tracing.content(span, input=[_locate(c) for c in chunks], output=[_locate(c) for c in ranked])
+        return ranked
 
     async def _gate(self, question: str, chunks: list[Chunk]) -> list[Chunk]:
         """检索总会返回最像的几条。最高分都不够，说明库里没有答案，整批丢弃。"""
@@ -113,6 +128,11 @@ class RetrievalEngine:
             return chunks
         log.info("最高精排分 %.4f 低于下限 %s，丢弃全部 %d 条", max(scores), minimum, len(chunks))
         return []
+
+
+def _locate(chunk: Chunk) -> dict:
+    """追踪里只记是哪一段和分数。原文在工具输出里有，不重复记。"""
+    return {"doc": chunk.doc_name, "index": chunk.index, "score": round(chunk.score, 4), "rerank": chunk.rerank_score}
 
 
 def resolve_scope(sub: SubQuestion, active: Sequence[str], settings: RetrievalSettings) -> Scope:

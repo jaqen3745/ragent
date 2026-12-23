@@ -1,10 +1,12 @@
 """服务入口：uvicorn ragent_agent.main:app"""
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from ragent_agent.api import chat, conversations
 from ragent_agent.api.deps import envelope
@@ -15,6 +17,8 @@ from ragent_agent.services import open_services
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 log = logging.getLogger(__name__)
+
+HEALTH_SECONDS = 3
 
 
 @asynccontextmanager
@@ -31,6 +35,19 @@ def create_app() -> FastAPI:
     prefix = settings.get("server.servlet.context-path", "")
     app.include_router(chat.router, prefix=prefix)
     app.include_router(conversations.router, prefix=prefix)
+
+    @app.get("/healthz")
+    async def healthz():
+        """探活用，不需要登录。数据库或 Redis 不通时返回 503。"""
+        services = app.state.services
+        try:
+            async with asyncio.timeout(HEALTH_SECONDS), services.pool.connection() as conn:
+                await conn.execute("SELECT 1")
+                await services.redis.ping()
+        except Exception as e:  # noqa: BLE001
+            log.error("探活失败: %s", e or type(e).__name__)
+            return JSONResponse({"status": "down"}, 503)
+        return {"status": "up", "running": services.tasks.running}
 
     @app.exception_handler(NotLoggedIn)
     async def not_logged_in(request: Request, exc: NotLoggedIn):

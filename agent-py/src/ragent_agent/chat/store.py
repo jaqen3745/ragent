@@ -164,6 +164,28 @@ class ConversationStore:
             )
         return message_id
 
+    async def previous_turn(self, conversation_id: str, user_id: str) -> tuple[str, str] | None:
+        """上一轮的 (提问, 回答)。确认前后各有一条回复，都算；只取模型的回答，不含系统的中断提示。"""
+        async with self._pool.connection() as conn:
+            cursor = await conn.execute(
+                "SELECT id, content FROM t_agent_message WHERE conversation_id = %s AND user_id = %s"
+                " AND role = 'user' AND deleted = 0 ORDER BY id DESC LIMIT 1",
+                (conversation_id, user_id),
+            )
+            question = await cursor.fetchone()
+            if question is None:
+                return None
+            cursor = await conn.execute(
+                "SELECT blocks FROM t_agent_message WHERE conversation_id = %s AND user_id = %s"
+                " AND reply_to_message_id = %s AND deleted = 0 ORDER BY id",
+                (conversation_id, user_id, question[0]),
+            )
+            answers = [
+                "".join(b.get("text") or "" for b in blocks or [] if b["kind"] == "answer")
+                for (blocks,) in await cursor.fetchall()
+            ]
+        return question[1] or "", "\n\n".join(text for text in answers if text.strip())
+
     # ---------------------------------------------------------------- 确认卡片
     async def has_pending_confirm(self, conversation_id: str, user_id: str) -> bool:
         async with self._pool.connection() as conn:

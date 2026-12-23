@@ -14,6 +14,7 @@ import httpx
 
 from ragent_agent.config import AiSettings, Candidate, ModelGroup, Provider
 from ragent_agent.llm.health import HealthBoard
+from ragent_agent.tracing import DISABLED, Tracing, record_usage
 
 log = logging.getLogger(__name__)
 
@@ -46,8 +47,9 @@ class _Target:
 
 
 class ModelRouter:
-    def __init__(self, settings: AiSettings, http: httpx.AsyncClient):
+    def __init__(self, settings: AiSettings, http: httpx.AsyncClient, tracing: Tracing = DISABLED):
         self._settings = settings
+        self._tracing = tracing
         self._http = http
         self._health = HealthBoard(settings.selection)
         self._chat_candidates = {c.id: c for c in settings.chat.candidates}
@@ -58,6 +60,7 @@ class ModelRouter:
         messages: list[dict[str, str]],
         tier: str = STANDARD,
         *,
+        purpose: str,
         temperature: float | None = None,
         top_p: float | None = None,
         max_tokens: int | None = None,
@@ -71,7 +74,7 @@ class ModelRouter:
             if response_format and candidate.supports_json_schema:
                 body["response_format"] = response_format
             _disable_thinking(body, candidate.provider)
-            data = await self._post(target, "chat", body)
+            data = await self._post(target, "chat", body, purpose)
             try:
                 return data["choices"][0]["message"]["content"] or ""
             except (KeyError, IndexError, TypeError):
@@ -101,7 +104,7 @@ class ModelRouter:
                 "dimensions": target.candidate.dimension,
                 "encoding_format": "float",
             }
-            data = await self._post(target, "embedding", body)
+            data = await self._post(target, "embedding", body, "embedding")
             try:
                 return data["data"][0]["embedding"]
             except (KeyError, IndexError, TypeError):
@@ -122,7 +125,7 @@ class ModelRouter:
                 "input": {"query": query, "documents": list(documents)},
                 "parameters": {"top_n": limit, "return_documents": True},
             }
-            data = await self._post(target, "rerank", body)
+            data = await self._post(target, "rerank", body, "rerank")
             results = (data.get("output") or {}).get("results")
             if not results:
                 raise ModelCallError("精排结果为空")
@@ -181,7 +184,13 @@ class ModelRouter:
                 return result
         raise ModelCallError(f"没有可用的{what}模型: {last or '全部熔断或未配置'}")
 
-    async def _post(self, target: _Target, kind: str, body: dict[str, Any]) -> dict[str, Any]:
+    async def _post(self, target: _Target, kind: str, body: dict[str, Any], purpose: str) -> dict[str, Any]:
+        with self._tracing.generation(purpose, target.candidate.provider, target.candidate.model) as span:
+            data = await self._send(target, kind, body)
+            record_usage(span, data.get("usage"))
+            return data
+
+    async def _send(self, target: _Target, kind: str, body: dict[str, Any]) -> dict[str, Any]:
         provider = target.provider
         assert provider is not None
         headers = {"Authorization": f"Bearer {provider.api_key}"} if provider.api_key else {}

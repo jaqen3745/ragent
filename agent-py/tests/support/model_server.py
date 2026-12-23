@@ -10,6 +10,7 @@
 
 import argparse
 import asyncio
+import gzip
 import hashlib
 import json
 import os
@@ -34,6 +35,7 @@ class ModelServer:
         self.record = record
         self.main_model = os.environ["RAGENT_ANSWER_MODEL"]
         self.requests: list[dict] = []
+        self.spans: list[dict] = []
         self.cache: dict[str, dict] = {}
         if CACHE.exists():
             for line in CACHE.read_text(encoding="utf-8").splitlines():
@@ -138,6 +140,22 @@ def _sort_blocks(match: re.Match[str]) -> str:
     return "\n\n".join(sorted(match.group().strip().split("\n\n")))
 
 
+def decode_spans(raw: bytes) -> list[dict]:
+    from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
+
+    message = ExportTraceServiceRequest.FromString(raw)
+    return [
+        {
+            "name": span.name, "trace": span.trace_id.hex(), "id": span.span_id.hex(),
+            "parent": span.parent_span_id.hex() or None, "error": span.status.code == 2,
+            "ms": (span.end_time_unix_nano - span.start_time_unix_nano) // 1_000_000,
+            "attributes": {a.key: getattr(a.value, a.value.WhichOneof("value") or "string_value") for a in span.attributes
+                           if a.value.WhichOneof("value") != "array_value"},
+        }
+        for resource in message.resource_spans for scope in resource.scope_spans for span in scope.spans
+    ]
+
+
 def text_of(message: dict) -> str:
     content = message.get("content")
     if isinstance(content, list):
@@ -161,6 +179,20 @@ def create_app(record: bool) -> FastAPI:
     async def take_requests():
         """取走并清空到目前为止收到的请求。"""
         taken, server.requests = server.requests, []
+        return taken
+
+    @app.post("/otel/v1/traces")
+    async def receive_spans(request: Request):
+        """假的 Langfuse，只收 OTLP。"""
+        raw = await request.body()
+        if request.headers.get("content-encoding") == "gzip":
+            raw = gzip.decompress(raw)
+        server.spans += decode_spans(raw)
+        return JSONResponse({})
+
+    @app.get("/_spans")
+    async def take_spans():
+        taken, server.spans = server.spans, []
         return taken
 
     @app.post("/{path:path}")

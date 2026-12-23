@@ -66,7 +66,7 @@ class Compactor:
         if previous:
             head.append(UserPromptPart(f"<previous_summary>\n{previous}\n</previous_summary>"))
         closing = ModelRequest([UserPromptPart(_CLOSING.format(limit=limit))])
-        return await self._model.complete([ModelRequest(head), *without_thinking(material), closing], "off")
+        return await self._model.complete([ModelRequest(head), *without_thinking(material), closing], "off", "context_compaction")
 
     async def _audit(self, user_id: str, conversation_id: str, summary: str, *numbers: int) -> None:
         """只是留痕，写失败不影响压缩结果。"""

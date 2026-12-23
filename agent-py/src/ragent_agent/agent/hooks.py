@@ -17,6 +17,7 @@ from ragent_agent.memory.edit import render_memories
 from ragent_agent.memory.history import asks_something, count_chars, trim_tool_results
 from ragent_agent.memory.limits import MemoryLimits
 from ragent_agent.memory.service import MemoryService
+from ragent_agent.tracing import FINAL_ANSWER, mark_purpose
 
 log = logging.getLogger(__name__)
 
@@ -95,6 +96,7 @@ class IterationLimit(AbstractCapability[RunDeps]):
     ) -> ModelRequestContext:
         if ctx.run_step <= self.max_iters:
             return request_context
+        mark_purpose(FINAL_ANSWER)
         ctx.deps.notify("hint", {"code": "MAX_ITERATIONS", "text": _LIMIT_HINT})
         final = _without_tools(request_context, None)
         # 换成新列表，只影响这一次请求，不进会话历史

@@ -9,6 +9,7 @@ from typing import Any
 
 from psycopg_pool import AsyncConnectionPool
 from pydantic_ai import Agent
+from pydantic_ai.capabilities import Instrumentation
 from pydantic_ai.models import Model
 from pydantic_ai.tools import DeferredToolRequests
 
@@ -27,6 +28,7 @@ from ragent_agent.memory.limits import MemoryLimits
 from ragent_agent.memory.service import MemoryService
 from ragent_agent.retrieval.facade import KnowledgeSearch
 from ragent_agent.retrieval.repository import KIND_MCP, RetrievalRepository
+from ragent_agent.tracing import DISABLED, Tracing
 
 
 @dataclass(frozen=True)
@@ -42,13 +44,15 @@ class ActiveAgent:
 class AgentFactory:
     def __init__(self, *, pool: AsyncConnectionPool, model: Model, settings: AgentSettings,
                  search: KnowledgeSearch, repository: RetrievalRepository, mcp: McpServers,
-                 memory: MemoryService, compactor: Compactor):
+                 memory: MemoryService, compactor: Compactor, tracing: Tracing = DISABLED):
         self._pool = pool
         self._model = model
         self._settings = settings
         self._search = search
         self._repository = repository
         self._memory = memory
+        # 放最外层，模型和工具的耗时才包含其他钩子
+        self._tracing = [Instrumentation(tracing.instrumentation)] if tracing.instrumentation else []
         self._compactor = compactor
         self._limits = MemoryLimits.of(settings.memory)
         self.mcp = mcp
@@ -81,6 +85,7 @@ class AgentFactory:
             toolsets=[toolbox.toolset],
             model_settings=chat_settings(self._settings),
             capabilities=[
+                *self._tracing,
                 FitContext(self._compactor, self._limits),
                 RecallMemory(self._memory),
                 HideLockedTools(skills),

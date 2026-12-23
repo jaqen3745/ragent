@@ -78,7 +78,8 @@ async def _confirm(router: ModelRouter, question: str, conflicts: Sequence[Score
         "guidance-ambiguity-check", {"question": question, "candidates": "\n".join(map(_describe, conflicts))}
     )
     try:
-        raw = await router.chat([{"role": "user", "content": prompt}], FAST, temperature=0.1, top_p=0.3)
+        messages = [{"role": "user", "content": prompt}]
+        raw = await router.chat(messages, FAST, purpose="ambiguity_check", temperature=0.1, top_p=0.3)
         data = json.loads(strip_code_fence(raw))
         return isinstance(data, dict) and str(data.get("ambiguous")).lower() == "true"
     except Exception as e:  # noqa: BLE001

@@ -8,6 +8,7 @@ from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models.openai import OpenAIChatModel, OpenAIChatModelSettings
 
 from ragent_agent.agent.completeness import IncompleteReply
+from ragent_agent.tracing import DISABLED, Tracing
 
 _TIMEOUT_SECONDS = 120
 
@@ -16,16 +17,20 @@ Effort = Literal["off", "low"]
 
 
 class PlainModel:
-    def __init__(self, model: OpenAIChatModel, provider: str):
+    def __init__(self, model: OpenAIChatModel, provider: str, tracing: Tracing = DISABLED):
+        self._tracing = tracing
         self._model = model
         self._provider = provider
         self.name = model.model_name
 
-    async def complete(self, messages: list[ModelMessage], effort: Effort) -> str:
+    async def complete(self, messages: list[ModelMessage], effort: Effort, purpose: str) -> str:
         """回复不完整就抛异常，半截的摘要和裁决都不能用。"""
         settings = OpenAIChatModelSettings(temperature=0.3, **_thinking(self._provider, effort))
-        async with asyncio.timeout(_TIMEOUT_SECONDS):
-            response = await model_request(self._model, messages, model_settings=settings)
+        with self._tracing.purpose(purpose):
+            async with asyncio.timeout(_TIMEOUT_SECONDS):
+                response = await model_request(
+                    self._model, messages, model_settings=settings, instrument=self._tracing.instrumentation or False
+                )
         reason = (response.provider_details or {}).get("finish_reason")
         text = (response.text or "").strip()
         if reason != "stop" or not text:

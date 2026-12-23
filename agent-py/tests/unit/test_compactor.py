@@ -14,7 +14,7 @@ class Model:
     def __init__(self, reply):
         self.reply, self.sent = reply, None
 
-    async def complete(self, messages, effort):
+    async def complete(self, messages, effort, purpose):
         self.sent = [p.content for m in messages for p in m.parts]
         self.effort = effort
         if isinstance(self.reply, Exception):

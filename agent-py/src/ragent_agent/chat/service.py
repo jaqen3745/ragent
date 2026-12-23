@@ -17,9 +17,10 @@ from ragent_agent.agent.approval import asks_user, pending_of, settle
 from ragent_agent.agent.deps import RunDeps
 from ragent_agent.agent.factory import ActiveAgent, AgentFactory
 from ragent_agent.agent.skills import locked_tools
-from ragent_agent.chat.bridge import EventBridge
+from ragent_agent.chat.bridge import EventBridge, Transcript
 from ragent_agent.chat.facts import RunFacts
 from ragent_agent.chat.gate import Lease, RunGate
+from ragent_agent.chat.guard import InputGuard
 from ragent_agent.chat.state import SessionState, load_state, save_state
 from ragent_agent.chat.store import AWAITING_CONFIRM, INTERRUPTED, NORMAL, ConversationStore
 from ragent_agent.chat.stream import DONE, EventStream
@@ -27,6 +28,7 @@ from ragent_agent.chat.tasks import TaskManager
 from ragent_agent.errors import ClientError
 from ragent_agent.ids import Snowflake
 from ragent_agent.memory.service import MemoryService
+from ragent_agent.tracing import DISABLED, Tracing
 
 log = logging.getLogger(__name__)
 
@@ -76,7 +78,8 @@ class Outcome:
 
 class ChatService:
     def __init__(self, *, pool: AsyncConnectionPool, ids: Snowflake, store: ConversationStore, gate: RunGate,
-                 tasks: TaskManager, factory: AgentFactory, memory: MemoryService, timeout_seconds: float):
+                 tasks: TaskManager, factory: AgentFactory, memory: MemoryService, guard: InputGuard, timeout_seconds: float,
+                 tracing: Tracing = DISABLED):
         self._pool = pool
         self._ids = ids
         self._store = store
@@ -84,6 +87,8 @@ class ChatService:
         self._tasks = tasks
         self._factory = factory
         self._memory = memory
+        self._guard = guard
+        self._tracing = tracing
         self._timeout = timeout_seconds
         self._running: set[asyncio.Task] = set()
 
@@ -96,6 +101,8 @@ class ChatService:
         try:
             if existing and await self._store.has_pending_confirm(conversation, user_id):
                 raise ClientError("上一步操作还在等你确认，请先确认或取消")
+            # 必须在写任何表之前
+            await self._guard.check(user_id, existing, task_id, question)
             active = await self._factory.create()
             state = await load_state(self._pool, user_id, conversation)
             title = await self._store.touch(conversation, user_id, question)
@@ -170,11 +177,17 @@ class ChatService:
         bridge = EventBridge(run.stream.send, run.facts, toolbox,
                              holds_batch=lambda names: asks_user(names, toolbox.needs_confirm, deps.locked),
                              denied=run.denied)
+        kind = "ask" if "user_prompt" in run.inputs else "confirm_resume"
         try:
-            async with self._factory.mcp.connected():
-                outcome = await self._drive(run, bridge, deps)
-            run.settling = True
-            await self._settle(run, bridge, outcome)
+            with self._tracing.run(kind, user_id=run.user_id, conversation_id=run.conversation_id,
+                                   task_id=run.task_id, reply_to=run.reply_to) as span:
+                async with self._factory.mcp.connected():
+                    outcome = await self._drive(run, bridge, deps)
+                run.settling = True
+                content = await self._settle(run, bridge, outcome)
+                result = "failed" if outcome.broken else "interrupted" if run.cancelled else "completed"
+                span.set_attribute("ragent.run.outcome", result)
+                self._tracing.content(span, input=run.inputs.get("user_prompt"), output=content)
         except Exception:
             log.exception("Agent 运行收尾失败, taskId: %s", run.task_id)
         finally:
@@ -182,7 +195,9 @@ class ChatService:
             await run.lease.release()
             run.stream.close()
         # 用户已经拿到答复，学习失败不影响他
-        await self._memory.learn(run.user_id)
+        with self._tracing.run("learn", user_id=run.user_id, conversation_id=run.conversation_id, task_id="",
+                               reply_to=""):
+            await self._memory.learn(run.user_id)
 
     async def _drive(self, run: Run, bridge: EventBridge, deps: RunDeps) -> Outcome:
         """跑完一轮。不管怎么结束，都要拿到到目前为止的消息，下一轮才接得上。"""
@@ -212,10 +227,11 @@ class ChatService:
                 return Outcome(list(captured) or run.history, broken=True)
 
     # ---------------------------------------------------------------- 收尾
-    async def _settle(self, run: Run, bridge: EventBridge, outcome: Outcome) -> None:
+    async def _settle(self, run: Run, bridge: EventBridge, outcome: Outcome) -> str:
         """顺序不能变：存上下文 → 存消息 → 放锁 → 发结束事件。
 
         前端收到结束事件就可能立刻发下一句，那时上下文必须已经存好、锁必须已经放开。
+        返回落库的正文。
         """
         pending = pending_of(outcome.requests) if outcome.requests else {}
         saved = await self._save_state(run, SessionState(outcome.messages, pending))
@@ -229,7 +245,8 @@ class ChatService:
             status = INTERRUPTED
         else:
             status = INTERRUPTED if run.cancelled else NORMAL
-        message_id = await self._save_message(run, bridge, status) if saved or not cards else None
+        transcript = bridge.finish()
+        message_id = await self._save_message(run, transcript, status) if saved or not cards else None
 
         await self._tasks.unregister(run.task_id)
         await run.lease.release()
@@ -246,6 +263,7 @@ class ChatService:
             summary["messageStatus"] = status
         run.stream.send(event, {key: value for key, value in summary.items() if value is not None})
         run.stream.send("done", DONE)
+        return transcript.content
 
     async def _save_state(self, run: Run, state: SessionState) -> bool:
         try:
@@ -255,8 +273,7 @@ class ChatService:
             log.exception("Agent 上下文保存失败, conversationId: %s", run.conversation_id)
             return False
 
-    async def _save_message(self, run: Run, bridge: EventBridge, status: str) -> str | None:
-        transcript = bridge.finish()
+    async def _save_message(self, run: Run, transcript: Transcript, status: str) -> str | None:
         if run.cancelled and not transcript.blocks:
             # 一个字都没输出就停了，不留空消息
             return None

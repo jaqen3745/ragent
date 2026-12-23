@@ -42,7 +42,7 @@ async def rewrite(router: ModelRouter, question: str) -> Rewritten:
         {"role": "user", "content": question},
     ]
     try:
-        raw = await router.chat(messages, FAST, temperature=0.1, top_p=0.3)
+        raw = await router.chat(messages, FAST, purpose="query_rewrite", temperature=0.1, top_p=0.3)
         return _parse(raw) or fallback
     except Exception as e:  # noqa: BLE001
         log.warning("查询改写失败，使用归一化后的问题, 原因: %s", e or type(e).__name__)
