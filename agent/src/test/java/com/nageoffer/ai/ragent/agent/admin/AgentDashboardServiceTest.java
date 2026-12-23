@@ -163,7 +163,7 @@ class AgentDashboardServiceTest {
     }
 
     @Test
-    void rejectsUnboundedWindowsAndWorkflowOnlyMetricsBeforeQuerying() {
+    void rejectsUnboundedWindowsAndUnknownMetricsBeforeQuerying() {
         for (String window : List.of("0h", "-7d", "365d", "999999999999999d", "invalid")) {
             assertThatThrownBy(() -> service.loadOverview(window)).isInstanceOf(ClientException.class);
         }

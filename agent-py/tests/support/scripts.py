@@ -100,46 +100,6 @@ GUARD_REPLIES = {
 }
 GUARD_BLOCKED, GUARD_BROKEN = GUARD_REPLIES
 
-# “检索：问题”固定触发一次 search_knowledge，用来拿到工具返回的完整文本
-SEARCH_PREFIX = "检索："
-
 
 def scenario_for(text: str) -> Scenario | None:
-    if text.startswith(SEARCH_PREFIX):
-        query = text.removeprefix(SEARCH_PREFIX)
-        return Scenario(text, (Reply(calls=(Call("search_knowledge", {"query": query}),)), Reply(("查完了。",))))
     return BY_QUESTION.get(text)
-
-
-RETRIEVAL_QUESTIONS = (
-    # 定向检索
-    "AirPods 拆封后是否支持七天无理由退货",
-    "退货的运费由谁承担",
-    "怎么开增值税专用发票",
-    "满减券和折扣券可以一起用吗",
-    "年休假有多少天",
-    "试用期最长多久",
-    "打印机怎么连接",
-    "VPN 连不上怎么办",
-    "公司的开票抬头和税号是什么",
-    # 术语归一化
-    "苹果耳机拆封了还能退吗",
-    "专票多久能开出来",
-    # 一句问多件事
-    "年假怎么算？另外电脑坏了找谁修",
-    "退款几天到账，发票丢了怎么补，物流多久能到",
-    "对比一下 OA 系统和互联网保险系统的数据加密要求",
-    # 两个系统同名主题，可能触发歧义引导
-    "数据安全规范里怎么要求访问控制",
-    "数据安全",
-    # 识别不出意图，走全局检索
-    "员工受伤了怎么处理",
-    "服务器机房的温度要求",
-    # 库里没有答案
-    "今天北京天气怎么样",
-    "如何用 Python 写快速排序",
-    # 特殊输入
-    "MacBook",
-    "保修期内维修要钱吗？？？",
-    "请问一下，那个，就是，签收超过 15 天了耳机坏了还能换吗",
-)

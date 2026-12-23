@@ -283,7 +283,7 @@ public class SearchChannelProperties implements InitializingBean {
          * RRF 平滑常数 k
          * 值越大越弱化高名次的优势。经典取 60（面向上千候选的检索场景），
          * 但本链路每通道候选通常仅约 20~40 条，k=60 会把名次差异过度抹平（头部与尾部分数几乎拉不开），
-         * 故按候选池量级取 20 让头部更有区分度；具体值配合检索归因日志校准
+         * 故按候选池量级取 20 让头部更有区分度
          */
         private int rrfK = 20;
 

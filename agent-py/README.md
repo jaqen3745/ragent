@@ -44,4 +44,4 @@ scripts/remote.sh run bash -c 'uv sync && scripts/infra.sh build && scripts/infr
 - `tests/fixtures/java/`：原来全 Java 版录下的真实行为，现在的 Java + Python 按它验收。
 - `tests/fixtures/*.dump`：测试库快照，`infra.sh restore` 还原。
 
-基线是在 `main@a8d70b8c` 上用 `scripts/record_java.py` 录的，那版 Java Agent 已经从本分支删除，要重录得先切回去。
+基线录自全 Java 版。那版代码和录制脚本 `scripts/record_java.py` 都在提交 `bbe2d1d7`，要重录就切回那里。
