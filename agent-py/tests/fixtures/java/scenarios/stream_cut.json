@@ -1,0 +1,127 @@
+{
+ "chat": {
+  "status": 200,
+  "contentType": "text/event-stream;charset=UTF-8",
+  "events": [
+   [
+    "meta",
+    {
+     "conversationId": "<id1>",
+     "taskId": "<id2>"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "说到"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "一半"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "error",
+     "delta": "回复到这里中断了。如果上面有提交类操作，请先到对应业务系统核对是否生效，确认没生效再重新提问"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "finish",
+    {
+     "messageId": "<id3>",
+     "title": "回答到一半断了会怎样？",
+     "messageStatus": "INTERRUPTED",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "done",
+    "[DONE]"
+   ]
+  ]
+ },
+ "messages": [
+  {
+   "id": "<id4>",
+   "role": "user",
+   "content": "回答到一半断了会怎样？",
+   "thinkingContent": null,
+   "blocks": null,
+   "messageStatus": "NORMAL",
+   "durationMs": null,
+   "createTime": "0000-00-00T00:00:00.000Z"
+  },
+  {
+   "id": "<id3>",
+   "role": "assistant",
+   "content": "说到一半\n\n回复到这里中断了。如果上面有提交类操作，请先到对应业务系统核对是否生效，确认没生效再重新提问",
+   "thinkingContent": "先想一想",
+   "blocks": [
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "text": "说到一半",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "error",
+     "at": "0000-00-00T00:00:00",
+     "text": "回复到这里中断了。如果上面有提交类操作，请先到对应业务系统核对是否生效，确认没生效再重新提问"
+    }
+   ],
+   "messageStatus": "INTERRUPTED",
+   "durationMs": "<ms>",
+   "createTime": "0000-00-00T00:00:00.000Z"
+  }
+ ]
+}

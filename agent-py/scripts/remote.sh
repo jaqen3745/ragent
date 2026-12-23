@@ -5,6 +5,7 @@
 #   scripts/remote.sh setup          首次准备：podman、JDK 17、uv
 #   scripts/remote.sh sync           只同步代码
 #   scripts/remote.sh run 命令...    同步后在测试机的 agent-py 目录执行
+#   scripts/remote.sh pull 路径 目标  把测试机 agent-py 下的文件拉回本机
 set -euo pipefail
 
 ENV_FILE="${RAGENT_ENV_FILE:-/root/.config/ragent-agent-py/env}"
@@ -51,5 +52,6 @@ case "${1:-}" in
   setup) setup ;;
   sync) sync ;;
   run) shift; run "$@" ;;
-  *) sed -n '2,8p' "$0"; exit 2 ;;
+  pull) rsync -az -e "$SSH" "$HOST:$BASE/ragent/agent-py/$2" "$3" ;;
+  *) sed -n '2,9p' "$0"; exit 2 ;;
 esac

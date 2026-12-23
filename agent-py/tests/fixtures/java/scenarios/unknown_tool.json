@@ -1,0 +1,191 @@
+{
+ "chat": {
+  "status": 200,
+  "contentType": "text/event-stream;charset=UTF-8",
+  "events": [
+   [
+    "meta",
+    {
+     "conversationId": "<id1>",
+     "taskId": "<id2>"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "toolCallId": "call_0_0",
+     "name": "no_such_tool",
+     "displayName": "no_such_tool",
+     "status": "pending",
+     "at": "0000-00-00T00:00:00",
+     "callIndex": 0
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "toolCallId": "call_0_0",
+     "name": "no_such_tool",
+     "displayName": "no_such_tool",
+     "status": "running",
+     "at": "0000-00-00T00:00:00",
+     "batchId": "<task>-0",
+     "callIndex": 0
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "toolCallId": "call_0_0",
+     "name": "no_such_tool",
+     "displayName": "no_such_tool",
+     "status": "failed",
+     "result": "Error: Tool not found: no_such_tool",
+     "ok": false,
+     "at": "0000-00-00T00:00:00",
+     "batchId": "<task>-0",
+     "callIndex": 0
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "换个办法。"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "finish",
+    {
+     "messageId": "<id3>",
+     "title": "用一个不存在的工具",
+     "messageStatus": "NORMAL",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "done",
+    "[DONE]"
+   ]
+  ]
+ },
+ "messages": [
+  {
+   "id": "<id4>",
+   "role": "user",
+   "content": "用一个不存在的工具",
+   "thinkingContent": null,
+   "blocks": null,
+   "messageStatus": "NORMAL",
+   "durationMs": null,
+   "createTime": "0000-00-00T00:00:00.000Z"
+  },
+  {
+   "id": "<id3>",
+   "role": "assistant",
+   "content": "换个办法。",
+   "thinkingContent": "先想一想先想一想",
+   "blocks": [
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "no_such_tool",
+     "displayName": "no_such_tool",
+     "status": "failed",
+     "result": "Error: Tool not found: no_such_tool",
+     "toolCallId": "call_0_0",
+     "batchId": "<task>-0",
+     "callIndex": 0
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "text": "换个办法。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   "messageStatus": "NORMAL",
+   "durationMs": "<ms>",
+   "createTime": "0000-00-00T00:00:00.000Z"
+  }
+ ]
+}

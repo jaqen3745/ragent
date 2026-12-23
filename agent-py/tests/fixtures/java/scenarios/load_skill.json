@@ -1,0 +1,206 @@
+{
+ "chat": {
+  "status": 200,
+  "contentType": "text/event-stream;charset=UTF-8",
+  "events": [
+   [
+    "meta",
+    {
+     "conversationId": "<id1>",
+     "taskId": "<id2>"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "toolCallId": "call_0_0",
+     "name": "load_skill",
+     "displayName": "加载技能手册",
+     "status": "pending",
+     "at": "0000-00-00T00:00:00",
+     "callIndex": 0
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "toolCallId": "call_0_0",
+     "name": "load_skill",
+     "displayName": "加载技能手册",
+     "status": "running",
+     "at": "0000-00-00T00:00:00",
+     "batchId": "<task>-0",
+     "callIndex": 0
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "toolCallId": "call_0_0",
+     "name": "load_skill",
+     "displayName": "加载技能手册",
+     "status": "done",
+     "result": "已加载技能「订单变更」。以下是这类任务的处理手册，接下来按它执行：\n\n## 什么时候用\n用户要取消订单或改收货信息时，按本手册办。\n只问「多久不付款会自动取消」「发货后还能不能改地址」这类规则，走知识库，不用本手册。\n\n## 办事步骤\n1. 先用 query_order 确认是哪一单，拿到当前状态。用户只说「刚才那单」时，列最近几笔让他确认\n2. 按状态分流，四个状态四条路：\n   - 待支付：能取消，也能改收货信息\n   - 已支付待发货：能取消（原路退款），也能改收货信息\n   - 已发货：两件都办不了。取消改成建议拒收，拒收后自动退款；改地址改成建议联系快递改派\n   - 已签收或已取消：两件都办不了。已签收要退就走售后申请，已取消不用再取消一次\n3. 取消前先把这单会一起发生的事讲给用户：用掉的券退回、已支付的原路退款、库存回补。这段话写在发起 cancel_order 的那条回复正文里、放在调用之前，不能等提交结果出来再补；用户一上来就明确要取消，也照样先讲\n4. 改地址前把要改的项和改成什么当场列出来，让用户确认无误再提交\n5. 用 cancel_order 或 change_address 提交，把结果如实回给用户\n\n## 这几项怎么填\n- 订单号取自 query_order 的返回值，不要凭对话内容拼\n- change_address 的收货人、手机号、地址三项，用户没说要改的就不要传：传了就会覆盖原值\n- 订单查询返回的手机号是打码的，不要拿打码值当原值回填进去\n- 地址要完整到门牌号，用户只说「换到公司」这类不完整信息时问清楚再提交\n\n## 系统的硬约束\n- 能不能取消、能不能改，由工具按库里的实时状态判定，不要拿几轮之前查到的状态下结论\n- 只有待支付和已支付待发货能改收货信息，已发货之后改不动\n- 手机号格式不合法、地址太短会被直接回绝，与其被打回不如先问清楚\n- 提交时若返回「状态刚发生变化」，说明这单在两次操作之间被改了，重新查一次订单再决定，不要反复重试\n",
+     "ok": true,
+     "at": "0000-00-00T00:00:00",
+     "batchId": "<task>-0",
+     "callIndex": 0,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "durationSource": "tool"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "手册"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "看完了。"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "finish",
+    {
+     "messageId": "<id3>",
+     "title": "我要取消 MacBook 那单",
+     "messageStatus": "NORMAL",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "done",
+    "[DONE]"
+   ]
+  ]
+ },
+ "messages": [
+  {
+   "id": "<id4>",
+   "role": "user",
+   "content": "我要取消 MacBook 那单",
+   "thinkingContent": null,
+   "blocks": null,
+   "messageStatus": "NORMAL",
+   "durationMs": null,
+   "createTime": "0000-00-00T00:00:00.000Z"
+  },
+  {
+   "id": "<id3>",
+   "role": "assistant",
+   "content": "手册看完了。",
+   "thinkingContent": "先想一想先想一想",
+   "blocks": [
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "load_skill",
+     "displayName": "加载技能手册",
+     "status": "done",
+     "result": "已加载技能「订单变更」。以下是这类任务的处理手册，接下来按它执行：\n\n## 什么时候用\n用户要取消订单或改收货信息时，按本手册办。\n只问「多久不付款会自动取消」「发货后还能不能改地址」这类规则，走知识库，不用本手册。\n\n## 办事步骤\n1. 先用 query_order 确认是哪一单，拿到当前状态。用户只说「刚才那单」时，列最近几笔让他确认\n2. 按状态分流，四个状态四条路：\n   - 待支付：能取消，也能改收货信息\n   - 已支付待发货：能取消（原路退款），也能改收货信息\n   - 已发货：两件都办不了。取消改成建议拒收，拒收后自动退款；改地址改成建议联系快递改派\n   - 已签收或已取消：两件都办不了。已签收要退就走售后申请，已取消不用再取消一次\n3. 取消前先把这单会一起发生的事讲给用户：用掉的券退回、已支付的原路退款、库存回补。这段话写在发起 cancel_order 的那条回复正文里、放在调用之前，不能等提交结果出来再补；用户一上来就明确要取消，也照样先讲\n4. 改地址前把要改的项和改成什么当场列出来，让用户确认无误再提交\n5. 用 cancel_order 或 change_address 提交，把结果如实回给用户\n\n## 这几项怎么填\n- 订单号取自 query_order 的返回值，不要凭对话内容拼\n- change_address 的收货人、手机号、地址三项，用户没说要改的就不要传：传了就会覆盖原值\n- 订单查询返回的手机号是打码的，不要拿打码值当原值回填进去\n- 地址要完整到门牌号，用户只说「换到公司」这类不完整信息时问清楚再提交\n\n## 系统的硬约束\n- 能不能取消、能不能改，由工具按库里的实时状态判定，不要拿几轮之前查到的状态下结论\n- 只有待支付和已支付待发货能改收货信息，已发货之后改不动\n- 手机号格式不合法、地址太短会被直接回绝，与其被打回不如先问清楚\n- 提交时若返回「状态刚发生变化」，说明这单在两次操作之间被改了，重新查一次订单再决定，不要反复重试\n",
+     "toolCallId": "call_0_0",
+     "batchId": "<task>-0",
+     "callIndex": 0,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "durationSource": "tool"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "text": "手册看完了。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   "messageStatus": "NORMAL",
+   "durationMs": "<ms>",
+   "createTime": "0000-00-00T00:00:00.000Z"
+  }
+ ]
+}

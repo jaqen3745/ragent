@@ -1,6 +1,6 @@
 """第 0 步：Python 调 Java mcp-server，身份走 _meta。
 
-用法：scripts/infra.sh mcp-up && uv run python gate/check_mcp.py
+用法：scripts/infra.sh mcp && uv run python gate/check_mcp.py
 """
 
 import asyncio

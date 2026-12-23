@@ -10,8 +10,8 @@ scripts/infra.sh up
 uv run python gate/check_login_and_ids.py .work/cp.txt
 
 # Java MCP：需要业务种子数据
-scripts/infra.sh mcp-build && scripts/infra.sh mcp-up
-podman exec -i ragent-py-pg bash -s bit < ../resources/database/seed/ragent-seed.sh
+scripts/infra.sh build && scripts/infra.sh mcp
+scripts/infra.sh seed bit
 uv run python gate/check_mcp.py
 
 # 审批恢复、停止、混合批次

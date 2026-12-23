@@ -1,0 +1,58 @@
+{
+ "ask": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "A000001",
+   "data": null,
+   "message": "当前会话正在处理中，请稍后重试",
+   "requestId": null,
+   "success": false
+  }
+ },
+ "confirm": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "A000001",
+   "data": null,
+   "message": "当前会话正在处理中，请稍后重试",
+   "requestId": null,
+   "success": false
+  }
+ },
+ "delete": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "A000001",
+   "data": null,
+   "message": "当前会话正在处理中，请稍后重试",
+   "requestId": null,
+   "success": false
+  }
+ },
+ "stop_by_other": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "A000001",
+   "data": null,
+   "message": "任务不存在或已结束",
+   "requestId": null,
+   "success": false
+  }
+ },
+ "still_running": true,
+ "stop": {
+  "status": 200,
+  "contentType": "application/json;charset=UTF-8",
+  "json": {
+   "code": "0",
+   "data": null,
+   "message": null,
+   "requestId": null,
+   "success": true
+  }
+ }
+}

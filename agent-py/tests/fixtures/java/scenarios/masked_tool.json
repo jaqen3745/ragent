@@ -1,0 +1,191 @@
+{
+ "chat": {
+  "status": 200,
+  "contentType": "text/event-stream;charset=UTF-8",
+  "events": [
+   [
+    "meta",
+    {
+     "conversationId": "<id1>",
+     "taskId": "<id2>"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "toolCallId": "call_0_0",
+     "name": "cancel_order",
+     "displayName": "取消订单",
+     "status": "pending",
+     "at": "0000-00-00T00:00:00",
+     "callIndex": 0
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "toolCallId": "call_0_0",
+     "name": "cancel_order",
+     "displayName": "取消订单",
+     "status": "running",
+     "at": "0000-00-00T00:00:00",
+     "batchId": "<task>-0",
+     "callIndex": 0
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "toolCallId": "call_0_0",
+     "name": "cancel_order",
+     "displayName": "取消订单",
+     "status": "failed",
+     "result": "该工具尚未解锁。请根据当前任务，从 load_skill 的技能清单中选择并加载对应手册，再调用此工具。",
+     "ok": false,
+     "at": "0000-00-00T00:00:00",
+     "batchId": "<task>-0",
+     "callIndex": 0
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "需要先看手册。"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "finish",
+    {
+     "messageId": "<id3>",
+     "title": "直接帮我取消订单",
+     "messageStatus": "NORMAL",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "done",
+    "[DONE]"
+   ]
+  ]
+ },
+ "messages": [
+  {
+   "id": "<id4>",
+   "role": "user",
+   "content": "直接帮我取消订单",
+   "thinkingContent": null,
+   "blocks": null,
+   "messageStatus": "NORMAL",
+   "durationMs": null,
+   "createTime": "0000-00-00T00:00:00.000Z"
+  },
+  {
+   "id": "<id3>",
+   "role": "assistant",
+   "content": "需要先看手册。",
+   "thinkingContent": "先想一想先想一想",
+   "blocks": [
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "cancel_order",
+     "displayName": "取消订单",
+     "status": "failed",
+     "result": "该工具尚未解锁。请根据当前任务，从 load_skill 的技能清单中选择并加载对应手册，再调用此工具。",
+     "toolCallId": "call_0_0",
+     "batchId": "<task>-0",
+     "callIndex": 0
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "text": "需要先看手册。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   "messageStatus": "NORMAL",
+   "durationMs": "<ms>",
+   "createTime": "0000-00-00T00:00:00.000Z"
+  }
+ ]
+}

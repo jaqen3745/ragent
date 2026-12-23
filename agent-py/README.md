@@ -16,3 +16,19 @@ scripts/remote.sh run uv run python gate/check_model.py
 
 测试机地址（`RAGENT_TEST_HOST`）和模型 key（`BAILIAN_API_KEY`）放在仓库外的
 `/root/.config/ragent-agent-py/env`，不要提交。
+
+## 契约和基线
+
+- `docs/contract.md`：前端依赖的接口行为。
+- `tests/fixtures/java/`：Java 版录下的真实行为，Python 按它验收。
+- `tests/fixtures/*.dump`：测试库快照，`infra.sh restore` 还原。
+
+重新录制（Java 的行为变了才需要）：
+
+```bash
+scripts/remote.sh run bash -c 'scripts/infra.sh build && scripts/infra.sh up && scripts/infra.sh restore \
+  && scripts/infra.sh model --record && scripts/infra.sh mcp && scripts/infra.sh java \
+  && uv run python -m scripts.record_java .work/java'
+scripts/remote.sh pull .work/java/ tests/fixtures/java/
+scripts/remote.sh pull tests/fixtures/model_cache.jsonl tests/fixtures/
+```

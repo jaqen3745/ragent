@@ -1,0 +1,79 @@
+# Agent 对话接口契约
+
+前端依赖的行为，以 `main@a8d70b8c` 的 Java 版录制结果为准。样本在 `tests/fixtures/java/`，场景定义在 `tests/support/scenarios.py`。
+
+## 接口
+
+都在 `/api/ragent` 下。登录 token 放请求头 `Authorization`，没有 `Bearer` 前缀。
+
+| 接口 | 说明 |
+|---|---|
+| `GET /agent/v1/meta` | 框架、模型、能力清单 |
+| `GET /agent/v1/chat?question=&conversationId=` | 提问，返回事件流。不带会话 ID 就新建 |
+| `POST /agent/v1/chat/confirm` | `{conversationId, messageId, approved}`，返回事件流 |
+| `POST /agent/v1/stop?taskId=` | 停止 |
+| `GET /agent/v1/conversations` | 会话列表，按最后活动时间倒序 |
+| `GET /agent/v1/conversations/{id}/messages` | 消息列表，按 ID 升序 |
+| `PUT /agent/v1/conversations/{id}/title` | `{title}` |
+| `DELETE /agent/v1/conversations/{id}` | 删除 |
+| `POST /agent/v1/conversations/batch-delete` | `{ids}` |
+
+## 普通响应
+
+`{code, message, data, requestId, success}`，HTTP 状态码一律 200。
+
+- 成功 `code` 是 `"0"`，用户侧错误 `A000001`，系统错误 `B000001`。
+- 时间是 UTC，格式 `2026-12-23T13:01:02.345Z`。
+
+## 事件流
+
+`event: 名字` 加 `data: JSON`，`done` 的数据是 `[DONE]`。
+
+**建流之前的拒绝不是事件流**，而是 `application/json` 的普通响应，前端靠 `content-type` 区分：未登录、问题为空或超过 500 字、会话不存在、会话正在处理、名额用满、有待确认的操作、输入审核拒绝或故障。
+
+| 事件 | 数据 | 说明 |
+|---|---|---|
+| `meta` | `{conversationId, taskId}` | 第一个事件 |
+| `message` | `{type, delta}` | `type` 是 `answer` / `reasoning` / `error` |
+| `block` | 文本块封口，或工具状态 | 见下 |
+| `hint` | `{code, text}` | 达到迭代上限时 `code=MAX_ITERATIONS` |
+| `confirm` | `{messageId, title, calls, durationMs}` | 等用户确认，和 `finish` 互斥 |
+| `finish` | `{messageId, title, messageStatus, durationMs}` | 正常是 `NORMAL`，出错是 `INTERRUPTED` |
+| `cancel` | 同 `finish` | 用户停止 |
+| `done` | `[DONE]` | 每条出口都以它结尾，没收到前端就按断线处理 |
+
+值为 null 的字段不出现在事件里。
+
+### 块
+
+思考、回答、工具、确认卡片、出错提示各是一个块，按发生顺序排列，和消息一起落库。
+
+- **文本块封口**：`{kind, at, startedAt, endedAt, durationMs}`，不带正文。换到下一块时，先发下一块的第一个事件，再补发上一块的封口。
+- **工具状态**：`pending`（模型决定调用）→ `running`（开始执行）→ `done` / `failed` / `interrupted`。等确认时库里是 `awaiting`，用户拒绝后改成 `denied`。
+- 同一批工具一起开始，全部跑完后按调用顺序逐个发结束事件，`batchId` 是 `任务ID-批次序号`。
+- `startedAt` 等三项和 `durationSource=tool` 只有真正进入工具才有。未知工具、未解锁的工具没有。
+- 工具结果最多保留 64000 字。
+
+### 确认
+
+- 一批里只要有一个要确认，整批都不执行；卡片只列要确认的。
+- 拒绝后，要确认的不执行、没有任何工具事件；同批其余的照常执行。
+- 续跑不会再发 `pending`，直接从 `running` 开始，写进一条新的助手消息。原消息状态改回 `NORMAL`，里面同批其余工具仍是 `awaiting`。
+- 参数从服务端状态取，前端只传同意或拒绝。
+
+### 中断
+
+- 停止、断线：保存已输出的内容，状态 `INTERRUPTED`。没跑完的工具记为 `interrupted`，不补发工具事件。
+- 模型出错：追加一个 `error` 块；`content` 里正文和提示之间空一行。
+
+## 数据表
+
+`t_agent_conversation`、`t_agent_message` 是逻辑删除（`deleted`）；`t_agent_state` 物理删除，靠 `state_key` 区分 Java 和 Python 写的状态。ID 是雪花 ID，机器号通过 Redis 和 Java 统一分配。
+
+别人的会话：查消息返回空列表，删除返回成功但什么都不做，改名和提问返回“会话不存在”。
+
+## 和 Java 有意不同的地方
+
+| 项 | Java | Python |
+|---|---|---|
+| `/meta` 的 `framework` | `AgentScope ReAct` | `Pydantic AI` |

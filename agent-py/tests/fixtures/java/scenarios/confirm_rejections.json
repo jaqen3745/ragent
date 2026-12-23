@@ -1,0 +1,231 @@
+{
+ "ask_while_waiting": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "A000001",
+   "data": null,
+   "message": "上一步操作还在等你确认，请先确认或取消",
+   "requestId": null,
+   "success": false
+  }
+ },
+ "by_other_user": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "A000001",
+   "data": null,
+   "message": "会话不存在",
+   "requestId": null,
+   "success": false
+  }
+ },
+ "missing_message": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "A000001",
+   "data": null,
+   "message": "确认参数不完整",
+   "requestId": null,
+   "success": false
+  }
+ },
+ "wrong_message": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "A000001",
+   "data": null,
+   "message": "待确认的操作不存在或已处理",
+   "requestId": null,
+   "success": false
+  }
+ },
+ "denied": {
+  "status": 200,
+  "contentType": "text/event-stream;charset=UTF-8",
+  "events": [
+   [
+    "meta",
+    {
+     "conversationId": "<id1>",
+     "taskId": "<id2>"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "工单"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "已提交。"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "finish",
+    {
+     "messageId": "<id3>",
+     "title": "手机壳颜色发错了，帮我转人工",
+     "messageStatus": "NORMAL",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "done",
+    "[DONE]"
+   ]
+  ]
+ },
+ "again": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "A000001",
+   "data": null,
+   "message": "待确认的操作不存在或已处理",
+   "requestId": null,
+   "success": false
+  }
+ },
+ "messages": [
+  {
+   "id": "<id4>",
+   "role": "user",
+   "content": "手机壳颜色发错了，帮我转人工",
+   "thinkingContent": null,
+   "blocks": null,
+   "messageStatus": "NORMAL",
+   "durationMs": null,
+   "createTime": "0000-00-00T00:00:00.000Z"
+  },
+  {
+   "id": "<id5>",
+   "role": "assistant",
+   "content": "我来提交工单。",
+   "thinkingContent": "先想一想",
+   "blocks": [
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "text": "我来提交工单。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "submit_ticket",
+     "displayName": "转人工工单",
+     "status": "denied",
+     "toolCallId": "call_0_0",
+     "callIndex": 0
+    },
+    {
+     "kind": "confirm",
+     "at": "0000-00-00T00:00:00",
+     "status": "denied",
+     "calls": [
+      {
+       "toolCallId": "call_0_0",
+       "name": "submit_ticket",
+       "displayName": "转人工工单",
+       "fields": [
+        {
+         "name": "category",
+         "label": "问题分类",
+         "value": "其他"
+        },
+        {
+         "name": "content",
+         "label": "问题描述",
+         "value": "收到的手机壳颜色不对"
+        }
+       ],
+       "arguments": "{\n    \"category\": \"其他\",\n    \"content\": \"收到的手机壳颜色不对\"\n}"
+      }
+     ]
+    }
+   ],
+   "messageStatus": "NORMAL",
+   "durationMs": "<ms>",
+   "createTime": "0000-00-00T00:00:00.000Z"
+  },
+  {
+   "id": "<id3>",
+   "role": "assistant",
+   "content": "工单已提交。",
+   "thinkingContent": "先想一想",
+   "blocks": [
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "text": "工单已提交。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   "messageStatus": "NORMAL",
+   "durationMs": "<ms>",
+   "createTime": "0000-00-00T00:00:00.000Z"
+  }
+ ]
+}

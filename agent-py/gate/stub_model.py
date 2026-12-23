@@ -1,6 +1,6 @@
 """假的 DeepSeek 接口：按提问里的关键字返回固定内容，并按 DeepSeek 的规则校验历史消息。
 
-用法：python tests/stub_model.py 端口
+用法：python gate/stub_model.py 端口
 """
 
 import asyncio

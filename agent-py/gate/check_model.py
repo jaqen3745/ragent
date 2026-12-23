@@ -269,7 +269,7 @@ def main():
             "DEEPSEEK_API_KEY": "stub",
             "AI_PROVIDERS_DEEPSEEK_URL": f"http://127.0.0.1:{STUB_PORT}",
         }
-        script = Path(__file__).parents[1] / "tests/stub_model.py"
+        script = Path(__file__).with_name("stub_model.py")
         server = subprocess.Popen([sys.executable, str(script), str(STUB_PORT)])
         time.sleep(1.5)
     elif len(sys.argv) > 1:
