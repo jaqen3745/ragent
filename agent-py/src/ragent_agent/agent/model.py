@@ -41,6 +41,8 @@ def build_chat_model(settings: Settings) -> OpenAIChatModel:
         OpenAIModelProfile(
             openai_chat_thinking_field="reasoning_content",
             openai_chat_send_back_thinking_parts="field",
+            # 工具有可选参数，不符合严格模式“全部必填”的要求
+            openai_supports_strict_tool_definition=False,
         ),
     )
     model_settings = OpenAIChatModelSettings()

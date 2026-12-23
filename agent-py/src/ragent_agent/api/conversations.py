@@ -17,13 +17,14 @@ class BatchDeleteRequest(BaseModel):
 @router.get("/meta")
 async def meta(user: UserDep, services: ServicesDep):
     agent = services.settings.agent
+    mcp = await services.factory.has_mcp_tools()
     return ok({
         "framework": "Pydantic AI",
         "model": agent.chat.model,
         "maxIters": agent.max_iters,
-        "capabilities": ["react", "knowledge-base"],
-        "toolProvider": "native",
-        "mcpConfigured": False,
+        "capabilities": ["react", "knowledge-base", *(["mcp-tools"] if mcp else [])],
+        "toolProvider": "native + mcp" if mcp else "native",
+        "mcpConfigured": mcp,
     })
 
 

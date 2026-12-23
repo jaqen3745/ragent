@@ -33,6 +33,8 @@ Block = dict[str, Any]
 class ToolView(Protocol):
     """展示工具要用的信息，由工具目录提供。"""
 
+    def knows(self, name: str) -> bool: ...
+
     def display_name(self, name: str) -> str: ...
 
     def confirm_call(self, call: ToolCallPart) -> dict[str, Any]: ...
@@ -49,12 +51,14 @@ class Transcript:
 
 class EventBridge:
     def __init__(self, send: Callable[[str, Any], None], facts: RunFacts, tools: ToolView,
-                 holds_batch: Callable[[list[str]], bool]):
+                 holds_batch: Callable[[list[str]], bool], denied: frozenset[str] = frozenset()):
         self._send = send
         self._facts = facts
         self._tools = tools
         # 这一批里有没有要用户确认的调用。有的话整批都不执行，不能报 running
         self._holds_batch = holds_batch
+        # 用户刚拒绝的调用。没有执行过，不报事件，状态已经写在确认卡片那条消息上
+        self._denied = denied
         self.blocks: list[Block] = []
         self._open_text: Block | None = None
         self._pieces: list[str] = []
@@ -97,7 +101,7 @@ class EventBridge:
         self._send("block", self._progress(block))
 
     def _on_tool_started(self, call: ToolCallPart) -> None:
-        if self._proposed and self._holds_batch(self._proposed):
+        if call.tool_call_id in self._denied or (self._proposed and self._holds_batch(self._proposed)):
             return
         self._seal_text()
         if not self._batch:
@@ -113,7 +117,6 @@ class EventBridge:
     def _on_tool_result(self, event: FunctionToolResultEvent) -> None:
         call_id = event.part.tool_call_id
         if call_id not in self._batch:
-            # 用户拒绝的调用没有执行过，不报事件，状态已经写在确认卡片那条消息上
             return
         self._batch[call_id] = event
         if all(self._batch.values()):
@@ -208,6 +211,9 @@ class EventBridge:
         block = self._tool_blocks[part.tool_call_id]
         block["status"] = {"success": "done", "interrupted": "interrupted"}.get(part.outcome, "failed")
         text = part.model_response_str(wrap_if_error=False).replace("\x00", "")[:TOOL_RESULT_MAX]
+        if not self._tools.knows(part.tool_name):
+            # 框架给模型的提示里列了全部工具名，不展示给用户
+            text = f"Error: Tool not found: {part.tool_name}"
         if text:
             block["result"] = text
         self._apply_times(block)

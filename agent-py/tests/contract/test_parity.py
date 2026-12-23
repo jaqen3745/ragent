@@ -9,6 +9,7 @@ import os
 import uuid
 from pathlib import Path
 
+import httpx
 import pytest
 from redis.asyncio import Redis
 
@@ -18,6 +19,7 @@ from tests.support.scenarios import EXCLUSIVE, REGISTRY, Users
 
 FIXTURES = Path(__file__).parents[1] / "fixtures/java/scenarios"
 URL = os.environ.get("RAGENT_AGENT_URL")
+MODEL_URL = "http://127.0.0.1:18080"
 ADMIN, TESTER = "2001523723396308993", "2001523723396308994"
 
 pytestmark = pytest.mark.skipif(not URL, reason="没有设置 RAGENT_AGENT_URL")
@@ -43,12 +45,41 @@ async def login(redis: Redis, user_id: str) -> str:
     return token
 
 
+def text(message: dict) -> str:
+    return message.get("content") or ""
+
+
+def check_model_request(body: dict) -> list[str]:
+    """发给主模型的请求是否规范。基线只能看到输出，这里看输入。"""
+    messages, problems = body["messages"], []
+    if [m["role"] for m in messages].count("system") != 1 or messages[0]["role"] != "system":
+        problems.append("系统提示词不是恰好一条且在最前")
+    if any("<system>" in text(m) for m in messages[1:]):
+        problems.append("框架往对话里插了自己的消息")
+    for i, message in enumerate(messages):
+        calls = [c["id"] for c in message.get("tool_calls") or []]
+        answers = [m["tool_call_id"] for m in messages[i + 1 : i + 1 + len(calls)] if m["role"] == "tool"]
+        if calls != answers:
+            problems.append("工具调用和结果对不上")
+        if calls and not message.get("reasoning_content"):
+            problems.append("带工具调用的消息没有带回思考内容")
+    names = {t["function"]["name"] for t in body.get("tools", [])}
+    loaded = any("已加载技能「订单变更」" in text(m) for m in messages if m["role"] == "tool")
+    if ("cancel_order" in names) != (loaded and bool(names)):
+        problems.append("取消订单工具的显示和手册加载状态不一致")
+    if any("strict" in t["function"] for t in body.get("tools", [])):
+        problems.append("工具声明带了 strict")
+    return problems
+
+
 async def run_all() -> dict:
     """场景互相独立，并行跑完再逐个断言。单用户最多 5 个并发，留一个余量。"""
     redis = Redis(**load_settings().redis_params)
     users = Users(URL, await login(redis, ADMIN), await login(redis, TESTER))
     slots = asyncio.Semaphore(4)
     records = {}
+    http = httpx.AsyncClient()
+    await http.get(f"{MODEL_URL}/_requests")
 
     async def run(name: str) -> None:
         async with slots:
@@ -60,8 +91,9 @@ async def run_all() -> dict:
     await asyncio.gather(*(run(name) for name in REGISTRY if name not in EXCLUSIVE))
     for name in EXCLUSIVE:
         await run(name)
-    await users.close()
-    await redis.aclose()
+    requests = [r["body"] for r in (await http.get(f"{MODEL_URL}/_requests")).json() if r["kind"] == "main"]
+    records["_requests"] = requests
+    await asyncio.gather(users.close(), redis.aclose(), http.aclose())
     return records
 
 
@@ -77,3 +109,9 @@ def test_same_as_java(records, name):
         raise actual
     expected = json.loads((FIXTURES / f"{name}.json").read_text(encoding="utf-8"))
     assert comparable(actual) == comparable(expected)
+
+
+def test_model_requests_are_well_formed(records):
+    requests = records["_requests"]
+    assert len(requests) > 40
+    assert {problem for body in requests for problem in check_model_request(body)} == set()

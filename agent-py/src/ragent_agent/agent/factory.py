@@ -1,8 +1,9 @@
 """装配 Agent。对应 Java 的 ReActAgentProvider。
 
-构造很轻，每次运行现做一个，人设和工具的改动下一轮就生效，不用维护缓存。
+构造很轻，每次运行现做一个，人设、工具、技能的改动下一轮就生效，不用维护缓存。
 """
 
+import asyncio
 from dataclasses import dataclass
 from typing import Any
 
@@ -12,48 +13,78 @@ from pydantic_ai.models import Model
 from pydantic_ai.tools import DeferredToolRequests
 
 from ragent_agent.agent.completeness import RequireCompleteReply
-from ragent_agent.agent.prompts import MAIN, load_prompts
-from ragent_agent.agent.toolbox import Toolbox
-from ragent_agent.chat.facts import RunFacts
+from ragent_agent.agent.deps import RunDeps
+from ragent_agent.agent.hooks import HideLockedTools, IterationLimit
+from ragent_agent.agent.mcp import McpServers
+from ragent_agent.agent.prompts import KNOWLEDGE_TOOL, MAIN, load_prompts
+from ragent_agent.agent.skills import Skill, load_skills, with_resident_skills
+from ragent_agent.agent.toolbox import Toolbox, ToolboxBuilder
+from ragent_agent.config import AgentSettings
 from ragent_agent.errors import ServiceError
-
-
-@dataclass
-class RunDeps:
-    """工具和钩子在运行中能拿到的上下文。"""
-
-    user_id: str
-    conversation_id: str
-    question_message_id: str
-    facts: RunFacts
+from ragent_agent.retrieval.facade import KnowledgeSearch
+from ragent_agent.retrieval.repository import KIND_MCP, RetrievalRepository
 
 
 @dataclass(frozen=True)
 class ActiveAgent:
     agent: Agent[RunDeps, str | DeferredToolRequests]
     toolbox: Toolbox
+    # 常驻模式下为空，没有需要解锁的工具
+    skills: list[Skill]
+    # 正常步数加一次总结。总结那次没给工具，模型还要调就到此为止
+    request_limit: int
 
 
 class AgentFactory:
-    def __init__(self, pool: AsyncConnectionPool, model: Model, max_iters: int):
+    def __init__(self, *, pool: AsyncConnectionPool, model: Model, settings: AgentSettings,
+                 search: KnowledgeSearch, repository: RetrievalRepository, mcp: McpServers):
         self._pool = pool
         self._model = model
-        self._max_iters = max_iters
+        self._settings = settings
+        self._search = search
+        self._repository = repository
+        self.mcp = mcp
 
     async def create(self) -> ActiveAgent:
-        prompts = await load_prompts(self._pool)
-        persona = prompts.get(MAIN)
-        if not persona:
-            raise ServiceError("Agent人设内容不允许为空")
-        toolbox = Toolbox()
+        prompts, skills, (nodes, _), remote = await asyncio.gather(
+            load_prompts(self._pool),
+            load_skills(self._pool),
+            self._repository.intent_leaves(KIND_MCP),
+            self.mcp.discover(),
+        )
+        persona = _required(prompts, MAIN)
+        if self._settings.skill.resident:
+            persona, skills = with_resident_skills(persona, skills), []
+
+        builder = ToolboxBuilder()
+        builder.add_search(self._search, _required(prompts, KNOWLEDGE_TOOL))
+        if skills:
+            builder.add_skills(skills)
+        builder.add_remote([n for n in nodes if n.mcp_tool_id], remote)
+        toolbox = builder.build()
+
         agent: Agent[Any, Any] = Agent(
             self._model,
             deps_type=RunDeps,
             instructions=persona,
             output_type=[str, DeferredToolRequests],
-            toolsets=toolbox.toolsets,
-            capabilities=[RequireCompleteReply()],
+            toolsets=[toolbox.toolset],
+            capabilities=[
+                HideLockedTools(skills),
+                IterationLimit(self._settings.max_iters),
+                RequireCompleteReply(),
+            ],
             # 工具报错要让模型自己换办法，次数由迭代上限兜底，不能因为重试次数用完就中断整轮
-            retries={"tools": self._max_iters, "output": 0},
+            retries={"tools": self._settings.max_iters, "output": 0},
         )
-        return ActiveAgent(agent, toolbox)
+        return ActiveAgent(agent, toolbox, skills, self._settings.max_iters + 1)
+
+    async def has_mcp_tools(self) -> bool:
+        (nodes, _), remote = await asyncio.gather(self._repository.intent_leaves(KIND_MCP), self.mcp.discover())
+        return any(node.mcp_tool_id in remote for node in nodes)
+
+
+def _required(prompts: dict[str, str], slot: str) -> str:
+    if not prompts.get(slot):
+        raise ServiceError(f"提示词 {slot} 不能为空")
+    return prompts[slot]

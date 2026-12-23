@@ -1,0 +1,19 @@
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from ragent_agent.chat.facts import RunFacts
+
+
+@dataclass
+class RunDeps:
+    """工具和钩子在运行中能拿到的上下文。"""
+
+    user_id: str
+    conversation_id: str
+    question_message_id: str
+    facts: RunFacts
+    # 直接给前端发事件，用于不属于模型输出的提示
+    notify: Callable[[str, Any], None]
+    # 当前还没解锁的工具，每次请求模型前更新
+    locked: frozenset[str] = frozenset()

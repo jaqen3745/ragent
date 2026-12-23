@@ -4,10 +4,12 @@ import logging
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
+import httpx
 from psycopg_pool import AsyncConnectionPool
 from redis.asyncio import Redis
 
 from ragent_agent.agent.factory import AgentFactory
+from ragent_agent.agent.mcp import McpServers
 from ragent_agent.agent.model import build_chat_model
 from ragent_agent.chat.gate import RunGate
 from ragent_agent.chat.service import ChatService
@@ -15,6 +17,10 @@ from ragent_agent.chat.store import ConversationStore
 from ragent_agent.chat.tasks import TaskManager
 from ragent_agent.config import Settings
 from ragent_agent.ids import create_snowflake
+from ragent_agent.llm.router import ModelRouter
+from ragent_agent.retrieval.facade import KnowledgeSearch
+from ragent_agent.retrieval.repository import RetrievalRepository
+from ragent_agent.retrieval.settings import RetrievalSettings
 
 log = logging.getLogger(__name__)
 
@@ -26,22 +32,30 @@ class Services:
     redis: Redis
     store: ConversationStore
     chat: ChatService
+    factory: AgentFactory
     tasks: TaskManager
 
 
 @asynccontextmanager
 async def open_services(settings: Settings):
     pool_size = int(settings.get("spring.datasource.hikari.maximum-pool-size", 10))
+    retrieval = RetrievalSettings.from_config(settings)
     redis = Redis(**settings.redis_params)
     async with (
         AsyncConnectionPool(kwargs=settings.pg_params, min_size=2, max_size=pool_size, open=False) as pool,
         redis,
+        httpx.AsyncClient() as http,
     ):
         ids = await create_snowflake(redis)
         gate = RunGate(redis, settings.agent.max_concurrent_runs_per_user)
         store = ConversationStore(pool, ids, gate)
         tasks = TaskManager(redis)
-        factory = AgentFactory(pool, build_chat_model(settings), settings.agent.max_iters)
+        repository = RetrievalRepository(pool)
+        factory = AgentFactory(
+            pool=pool, model=build_chat_model(settings), settings=settings.agent, repository=repository,
+            search=KnowledgeSearch(repository, ModelRouter(settings.ai, http), retrieval),
+            mcp=McpServers(settings.agent.mcp.servers),
+        )
         chat = ChatService(
             pool=pool, ids=ids, store=store, gate=gate, tasks=tasks, factory=factory,
             timeout_seconds=settings.agent.sse_timeout_ms / 1000,
@@ -49,7 +63,7 @@ async def open_services(settings: Settings):
         tasks.start()
         log.info("Agent 服务就绪, 模型: %s, 机器号: %s-%s", settings.agent.chat.model, ids.datacenter_id, ids.worker_id)
         try:
-            yield Services(settings, pool, redis, store, chat, tasks)
+            yield Services(settings, pool, redis, store, chat, factory, tasks)
         finally:
             await chat.drain()
             await tasks.close()

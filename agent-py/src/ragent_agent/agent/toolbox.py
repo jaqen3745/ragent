@@ -1,11 +1,40 @@
-"""一次运行用到的工具：给模型的工具集，加上给前端展示用的信息。"""
+"""一次运行用到的工具。对应 Java 的 AgentToolCatalog。
+
+业务工具 = 意图树里配置的 MCP 节点 ∩ 服务端实际提供的工具。
+"""
 
 import json
+import logging
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from pydantic_ai.messages import ToolCallPart
-from pydantic_ai.toolsets import AbstractToolset
+from pydantic_ai import RunContext, Tool
+from pydantic_ai.exceptions import ToolFailed
+from pydantic_ai.messages import ToolCallPart, ToolReturn
+from pydantic_ai.toolsets import AbstractToolset, FunctionToolset
+
+from ragent_agent.agent.approval import GuardedToolset
+from ragent_agent.agent.deps import RunDeps
+from ragent_agent.agent.mcp import RemoteTool
+from ragent_agent.agent.skills import (
+    LOAD_SKILL,
+    LOAD_SKILL_DISPLAY,
+    Skill,
+    describe_skills,
+    open_skill,
+    skill_schema,
+)
+from ragent_agent.retrieval.facade import KnowledgeSearch
+from ragent_agent.retrieval.types import IntentNode
+
+log = logging.getLogger(__name__)
+
+SEARCH = "search_knowledge"
+SEARCH_DISPLAY = "知识库检索"
+SEARCH_FAILED = "知识库检索异常，请稍后重试"
+FLUSH_MEMORY = "flush_memory"
+_RESERVED = {SEARCH, LOAD_SKILL, FLUSH_MEMORY}
 
 
 @dataclass(frozen=True)
@@ -18,8 +47,11 @@ class ToolInfo:
 
 @dataclass(frozen=True)
 class Toolbox:
-    toolsets: list[AbstractToolset[Any]] = field(default_factory=list)
-    infos: dict[str, ToolInfo] = field(default_factory=dict)
+    toolset: AbstractToolset[RunDeps]
+    infos: dict[str, ToolInfo]
+
+    def knows(self, name: str) -> bool:
+        return name in self.infos
 
     def display_name(self, name: str) -> str:
         info = self.infos.get(name)
@@ -48,6 +80,72 @@ class Toolbox:
         if args:
             card["arguments"] = json.dumps(args, ensure_ascii=False, indent=4)
         return card
+
+
+class ToolboxBuilder:
+    def __init__(self) -> None:
+        self._tools: list[Tool[RunDeps]] = []
+        self._infos: dict[str, ToolInfo] = {}
+
+    def _add(self, name: str, description: str, schema: dict[str, Any], run: Any, info: ToolInfo) -> None:
+        self._tools.append(Tool.from_schema(run, name, description, schema, takes_ctx=True))
+        self._infos[name] = info
+
+    def add_search(self, search: KnowledgeSearch, description: str) -> None:
+        async def search_knowledge(ctx: RunContext[RunDeps], **args: Any) -> str:
+            query = args.get("query")
+            if not isinstance(query, str) or not query.strip():
+                raise ToolFailed("工具参数 query 不能为空")
+            try:
+                return await search.search(query.strip())
+            except Exception as e:
+                # 返回值会进模型上下文，不能带出内部地址、SQL 之类的细节
+                log.exception("知识库检索工具异常")
+                raise ToolFailed(SEARCH_FAILED) from e
+
+        schema = {
+            "type": "object",
+            "properties": {"query": {"type": "string", "description": "用于检索知识库的完整独立问题"}},
+            "required": ["query"],
+            "additionalProperties": False,
+        }
+        self._add(SEARCH, description, schema, search_knowledge, ToolInfo(SEARCH_DISPLAY))
+
+    def add_skills(self, skills: Sequence[Skill]) -> None:
+        async def load_skill(ctx: RunContext[RunDeps], **args: Any) -> ToolReturn:
+            return open_skill(skills, args.get("skill_code"))
+
+        self._add(LOAD_SKILL, describe_skills(skills), skill_schema(skills), load_skill, ToolInfo(LOAD_SKILL_DISPLAY))
+
+    def add_remote(self, nodes: Sequence[IntentNode], remote: dict[str, RemoteTool]) -> None:
+        for node in sorted(nodes, key=lambda n: n.mcp_tool_id or ""):
+            tool = remote.get(node.mcp_tool_id or "")
+            if tool is None or tool.name in _RESERVED:
+                log.warning("意图树配置的 MCP 工具没有挂载，服务端没提供或与内置工具重名: %s", node.mcp_tool_id)
+                continue
+            self._add_remote(node, tool)
+
+    def _add_remote(self, node: IntentNode, tool: RemoteTool) -> None:
+        async def call(ctx: RunContext[RunDeps], **args: Any) -> str:
+            return await tool.call(args, ctx.deps.user_id)
+
+        # 没有明确声明只读的，一律当写操作要用户确认
+        info = ToolInfo(
+            node.name.strip() or tool.name,
+            needs_confirm=node.require_confirm or not tool.read_only,
+            labels={name: _title(spec, name) for name, spec in tool.schema.get("properties", {}).items()},
+        )
+        description = node.description if node.description and node.description.strip() else tool.description
+        self._add(tool.name, description, tool.schema, call, info)
+
+    def build(self) -> Toolbox:
+        box = Toolbox(FunctionToolset(self._tools), self._infos)
+        return Toolbox(GuardedToolset(box.toolset, needs_confirm=box.needs_confirm), self._infos)
+
+
+def _title(spec: Any, name: str) -> str:
+    title = spec.get("title") if isinstance(spec, dict) else None
+    return title if isinstance(title, str) and title.strip() else name
 
 
 def _display(value: Any) -> str:

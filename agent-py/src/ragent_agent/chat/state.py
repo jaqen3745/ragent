@@ -3,12 +3,13 @@
 同一张表里还有 Java（AgentScope）写的状态，靠 state_key 区分，互不解析。
 """
 
+import dataclasses
 import json
 import re
 from dataclasses import dataclass, field
 
 from psycopg_pool import AsyncConnectionPool
-from pydantic_ai.messages import ModelMessage, ModelMessagesTypeAdapter
+from pydantic_ai.messages import ModelMessage, ModelMessagesTypeAdapter, ModelRequest
 
 STATE_KEY = "pydantic_ai"
 _VERSION = 1
@@ -24,10 +25,14 @@ class SessionState:
 
 
 def dump_state(state: SessionState) -> str:
+    # 框架在每条请求上都附一份人设。不存，下次运行会用当时生效的人设重新填
+    messages = [
+        dataclasses.replace(m, instructions=None) if isinstance(m, ModelRequest) else m for m in state.messages
+    ]
     text = json.dumps(
         {
             "version": _VERSION,
-            "messages": ModelMessagesTypeAdapter.dump_python(state.messages, mode="json"),
+            "messages": ModelMessagesTypeAdapter.dump_python(messages, mode="json"),
             "pending": state.pending,
         },
         ensure_ascii=False,

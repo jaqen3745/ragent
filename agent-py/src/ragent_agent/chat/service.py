@@ -11,9 +11,12 @@ from pydantic_ai.exceptions import RunCancelled
 from pydantic_ai.messages import ModelMessage
 from pydantic_ai.run import AgentRunResultEvent
 from pydantic_ai.tools import DeferredToolRequests
+from pydantic_ai.usage import UsageLimits
 
-from ragent_agent.agent.approval import pending_of, settle
-from ragent_agent.agent.factory import ActiveAgent, AgentFactory, RunDeps
+from ragent_agent.agent.approval import asks_user, pending_of, settle
+from ragent_agent.agent.deps import RunDeps
+from ragent_agent.agent.factory import ActiveAgent, AgentFactory
+from ragent_agent.agent.skills import locked_tools
 from ragent_agent.chat.bridge import EventBridge
 from ragent_agent.chat.facts import RunFacts
 from ragent_agent.chat.gate import Lease, RunGate
@@ -44,6 +47,7 @@ class Run:
     lease: Lease
     stream: EventStream
     facts: RunFacts
+    denied: frozenset[str] = frozenset()
     token: CancellationToken = field(default_factory=CancellationToken)
     task: asyncio.Task | None = None
     cancelled: bool = False
@@ -117,9 +121,11 @@ class ChatService:
             active = await self._factory.create()
             # 卡片先定成终态再执行。反过来的话，执行后进程崩溃，用户还能再点一次同意
             await self._store.settle_confirm(card, "approved" if approved else "denied")
+            denied = frozenset() if approved else frozenset(i for i, needs_user in state.pending.items() if needs_user)
             return await self._launch(
                 user_id, conversation_id, task_id, title=card.title, reply_to=card.reply_to, active=active,
-                history=state.messages, inputs={"deferred_tool_results": settle(state.pending, approved)}, lease=lease,
+                history=state.messages, inputs={"deferred_tool_results": settle(state.pending, approved)},
+                denied=denied, lease=lease,
             )
         except BaseException:
             await self._abort_start(task_id, lease)
@@ -151,10 +157,15 @@ class ChatService:
 
     async def _execute(self, run: Run) -> None:
         toolbox = run.active.toolbox
+        # 续跑会先执行工具再请求模型，锁的状态要提前按历史算好
+        deps = RunDeps(run.user_id, run.conversation_id, run.reply_to, run.facts, run.stream.send,
+                       locked_tools(run.active.skills, run.history))
         bridge = EventBridge(run.stream.send, run.facts, toolbox,
-                             holds_batch=lambda names: any(map(toolbox.needs_confirm, names)))
+                             holds_batch=lambda names: asks_user(names, toolbox.needs_confirm, deps.locked),
+                             denied=run.denied)
         try:
-            outcome = await self._drive(run, bridge)
+            async with self._factory.mcp.connected():
+                outcome = await self._drive(run, bridge, deps)
             run.settling = True
             await self._settle(run, bridge, outcome)
         except Exception:
@@ -164,13 +175,13 @@ class ChatService:
             await run.lease.release()
             run.stream.close()
 
-    async def _drive(self, run: Run, bridge: EventBridge) -> Outcome:
+    async def _drive(self, run: Run, bridge: EventBridge, deps: RunDeps) -> Outcome:
         """跑完一轮。不管怎么结束，都要拿到到目前为止的消息，下一轮才接得上。"""
-        deps = RunDeps(run.user_id, run.conversation_id, run.reply_to, run.facts)
         with capture_run_messages() as captured:
             try:
                 async with run.active.agent.run_stream_events(
-                    message_history=run.history or None, deps=deps, cancellation_token=run.token, **run.inputs
+                    message_history=run.history or None, deps=deps, cancellation_token=run.token,
+                    usage_limits=UsageLimits(request_limit=run.active.request_limit), **run.inputs
                 ) as events:
                     async for event in events:
                         if isinstance(event, AgentRunResultEvent):

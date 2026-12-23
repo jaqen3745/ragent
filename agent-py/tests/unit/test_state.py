@@ -40,3 +40,10 @@ def test_nul_is_dropped_but_escaped_text_survives():
 def test_unknown_version_is_rejected():
     with pytest.raises(ValueError):
         parse_state({"version": 2, "messages": [], "pending": {}})
+
+
+def test_persona_is_not_stored():
+    state = SessionState(messages=[ModelRequest(parts=[UserPromptPart("你好")], instructions="很长的人设")])
+    assert "人设" not in dump_state(state)
+    # 不能改到正在用的那份
+    assert state.messages[0].instructions == "很长的人设"

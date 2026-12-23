@@ -19,7 +19,7 @@ import uuid
 from pathlib import Path
 
 from psycopg_pool import AsyncConnectionPool
-from pydantic_ai import Agent, CancellationToken, RunContext
+from pydantic_ai import Agent, CancellationToken
 from pydantic_ai.exceptions import RunCancelled
 from pydantic_ai.messages import (
     ModelResponse,
@@ -35,13 +35,15 @@ from pydantic_ai.tools import DeferredToolRequests
 from pydantic_ai.toolsets import FunctionToolset
 
 import ragent_agent  # noqa: F401  关掉框架横幅
-from ragent_agent.agent.approval import BatchApprovalToolset, pending_of, settle
+from ragent_agent.agent.approval import GuardedToolset, pending_of, settle
+from ragent_agent.agent.deps import RunDeps
 from ragent_agent.agent.model import build_chat_model
+from ragent_agent.chat.facts import RunFacts
 from ragent_agent.chat.state import SessionState, load_state, save_state
 from ragent_agent.config import load_settings
 
 USER = "gate-user"
-STUB_PORT = 18080
+STUB_PORT = 18079
 WRITE_TOOLS = {"submit_ticket"}
 INSTRUCTIONS = (
     "你是客服助手，用中文简短回答。查订单用 query_order，提交工单用 submit_ticket，导出报表用 slow_export。"
@@ -77,14 +79,12 @@ def build_agent() -> Agent:
         await asyncio.sleep(20)
         return "导出完成"
 
-    def needs_confirm(_: RunContext, name: str) -> bool:
-        return name in WRITE_TOOLS
-
     return Agent(
         build_chat_model(load_settings()),
         instructions=INSTRUCTIONS,
         output_type=[str, DeferredToolRequests],
-        toolsets=[BatchApprovalToolset(tools, needs_confirm=needs_confirm)],
+        deps_type=RunDeps,
+        toolsets=[GuardedToolset(tools, needs_confirm=WRITE_TOOLS.__contains__)],
     )
 
 
@@ -110,7 +110,8 @@ async def step(action: str, session: str, text: str) -> dict:
         watcher = asyncio.create_task(stop_when_tool_runs()) if action == "stop-tool" else None
         try:
             async with build_agent().run_stream_events(
-                message_history=state.messages or None, cancellation_token=token, **args
+                message_history=state.messages or None, cancellation_token=token, **args,
+                deps=RunDeps(USER, session, "", RunFacts(session), lambda *_: None),
             ) as events:
                 async for event in events:
                     if isinstance(event, AgentRunResultEvent):
