@@ -26,10 +26,12 @@ from ragent_agent.chat.stream import DONE, EventStream
 from ragent_agent.chat.tasks import TaskManager
 from ragent_agent.errors import ClientError
 from ragent_agent.ids import Snowflake
+from ragent_agent.memory.service import MemoryService
 
 log = logging.getLogger(__name__)
 
 _GRACEFUL_CANCEL_SECONDS = 2
+_DRAIN_SECONDS = 25
 _CONFIRM_LOST_HINT = "系统繁忙，这一步没有执行；这条会话已无法继续，请新建会话重试"
 
 
@@ -74,13 +76,14 @@ class Outcome:
 
 class ChatService:
     def __init__(self, *, pool: AsyncConnectionPool, ids: Snowflake, store: ConversationStore, gate: RunGate,
-                 tasks: TaskManager, factory: AgentFactory, timeout_seconds: float):
+                 tasks: TaskManager, factory: AgentFactory, memory: MemoryService, timeout_seconds: float):
         self._pool = pool
         self._ids = ids
         self._store = store
         self._gate = gate
         self._tasks = tasks
         self._factory = factory
+        self._memory = memory
         self._timeout = timeout_seconds
         self._running: set[asyncio.Task] = set()
 
@@ -96,6 +99,8 @@ class ChatService:
             active = await self._factory.create()
             state = await load_state(self._pool, user_id, conversation)
             title = await self._store.touch(conversation, user_id, question)
+            # 必须在写入本轮提问之前
+            await self._memory.ensure_cursor(user_id)
             question_id = await self._store.add_user_message(conversation, user_id, question)
             return await self._launch(
                 user_id, conversation, task_id, title=title, reply_to=question_id, active=active,
@@ -135,9 +140,11 @@ class ChatService:
         await self._tasks.cancel_by_user(task_id, user_id)
 
     async def drain(self) -> None:
-        """停机前等在途的运行收尾。"""
+        """停机前等在途的运行收尾，等不到就取消。"""
         if self._running:
-            await asyncio.wait(self._running)
+            _, unfinished = await asyncio.wait(self._running, timeout=_DRAIN_SECONDS)
+            for task in unfinished:
+                task.cancel()
 
     async def _abort_start(self, task_id: str, lease: Lease) -> None:
         await self._tasks.unregister(task_id)
@@ -174,6 +181,8 @@ class ChatService:
             await self._tasks.unregister(run.task_id)
             await run.lease.release()
             run.stream.close()
+        # 用户已经拿到答复，学习失败不影响他
+        await self._memory.learn(run.user_id)
 
     async def _drive(self, run: Run, bridge: EventBridge, deps: RunDeps) -> Outcome:
         """跑完一轮。不管怎么结束，都要拿到到目前为止的消息，下一轮才接得上。"""

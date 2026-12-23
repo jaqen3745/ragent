@@ -1,0 +1,104 @@
+from pydantic_ai.messages import (
+    ModelRequest,
+    ModelResponse,
+    TextPart,
+    ThinkingPart,
+    ToolCallPart,
+    ToolReturnPart,
+    UserPromptPart,
+)
+
+from ragent_agent.memory.history import (
+    count_chars,
+    find_cut,
+    split_summary,
+    summary_message,
+    trim_tool_results,
+    without_thinking,
+)
+
+EVICTABLE = frozenset({"search_knowledge"})
+
+
+def ask(text: str) -> ModelRequest:
+    return ModelRequest([UserPromptPart(text)])
+
+
+def say(text: str) -> ModelResponse:
+    return ModelResponse([TextPart(text)])
+
+
+def cycle(call_id: str, result: str = "结" * 200, name: str = "search_knowledge", args='{"query":"问"}') -> list:
+    return [
+        ModelResponse([ThinkingPart("想"), ToolCallPart(name, args, tool_call_id=call_id)]),
+        ModelRequest([ToolReturnPart(name, result, call_id)]),
+    ]
+
+
+def results(messages) -> dict[str, str]:
+    return {p.tool_call_id: p.content for m in messages for p in m.parts if isinstance(p, ToolReturnPart)}
+
+
+def test_count_covers_every_kind_of_text():
+    messages = [ask("一二"), ModelResponse([ThinkingPart("三"), TextPart("四"), ToolCallPart("t", '{"a":1}')])]
+    assert count_chars(messages) == 2 + 1 + 1 + 1 + 7
+
+
+# ---------------------------------------------------------------- 裁剪
+def test_trim_keeps_recent_cycles_and_current_turn():
+    history = [ask("1"), *cycle("a"), *cycle("b"), *cycle("c"), say("答"), ask("2"), *cycle("d")]
+    trimmed = results(trim_tool_results(history, EVICTABLE))
+    # d 是本轮的，c 和 b 是最近两次往返
+    assert [trimmed[i][:1] for i in "abcd"] == ["[", "结", "结", "结"]
+    assert trimmed["a"] == '[历史工具结果已省略，原长 200 字符，原入参 {"query":"问"}，需要时可重新调用]'
+    # 传进来的历史不能被改动
+    assert results(history)["a"] == "结" * 200
+
+
+def test_trim_skips_other_tools_short_results_and_already_trimmed():
+    history = [ask("1"), *cycle("order", name="query_order"), *cycle("short", "短"), *cycle("x"), *cycle("y"), *cycle("z"),
+               ask("2")]
+    once = trim_tool_results(history, EVICTABLE)
+    assert results(once)["order"] == "结" * 200
+    assert results(once)["short"] == "短"
+    assert results(once)["x"].startswith("[历史工具结果已省略")
+    assert trim_tool_results(once, EVICTABLE) == once
+
+
+def test_trim_protects_unanswered_batches():
+    pending = ModelResponse([ToolCallPart("search_knowledge", "{}", tool_call_id="p1"),
+                             ToolCallPart("search_knowledge", "{}", tool_call_id="p2")])
+    history = [ask("1"), pending, ModelRequest([ToolReturnPart("search_knowledge", "结" * 200, "p1")]),
+               *cycle("b"), *cycle("c"), ask("2")]
+    assert results(trim_tool_results(history, EVICTABLE))["p1"] == "结" * 200
+
+
+# ---------------------------------------------------------------- 切分
+def test_cut_lands_on_the_question_that_reaches_the_budget():
+    history = [ask("一" * 10), say("二" * 10), ask("三" * 10), say("四" * 10), ask("五" * 10)]
+    assert find_cut(history, 10) == 4
+    assert find_cut(history, 11) == 2
+    # 只剩第一句可切时等于没压，跳过
+    assert find_cut(history, 31) is None
+
+
+def test_cut_never_separates_calls_from_results():
+    closed = ModelRequest([ToolReturnPart("t", "中断", "c"), UserPromptPart("换个问题")])
+    history = [ask("一"), ModelResponse([ToolCallPart("t", "{}", tool_call_id="c")]), closed, say("答")]
+    assert find_cut(history, 1) is None
+
+
+def test_summary_round_trip_even_when_merged_with_next_question():
+    plain = [ask("普通提问")]
+    assert split_summary(plain) == (None, plain)
+    summary = summary_message("要点")
+    assert split_summary([summary, say("答")])[0] == "要点"
+    merged = ModelRequest([*summary.parts, UserPromptPart("新问题")])
+    text, rest = split_summary([merged, say("答")])
+    assert text == "要点"
+    assert [p.content for p in rest[0].parts] == ["新问题"]
+
+
+def test_material_has_no_thinking_but_keeps_pairs():
+    material = without_thinking([ask("1"), *cycle("a"), ModelResponse([ThinkingPart("只有思考")])])
+    assert [type(p).__name__ for m in material for p in m.parts] == ["UserPromptPart", "ToolCallPart", "ToolReturnPart"]

@@ -11,6 +11,7 @@ from redis.asyncio import Redis
 from ragent_agent.agent.factory import AgentFactory
 from ragent_agent.agent.mcp import McpServers
 from ragent_agent.agent.model import build_chat_model
+from ragent_agent.agent.plain_model import PlainModel
 from ragent_agent.chat.gate import RunGate
 from ragent_agent.chat.service import ChatService
 from ragent_agent.chat.store import ConversationStore
@@ -18,6 +19,11 @@ from ragent_agent.chat.tasks import TaskManager
 from ragent_agent.config import Settings
 from ragent_agent.ids import create_snowflake
 from ragent_agent.llm.router import ModelRouter
+from ragent_agent.memory.compactor import Compactor
+from ragent_agent.memory.judge import MemoryJudge
+from ragent_agent.memory.limits import MemoryLimits
+from ragent_agent.memory.repository import MemoryRepository
+from ragent_agent.memory.service import MemoryService
 from ragent_agent.retrieval.facade import KnowledgeSearch
 from ragent_agent.retrieval.repository import RetrievalRepository
 from ragent_agent.retrieval.settings import RetrievalSettings
@@ -51,13 +57,18 @@ async def open_services(settings: Settings):
         store = ConversationStore(pool, ids, gate)
         tasks = TaskManager(redis)
         repository = RetrievalRepository(pool)
+        model, limits = build_chat_model(settings), MemoryLimits.of(settings.agent.memory)
+        plain = PlainModel(model, settings.agent.chat.provider)
+        memory = MemoryService(
+            MemoryRepository(pool, ids), MemoryJudge(pool, plain, limits.memory_max), redis, ids, limits
+        )
         factory = AgentFactory(
-            pool=pool, model=build_chat_model(settings), settings=settings.agent, repository=repository,
+            pool=pool, model=model, memory=memory, compactor=Compactor(pool, ids, plain, limits), settings=settings.agent, repository=repository,
             search=KnowledgeSearch(repository, ModelRouter(settings.ai, http), retrieval),
             mcp=McpServers(settings.agent.mcp.servers),
         )
         chat = ChatService(
-            pool=pool, ids=ids, store=store, gate=gate, tasks=tasks, factory=factory,
+            pool=pool, ids=ids, store=store, gate=gate, tasks=tasks, factory=factory, memory=memory,
             timeout_seconds=settings.agent.sse_timeout_ms / 1000,
         )
         tasks.start()

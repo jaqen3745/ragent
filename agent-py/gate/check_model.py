@@ -37,7 +37,7 @@ from pydantic_ai.toolsets import FunctionToolset
 import ragent_agent  # noqa: F401  关掉框架横幅
 from ragent_agent.agent.approval import GuardedToolset, pending_of, settle
 from ragent_agent.agent.deps import RunDeps
-from ragent_agent.agent.model import build_chat_model
+from ragent_agent.agent.model import build_chat_model, chat_settings
 from ragent_agent.chat.facts import RunFacts
 from ragent_agent.chat.state import SessionState, load_state, save_state
 from ragent_agent.config import load_settings
@@ -79,8 +79,10 @@ def build_agent() -> Agent:
         await asyncio.sleep(20)
         return "导出完成"
 
+    settings = load_settings()
     return Agent(
-        build_chat_model(load_settings()),
+        build_chat_model(settings),
+        model_settings=chat_settings(settings.agent),
         instructions=INSTRUCTIONS,
         output_type=[str, DeferredToolRequests],
         deps_type=RunDeps,

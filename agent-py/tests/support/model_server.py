@@ -51,7 +51,7 @@ class ModelServer:
             return JSONResponse(completion(body["model"], GUARD_REPLIES.get(question, '{"risks":[]}')))
         if kind == "aux":
             # 记忆裁决、摘要：和主对话同一个模型，但不带工具
-            return JSONResponse(completion(body["model"], '{"decisions":[],"explanation":""}'))
+            return JSONResponse(completion(body["model"], '{"decisions":[],"explanation":"没有值得长期记住的内容"}'))
         if SLOW_QUERY in json.dumps(body, ensure_ascii=False):
             await asyncio.sleep(SLOW_SECONDS)
         return await self.replay(path, body, kind)

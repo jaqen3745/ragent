@@ -14,13 +14,17 @@ from pydantic_ai.tools import DeferredToolRequests
 
 from ragent_agent.agent.completeness import RequireCompleteReply
 from ragent_agent.agent.deps import RunDeps
-from ragent_agent.agent.hooks import HideLockedTools, IterationLimit
+from ragent_agent.agent.hooks import FitContext, HideLockedTools, IterationLimit, RecallMemory
 from ragent_agent.agent.mcp import McpServers
-from ragent_agent.agent.prompts import KNOWLEDGE_TOOL, MAIN, load_prompts
+from ragent_agent.agent.model import chat_settings
+from ragent_agent.agent.prompts import KNOWLEDGE_TOOL, MAIN, MEMORY_TOOL, load_prompts
 from ragent_agent.agent.skills import Skill, load_skills, with_resident_skills
 from ragent_agent.agent.toolbox import Toolbox, ToolboxBuilder
 from ragent_agent.config import AgentSettings
 from ragent_agent.errors import ServiceError
+from ragent_agent.memory.compactor import Compactor
+from ragent_agent.memory.limits import MemoryLimits
+from ragent_agent.memory.service import MemoryService
 from ragent_agent.retrieval.facade import KnowledgeSearch
 from ragent_agent.retrieval.repository import KIND_MCP, RetrievalRepository
 
@@ -37,12 +41,16 @@ class ActiveAgent:
 
 class AgentFactory:
     def __init__(self, *, pool: AsyncConnectionPool, model: Model, settings: AgentSettings,
-                 search: KnowledgeSearch, repository: RetrievalRepository, mcp: McpServers):
+                 search: KnowledgeSearch, repository: RetrievalRepository, mcp: McpServers,
+                 memory: MemoryService, compactor: Compactor):
         self._pool = pool
         self._model = model
         self._settings = settings
         self._search = search
         self._repository = repository
+        self._memory = memory
+        self._compactor = compactor
+        self._limits = MemoryLimits.of(settings.memory)
         self.mcp = mcp
 
     async def create(self) -> ActiveAgent:
@@ -58,6 +66,8 @@ class AgentFactory:
 
         builder = ToolboxBuilder()
         builder.add_search(self._search, _required(prompts, KNOWLEDGE_TOOL))
+        if self._memory.enabled and prompts.get(MEMORY_TOOL):
+            builder.add_memory(self._memory, prompts[MEMORY_TOOL])
         if skills:
             builder.add_skills(skills)
         builder.add_remote([n for n in nodes if n.mcp_tool_id], remote)
@@ -69,7 +79,10 @@ class AgentFactory:
             instructions=persona,
             output_type=[str, DeferredToolRequests],
             toolsets=[toolbox.toolset],
+            model_settings=chat_settings(self._settings),
             capabilities=[
+                FitContext(self._compactor, self._limits),
+                RecallMemory(self._memory),
                 HideLockedTools(skills),
                 IterationLimit(self._settings.max_iters),
                 RequireCompleteReply(),

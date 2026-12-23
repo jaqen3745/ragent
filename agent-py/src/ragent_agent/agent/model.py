@@ -9,7 +9,7 @@ from pydantic_ai.providers.alibaba import AlibabaProvider
 from pydantic_ai.providers.deepseek import DeepSeekProvider
 from pydantic_ai.providers.openai import OpenAIProvider
 
-from ragent_agent.config import Settings
+from ragent_agent.config import AgentSettings, Settings
 
 _CHAT_SUFFIX = "/chat/completions"
 _PROVIDERS: dict[str, type[Provider]] = {"deepseek": DeepSeekProvider, "bailian": AlibabaProvider}
@@ -45,7 +45,10 @@ def build_chat_model(settings: Settings) -> OpenAIChatModel:
             openai_supports_strict_tool_definition=False,
         ),
     )
-    model_settings = OpenAIChatModelSettings()
-    if chat.reasoning_effort and chat.reasoning_effort.strip():
-        model_settings["openai_reasoning_effort"] = chat.reasoning_effort.strip()
-    return OpenAIChatModel(chat.model, provider=provider, profile=profile, settings=model_settings)
+    return OpenAIChatModel(chat.model, provider=provider, profile=profile)
+
+
+def chat_settings(settings: AgentSettings) -> OpenAIChatModelSettings:
+    """主对话的思考强度。挂在 Agent 上而不是模型上，否则摘要和记忆裁决也会跟着用最大强度。"""
+    effort = (settings.chat.reasoning_effort or "").strip()
+    return OpenAIChatModelSettings(openai_reasoning_effort=effort) if effort else OpenAIChatModelSettings()

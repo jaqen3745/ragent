@@ -25,6 +25,7 @@ from ragent_agent.agent.skills import (
     open_skill,
     skill_schema,
 )
+from ragent_agent.memory.service import MemoryService, Status
 from ragent_agent.retrieval.facade import KnowledgeSearch
 from ragent_agent.retrieval.types import IntentNode
 
@@ -34,6 +35,7 @@ SEARCH = "search_knowledge"
 SEARCH_DISPLAY = "知识库检索"
 SEARCH_FAILED = "知识库检索异常，请稍后重试"
 FLUSH_MEMORY = "flush_memory"
+FLUSH_MEMORY_DISPLAY = "记忆整理"
 _RESERVED = {SEARCH, LOAD_SKILL, FLUSH_MEMORY}
 
 
@@ -110,6 +112,18 @@ class ToolboxBuilder:
             "additionalProperties": False,
         }
         self._add(SEARCH, description, schema, search_knowledge, ToolInfo(SEARCH_DISPLAY))
+
+    def add_memory(self, memory: MemoryService, description: str) -> None:
+        async def flush_memory(ctx: RunContext[RunDeps], **args: Any) -> str:
+            outcome = await memory.flush(ctx.deps.user_id, ctx.deps.question_message_id)
+            # 后面几步要按整理后的记忆回答
+            ctx.deps.memories = await memory.recall(ctx.deps.user_id)
+            if outcome.status is not Status.COMMITTED:
+                raise ToolFailed(outcome.describe())
+            return outcome.describe()
+
+        schema = {"type": "object", "properties": {}, "additionalProperties": False}
+        self._add(FLUSH_MEMORY, description, schema, flush_memory, ToolInfo(FLUSH_MEMORY_DISPLAY))
 
     def add_skills(self, skills: Sequence[Skill]) -> None:
         async def load_skill(ctx: RunContext[RunDeps], **args: Any) -> ToolReturn:

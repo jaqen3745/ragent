@@ -17,3 +17,5 @@ class RunDeps:
     notify: Callable[[str, Any], None]
     # 当前还没解锁的工具，每次请求模型前更新
     locked: frozenset[str] = frozenset()
+    # 该用户的长期记忆，None 表示还没读
+    memories: list[str] | None = None

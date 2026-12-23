@@ -55,6 +55,19 @@ class Lease:
                 log.exception("Agent 锁释放失败, key: %s", key)
 
 
+async def try_lease(redis: Redis, key: str, owner: str) -> Lease | None:
+    """拿不到立刻返回 None，不等待。"""
+    if not await _try_lock(redis, key, owner):
+        return None
+    lease = Lease(redis, owner, [key])
+    lease.start()
+    return lease
+
+
+async def _try_lock(redis: Redis, key: str, owner: str) -> bool:
+    return bool(await redis.set(key, owner, nx=True, px=_TTL_MS))
+
+
 class RunGate:
     def __init__(self, redis: Redis, max_runs_per_user: int):
         self._redis = redis
@@ -65,7 +78,7 @@ class RunGate:
         try:
             for slot in range(self._max_runs):
                 key = _PERMIT_KEY.format(user=user_id, slot=slot)
-                if await self._try_lock(key, owner):
+                if await _try_lock(self._redis, key, owner):
                     lease.keys.append(key)
                     return lease
             raise ClientError("并发会话已达上限，请稍后重试")
@@ -74,12 +87,7 @@ class RunGate:
             raise
 
     async def acquire_conversation(self, user_id: str, conversation_id: str, owner: str) -> Lease:
-        key = _CONVERSATION_KEY.format(user=user_id, conversation=conversation_id)
-        if not await self._try_lock(key, owner):
+        lease = await try_lease(self._redis, _CONVERSATION_KEY.format(user=user_id, conversation=conversation_id), owner)
+        if lease is None:
             raise ClientError("当前会话正在处理中，请稍后重试")
-        lease = Lease(self._redis, owner, [key])
-        lease.start()
         return lease
-
-    async def _try_lock(self, key: str, owner: str) -> bool:
-        return bool(await self._redis.set(key, owner, nx=True, px=_TTL_MS))
