@@ -8,7 +8,7 @@
 #   infra.sh mcp                Java mcp-server
 #   infra.sh agent [端口]       Python 服务，默认 9091，模型指向测试用模型服务
 #   infra.sh java [端口] [Python 端口]
-#                               Java 后端（含 RocketMQ、RustFS），默认 9090，对话转给 9091 的 Python 服务
+#                               Java 后端（含 RustFS），默认 9090，对话转给 9091 的 Python 服务
 #   infra.sh seed               灌业务数据、技能、人设、知识库，要求 java 已启动
 #   infra.sh snapshot           把种子状态的两个库导出成 tests/fixtures/*.dump
 #   infra.sh restore            用快照重建两个库，之后不需要 Java 入库
@@ -100,15 +100,6 @@ java_backend() {
   mkdir -p "$WORK"
   container $PREFIX-rustfs --memory 512m -e RUSTFS_ACCESS_KEY=rustfsadmin -e RUSTFS_SECRET_KEY=rustfsadmin \
     -e RUSTFS_ADDRESS=127.0.0.1:9000 -e RUSTFS_CONSOLE_ENABLE=false docker.io/rustfs/rustfs:1.0.0-alpha.72
-  echo "bindAddress=127.0.0.1" > "$WORK/namesrv.conf"
-  printf '%s\n' brokerClusterName=DefaultCluster brokerName=broker-a brokerId=0 brokerIP1=127.0.0.1 \
-    bindAddress=127.0.0.1 namesrvAddr=127.0.0.1:9876 autoCreateTopicEnable=true > "$WORK/broker.conf"
-  container $PREFIX-namesrv --memory 768m -e JAVA_OPT_EXT="-Xms128m -Xmx256m -Xmn64m" -v "$WORK/namesrv.conf:/conf:ro" \
-    docker.io/apache/rocketmq:5.2.0 sh mqnamesrv -c /conf
-  wait_for RocketMQ-namesrv 60 port_open 9876
-  container $PREFIX-broker --memory 2g -e JAVA_OPT_EXT="-Xms512m -Xmx512m -Xmn256m" -v "$WORK/broker.conf:/conf:ro" \
-    docker.io/apache/rocketmq:5.2.0 sh mqbroker -c /conf
-  wait_for RocketMQ-broker 60 port_open 10911
   wait_for RustFS 60 port_open 9000
   # 模型请求全部走测试用模型服务，真实 key 不给 Java
   export SERVER_ADDRESS=127.0.0.1 AI_PROVIDERS_BAILIAN_URL=http://127.0.0.1:$MODEL_PORT BAILIAN_API_KEY=stub

@@ -16,7 +16,7 @@
 #   - Ragent 已按仓库方式初始化：schema_pg.sql + init_data_pg.sql（有 admin 用户）
 #   - mcp-server 至少启动过一次（它负责在 ragent_bit 里建表），并且要在 Ragent 后端之前启动：
 #     后端只在启动时向 mcp-server 拉一次工具清单，后起的 mcp-server 工具挂不上
-#   - 向量模型和 RocketMQ 可用：kb 步骤要切段，切段走 RocketMQ 事务消息、要调向量模型
+#   - 向量模型可用：kb 步骤要切段，切段要调向量模型
 #   - 运行机器上有 bash、psql、curl；清缓存优先用 redis-cli，没有就用 bash /dev/tcp 直连
 #
 # 用法
@@ -666,9 +666,9 @@ wait_chunk() {
     status="$(q_ragent "SELECT status FROM t_knowledge_document WHERE id = '${doc_id}'")"
     case "$status" in
       success) log "  ${name} 切段完成，$(q_ragent "SELECT chunk_count FROM t_knowledge_document WHERE id = '${doc_id}'") 个分段"; return ;;
-      failed)  die "${name} 切段失败。到管理台「知识库 → 文档 → 分块日志」看原因，常见是向量模型未配置或 RocketMQ 未启动" ;;
+      failed)  die "${name} 切段失败。到管理台「知识库 → 文档 → 分块日志」看原因，常见是向量模型未配置" ;;
     esac
-    [ "$waited" -ge "$CHUNK_TIMEOUT" ] && die "${name} 等待切段超过 ${CHUNK_TIMEOUT}s（当前 ${status}），检查 RocketMQ 和向量模型"
+    [ "$waited" -ge "$CHUNK_TIMEOUT" ] && die "${name} 等待切段超过 ${CHUNK_TIMEOUT}s（当前 ${status}），检查 Ragent 后端和向量模型"
     sleep 3; waited=$((waited + 3))
   done
 }

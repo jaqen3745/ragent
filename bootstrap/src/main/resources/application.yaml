@@ -120,6 +120,10 @@ rag:
       lock-seconds: 900
       batch-size: 20
       min-interval-seconds: 60
+    task:                 # 文档分块、删库清理等后台任务，存在 t_knowledge_task 表
+      concurrency: 20     # 每个实例同时处理几条
+      poll-ms: 1000       # 多久查一次有没有新任务
+      lease-seconds: 120  # 服务崩溃后，任务最多隔这么久被重新领取
 
   search:
     default-top-k: 10
@@ -319,10 +323,3 @@ sa-token:
   token-style: simple-uuid
   is-log: false
   is-print: false
-
-rocketmq:
-  name-server: 127.0.0.1:9876
-  producer:
-    group: ragent-producer${unique-name:}_pg
-    send-message-timeout: 2000
-

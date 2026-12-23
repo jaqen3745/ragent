@@ -43,7 +43,6 @@ import com.nageoffer.ai.ragent.core.parser.registry.ParserRegistry;
 import com.nageoffer.ai.ragent.framework.context.UserContext;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import com.nageoffer.ai.ragent.framework.exception.ServiceException;
-import com.nageoffer.ai.ragent.framework.mq.producer.MessageQueueProducer;
 import com.nageoffer.ai.ragent.ingestion.dao.entity.IngestionPipelineDO;
 import com.nageoffer.ai.ragent.ingestion.dao.mapper.IngestionPipelineMapper;
 import com.nageoffer.ai.ragent.ingestion.domain.context.IngestionContext;
@@ -69,13 +68,14 @@ import com.nageoffer.ai.ragent.knowledge.enums.DocumentStatus;
 import com.nageoffer.ai.ragent.knowledge.enums.ProcessMode;
 import com.nageoffer.ai.ragent.knowledge.enums.SourceType;
 import com.nageoffer.ai.ragent.knowledge.handler.RemoteFileFetcher;
-import com.nageoffer.ai.ragent.knowledge.mq.event.KnowledgeDocumentChunkEvent;
 import com.nageoffer.ai.ragent.knowledge.schedule.CronScheduleHelper;
 import com.nageoffer.ai.ragent.knowledge.service.KnowledgeChunkService;
 import com.nageoffer.ai.ragent.knowledge.service.KnowledgeDocumentScheduleService;
 import com.nageoffer.ai.ragent.knowledge.service.KnowledgeDocumentService;
 import com.nageoffer.ai.ragent.knowledge.support.IngestionSpecCodec;
 import com.nageoffer.ai.ragent.knowledge.support.VectorTargetResolver;
+import com.nageoffer.ai.ragent.knowledge.task.KnowledgeDocumentChunkHandler;
+import com.nageoffer.ai.ragent.knowledge.task.KnowledgeTaskStore;
 import com.nageoffer.ai.ragent.rag.core.vector.VectorSpaceId;
 import com.nageoffer.ai.ragent.rag.core.vector.VectorStoreService;
 import com.nageoffer.ai.ragent.rag.dto.StoredFileDTO;
@@ -83,7 +83,6 @@ import com.nageoffer.ai.ragent.rag.service.FileStorageService;
 import com.nageoffer.ai.ragent.rag.util.DisplayType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionOperations;
@@ -122,14 +121,11 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
     private final KnowledgeDocumentChunkLogMapper chunkLogMapper;
     private final KnowledgeChunkMapper chunkMapper;
     private final TransactionOperations transactionOperations;
-    private final MessageQueueProducer messageQueueProducer;
+    private final KnowledgeTaskStore taskStore;
     private final KnowledgeScheduleProperties scheduleProperties;
     private final RemoteFileFetcher remoteFileFetcher;
     private final VectorTargetResolver vectorTargetResolver;
     private final BizChangeLogContext bizChangeLogContext;
-
-    @Value("knowledge-document-chunk_topic${unique-name:}")
-    private String chunkTopic;
 
     @Override
     @LogRecord(
@@ -151,7 +147,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         // 存储里就留下一个没有文档指向它的孤儿。纯校验一律前置到第一个副作用之前
         ProcessModeConfig modeConfig = resolveProcessModeConfig(requestParam);
         StoredFileDTO stored = resolveStoredFile(kbDO.getCollectionName(), sourceType, requestParam.getSourceLocation(), file);
-        // 前置拦截：与分块阶段同一套 MIME 路由，无解析器的类型直接拒绝，不落库不发 MQ
+        // 前置拦截：与分块阶段同一套 MIME 路由，无解析器的类型直接拒绝，不落库
         if (!parserRegistry.canParse(stored.getMimeType())) {
             fileStorageService.deleteByUrl(stored.getUrl());
             throw new ClientException("暂不支持的文件类型：" + stored.getDetectedType());
@@ -205,50 +201,47 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
 
         bizChangeLogContext.putName(beforeDO.getDocName());
         KnowledgeDocumentDO before = BeanUtil.copyProperties(beforeDO, KnowledgeDocumentDO.class);
-        KnowledgeDocumentChunkEvent event = KnowledgeDocumentChunkEvent.builder()
-                .docId(docId)
-                .operator(UserContext.getUsername())
-                .build();
-
-        messageQueueProducer.sendInTransaction(
-                chunkTopic,
-                docId,
-                "文档分块",
-                event,
-                arg -> {
-                    // Wrapper 更新不触发 updateTime 自动填充, 显式刷新, 使卡死恢复以分块开始时刻为基准
-                    int updated = documentMapper.update(
-                            new LambdaUpdateWrapper<KnowledgeDocumentDO>()
-                                    .set(KnowledgeDocumentDO::getStatus, DocumentStatus.RUNNING.getCode())
-                                    .set(KnowledgeDocumentDO::getUpdatedBy, event.getOperator())
-                                    .set(KnowledgeDocumentDO::getUpdateTime, new Date())
-                                    .eq(KnowledgeDocumentDO::getId, docId)
-                                    .ne(KnowledgeDocumentDO::getStatus, DocumentStatus.RUNNING.getCode())
-                    );
-                    if (updated == 0) {
-                        KnowledgeDocumentDO documentDO = documentMapper.selectById(docId);
-                        Assert.notNull(documentDO, () -> new ClientException("文档不存在"));
-                        throw new ClientException("文档分块操作正在进行中，请稍后再试");
-                    }
-                    KnowledgeDocumentDO documentDO = documentMapper.selectById(docId);
-                    event.setKbId(documentDO.getKbId());
-                    scheduleService.upsertSchedule(documentDO);
-                }
-        );
+        String operator = UserContext.getUsername();
+        // 改状态和登记任务在同一个事务里，要么都成，要么都不成
+        transactionOperations.executeWithoutResult(tx -> {
+            // Wrapper 更新不触发 updateTime 自动填充, 显式刷新, 使卡死恢复以分块开始时刻为基准
+            int updated = documentMapper.update(
+                    new LambdaUpdateWrapper<KnowledgeDocumentDO>()
+                            .set(KnowledgeDocumentDO::getStatus, DocumentStatus.RUNNING.getCode())
+                            .set(KnowledgeDocumentDO::getUpdatedBy, operator)
+                            .set(KnowledgeDocumentDO::getUpdateTime, new Date())
+                            .eq(KnowledgeDocumentDO::getId, docId)
+                            .ne(KnowledgeDocumentDO::getStatus, DocumentStatus.RUNNING.getCode())
+            );
+            if (updated == 0 || !taskStore.enqueue(KnowledgeDocumentChunkHandler.TYPE, docId, null, operator)) {
+                throw new ClientException("文档分块操作正在进行中，请稍后再试");
+            }
+            scheduleService.upsertSchedule(documentMapper.selectById(docId));
+        });
         bizChangeLogContext.put(docId, before, documentMapper.selectById(docId));
     }
 
     @Override
     public void executeChunk(String docId) {
         KnowledgeDocumentDO documentDO = documentMapper.selectById(docId);
-        if (documentDO == null) {
-            log.warn("文档不存在，跳过分块任务, docId={}", docId);
+        // 上次已经做完、只是没来得及销掉任务，或者文档已经删了，都不用再做
+        if (documentDO == null || !DocumentStatus.RUNNING.getCode().equals(documentDO.getStatus())) {
+            log.warn("文档不在分块状态，跳过分块任务, docId={}", docId);
             return;
         }
-
+        // 上次处理到一半服务崩溃了，日志还停在处理中
+        chunkLogMapper.update(Wrappers.lambdaUpdate(KnowledgeDocumentChunkLogDO.class)
+                .set(KnowledgeDocumentChunkLogDO::getStatus, DocumentStatus.FAILED.getCode())
+                .set(KnowledgeDocumentChunkLogDO::getErrorMessage, "处理途中服务中断")
+                .set(KnowledgeDocumentChunkLogDO::getEndTime, new Date())
+                .eq(KnowledgeDocumentChunkLogDO::getDocId, docId)
+                .eq(KnowledgeDocumentChunkLogDO::getStatus, DocumentStatus.RUNNING.getCode()));
         runChunkTask(documentDO);
     }
 
+    /**
+     * 分块并把文档标成成功。失败时只记日志，抛给调用方决定重试还是标成失败
+     */
     private void runChunkTask(KnowledgeDocumentDO documentDO) {
         String docId = documentDO.getId();
         ProcessMode processMode = ProcessMode.normalize(documentDO.getProcessMode());
@@ -302,11 +295,10 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
             updateChunkLog(chunkLog.getId(), DocumentStatus.SUCCESS.getCode(), savedCount,
                     extractDuration, chunkDuration, embedDuration, persistDuration, totalDuration, null);
         } catch (Exception e) {
-            log.error("文档分块任务执行失败：docId={}", docId, e);
-            markChunkFailed(documentDO.getId());
             long totalDuration = System.currentTimeMillis() - totalStartTime;
             updateChunkLog(chunkLog.getId(), DocumentStatus.FAILED.getCode(), 0,
                     extractDuration, chunkDuration, embedDuration, persistDuration, totalDuration, e.getMessage());
+            throw e;
         }
     }
 
@@ -405,10 +397,16 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         if (documentDO == null) {
             return;
         }
-        runChunkTask(documentDO);
+        try {
+            runChunkTask(documentDO);
+        } catch (Exception e) {
+            log.error("文档分块失败：docId={}", documentDO.getId(), e);
+            markChunkFailed(documentDO.getId());
+        }
     }
 
-    private void markChunkFailed(String docId) {
+    @Override
+    public void markChunkFailed(String docId) {
         transactionOperations.executeWithoutResult(status -> {
             KnowledgeDocumentDO update = new KnowledgeDocumentDO();
             update.setId(docId);
@@ -441,6 +439,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         }
 
         scheduleService.deleteByDocId(docId);
+        taskStore.remove(KnowledgeDocumentChunkHandler.TYPE, docId);
         chunkLogMapper.delete(Wrappers.lambdaQuery(KnowledgeDocumentChunkLogDO.class)
                 .eq(KnowledgeDocumentChunkLogDO::getDocId, docId));
 

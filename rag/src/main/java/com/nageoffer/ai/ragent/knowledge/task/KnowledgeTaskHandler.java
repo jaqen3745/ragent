@@ -15,48 +15,37 @@
  * limitations under the License.
  */
 
-package com.nageoffer.ai.ragent.framework.mq;
+package com.nageoffer.ai.ragent.knowledge.task;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
-import java.io.Serial;
-import java.io.Serializable;
-import java.util.UUID;
+import java.time.Duration;
 
 /**
- * 消息体包装器
+ * 一类后台任务怎么处理
+ * <p>
+ * 服务崩溃后任务会被重新领取，所以 {@link #handle} 必须能重复执行
  */
-@Data
-@NoArgsConstructor
-@AllArgsConstructor
-@Builder
-public class MessageWrapper<T> implements Serializable {
+public interface KnowledgeTaskHandler {
 
-    @Serial
-    private static final long serialVersionUID = 1L;
+    String type();
 
     /**
-     * 业务 key
+     * 最多处理几次，包括第一次和崩溃后重新领取的
      */
-    private String keys;
+    int maxAttempts();
 
     /**
-     * 业务载荷
+     * 第 attempts 次失败后隔多久再试
      */
-    private T body;
+    Duration retryDelay(int attempts);
 
     /**
-     * 唯一标识，用于客户端幂等验证
+     * 抛异常即失败。参数类错误（ClientException）重试也没用，直接放弃，其他异常按次数重试
      */
-    @Builder.Default
-    private String uuid = UUID.randomUUID().toString();
+    void handle(KnowledgeTask task);
 
     /**
-     * 消息发送时间
+     * 不再重试时调用，和任务状态在同一个事务里
      */
-    @Builder.Default
-    private Long timestamp = System.currentTimeMillis();
+    default void onGiveUp(KnowledgeTask task) {
+    }
 }

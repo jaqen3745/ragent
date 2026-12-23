@@ -15,32 +15,17 @@
  * limitations under the License.
  */
 
-package com.nageoffer.ai.ragent.framework.idempotent;
-
-import java.lang.annotation.ElementType;
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
-import java.lang.annotation.Target;
+package com.nageoffer.ai.ragent.knowledge.task;
 
 /**
- * 幂等注解，防止消息队列消费者重复消费消息
+ * 领到手的一条后台任务
+ *
+ * @param type     任务类型，对应一个 {@link KnowledgeTaskHandler}
+ * @param bizId    业务对象 ID，同一类型下一个对象最多一条任务
+ * @param payload  处理时要用、但到时可能已经查不到的数据
+ * @param operator 触发人用户名
+ * @param attempts 第几次处理，从 1 开始
+ * @param token    本次领取的凭证，任务被别人接手后就失效
  */
-@Target(ElementType.METHOD)
-@Retention(RetentionPolicy.RUNTIME)
-public @interface IdempotentConsume {
-
-    /**
-     * 设置防重令牌 Key 前缀
-     */
-    String keyPrefix() default "";
-
-    /**
-     * 通过 SpEL 表达式生成的唯一 Key
-     */
-    String key();
-
-    /**
-     * 设置防重令牌 Key 过期时间，单位秒，默认 1 小时
-     */
-    long keyTimeout() default 3600L;
+public record KnowledgeTask(String type, String bizId, String payload, String operator, int attempts, String token) {
 }

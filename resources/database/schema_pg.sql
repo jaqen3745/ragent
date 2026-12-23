@@ -293,6 +293,32 @@ CREATE INDEX idx_schedule_time ON t_knowledge_document_schedule_exec (schedule_i
 CREATE INDEX idx_doc_id_exec ON t_knowledge_document_schedule_exec (doc_id);
 COMMENT ON TABLE t_knowledge_document_schedule_exec IS '知识库文档定时刷新执行记录';
 
+CREATE TABLE t_knowledge_task (
+    type          VARCHAR(32) NOT NULL,
+    biz_id        VARCHAR(20) NOT NULL,
+    payload       VARCHAR(128),
+    operator      VARCHAR(64),
+    status        VARCHAR(16) NOT NULL DEFAULT 'pending',
+    attempts      INTEGER     NOT NULL DEFAULT 0,
+    next_run_time TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    lock_owner    VARCHAR(64),
+    last_error    VARCHAR(512),
+    create_time   TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time   TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (type, biz_id)
+);
+CREATE INDEX idx_knowledge_task_due ON t_knowledge_task (next_run_time) WHERE status <> 'failed';
+COMMENT ON TABLE t_knowledge_task IS '知识库后台任务表，处理成功的会删掉';
+COMMENT ON COLUMN t_knowledge_task.type IS '任务类型：document_chunk 文档分块，knowledge_base_cleanup 删库清理';
+COMMENT ON COLUMN t_knowledge_task.biz_id IS '文档 ID 或知识库 ID';
+COMMENT ON COLUMN t_knowledge_task.payload IS '删库清理时是知识库的 collection 名';
+COMMENT ON COLUMN t_knowledge_task.operator IS '触发人用户名';
+COMMENT ON COLUMN t_knowledge_task.status IS 'pending 等待，running 处理中，failed 不再重试';
+COMMENT ON COLUMN t_knowledge_task.attempts IS '已处理次数';
+COMMENT ON COLUMN t_knowledge_task.next_run_time IS '什么时候可以领取。处理中会不断往后推，服务崩溃后到点就能被重新领取';
+COMMENT ON COLUMN t_knowledge_task.lock_owner IS '本次领取的凭证';
+COMMENT ON COLUMN t_knowledge_task.last_error IS '最近一次失败原因';
+
 -- ============================================
 -- RAG Intent & Query Tables
 -- ============================================

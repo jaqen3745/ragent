@@ -45,19 +45,25 @@ public interface KnowledgeDocumentService {
     KnowledgeDocumentVO upload(String kbId, KnowledgeDocumentUploadRequest requestParam, MultipartFile file);
 
     /**
-     * 开始文档分片处理（校验状态并发送 MQ 消息，立即返回）
+     * 开始文档分块（校验状态并登记后台任务，立即返回）
      *
      * @param docId 文档 ID
      */
     void startChunk(String docId);
 
     /**
-     * 执行文档分块（由 MQ 消费者调用）
-     * 获取分布式锁 → 清理历史分块和向量 → 执行完整分块流程
+     * 执行文档分块，由后台任务调用。可以重复执行，每次整体替换旧的分块和向量；失败时抛异常，文档仍是分块中
      *
      * @param docId 文档 ID
      */
     void executeChunk(String docId);
+
+    /**
+     * 把文档标成分块失败，后台任务放弃重试时调用
+     *
+     * @param docId 文档 ID
+     */
+    void markChunkFailed(String docId);
 
     /**
      * 删除文档

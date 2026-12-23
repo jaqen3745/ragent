@@ -38,14 +38,14 @@ import com.nageoffer.ai.ragent.knowledge.dao.mapper.KnowledgeDocumentMapper;
 import com.nageoffer.ai.ragent.framework.context.UserContext;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import com.nageoffer.ai.ragent.framework.exception.ServiceException;
-import com.nageoffer.ai.ragent.framework.mq.producer.MessageQueueProducer;
-import com.nageoffer.ai.ragent.knowledge.mq.event.KnowledgeBaseCleanupEvent;
 import com.nageoffer.ai.ragent.rag.service.FileStorageService;
 import com.nageoffer.ai.ragent.knowledge.service.KnowledgeBaseService;
+import com.nageoffer.ai.ragent.knowledge.task.KnowledgeBaseCleanupHandler;
+import com.nageoffer.ai.ragent.knowledge.task.KnowledgeTaskStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
@@ -63,11 +63,9 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
     private final KnowledgeBaseMapper knowledgeBaseMapper;
     private final KnowledgeDocumentMapper knowledgeDocumentMapper;
     private final FileStorageService fileStorageService;
-    private final MessageQueueProducer messageQueueProducer;
+    private final KnowledgeTaskStore taskStore;
+    private final TransactionOperations transactionOperations;
     private final BizChangeLogContext bizChangeLogContext;
-
-    @Value("knowledge-base-cleanup_topic${unique-name:}")
-    private String cleanupTopic;
 
     @Transactional
     @Override
@@ -230,26 +228,14 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
         }
 
         String operator = UserContext.getUsername();
-        KnowledgeBaseCleanupEvent event = KnowledgeBaseCleanupEvent.builder()
-                .kbId(kbId)
-                .collectionName(kbDO.getCollectionName())
-                .operator(operator)
-                .build();
-
-        // 事务消息：本地事务软删知识库，提交后由消费者异步回收底层物理资源（存储目录 / 残留向量 / 图谱）
-        messageQueueProducer.sendInTransaction(
-                cleanupTopic,
-                kbId,
-                "知识库删除清理",
-                event,
-                arg -> {
-                    kbDO.setUpdatedBy(operator);
-                    int rows = knowledgeBaseMapper.deleteById(kbDO);
-                    if (rows == 0) {
-                        throw new ClientException("知识库不存在或已删除");
-                    }
-                }
-        );
+        // 软删和登记清理任务在同一个事务里，存储目录、残留向量和图谱由后台任务回收
+        transactionOperations.executeWithoutResult(tx -> {
+            kbDO.setUpdatedBy(operator);
+            if (knowledgeBaseMapper.deleteById(kbDO) == 0) {
+                throw new ClientException("知识库不存在或已删除");
+            }
+            taskStore.enqueue(KnowledgeBaseCleanupHandler.TYPE, kbId, kbDO.getCollectionName(), operator);
+        });
         bizChangeLogContext.put(kbId, before, null);
     }
 

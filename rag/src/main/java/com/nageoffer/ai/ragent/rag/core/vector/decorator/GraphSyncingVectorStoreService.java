@@ -79,7 +79,7 @@ public class GraphSyncingVectorStoreService implements VectorStoreService {
     @Override
     public void deleteCollection(String collectionName) {
         delegate.deleteCollection(collectionName);
-        // 图谱由删知识库的消费者单独清理，失败要重试，不能在这里吞掉
+        // 图谱由删库清理任务单独清理，失败要重试，不能在这里吞掉
     }
 
     /**

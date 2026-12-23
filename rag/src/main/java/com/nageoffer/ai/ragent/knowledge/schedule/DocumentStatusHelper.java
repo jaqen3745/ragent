@@ -22,6 +22,7 @@ import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import com.nageoffer.ai.ragent.knowledge.dao.entity.KnowledgeDocumentDO;
 import com.nageoffer.ai.ragent.knowledge.dao.mapper.KnowledgeDocumentMapper;
 import com.nageoffer.ai.ragent.knowledge.enums.DocumentStatus;
+import com.nageoffer.ai.ragent.knowledge.task.KnowledgeDocumentChunkHandler;
 import com.nageoffer.ai.ragent.rag.dto.StoredFileDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -88,6 +89,10 @@ public class DocumentStatusHelper {
                         .eq(KnowledgeDocumentDO::getStatus, DocumentStatus.RUNNING.getCode())
                         .eq(KnowledgeDocumentDO::getEnabled, 1)
                         .lt(KnowledgeDocumentDO::getUpdateTime, threshold)
+                        // 有后台任务的由任务自己续期、重试，跑得久不等于卡死
+                        .notExists("SELECT 1 FROM t_knowledge_task t WHERE t.type = {0}"
+                                + " AND t.biz_id = t_knowledge_document.id AND t.status <> 'failed'",
+                                KnowledgeDocumentChunkHandler.TYPE)
         ).stream().map(KnowledgeDocumentDO::getId).toList();
 
         if (stuckDocIds.isEmpty()) {
