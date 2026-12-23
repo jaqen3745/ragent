@@ -1,22 +1,17 @@
-"""会话和消息的存取。对应 Java 的 AgentConversationServiceImpl，表由 Java 端建。"""
+"""运行中要读写的会话和消息。会话列表、改名、删除在 Java，表也由 Java 端建。"""
 
-from collections.abc import Sequence
-from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from typing import Any
 
 from psycopg import AsyncConnection
-from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 
-from ragent_agent.chat.gate import RunGate
-from ragent_agent.clock import now_local, to_api_time
+from ragent_agent.clock import now_local
 from ragent_agent.errors import ClientError
 from ragent_agent.ids import Snowflake
 
 TITLE_MAX = 30
-RENAME_MAX = 128
 
 NORMAL = "NORMAL"
 INTERRUPTED = "INTERRUPTED"
@@ -36,10 +31,9 @@ class PendingConfirm:
 
 
 class ConversationStore:
-    def __init__(self, pool: AsyncConnectionPool, ids: Snowflake, gate: RunGate):
+    def __init__(self, pool: AsyncConnectionPool, ids: Snowflake):
         self._pool = pool
         self._ids = ids
-        self._gate = gate
 
     # ---------------------------------------------------------------- 会话
     async def touch(self, conversation_id: str, user_id: str, question: str) -> str:
@@ -62,73 +56,7 @@ class ConversationStore:
             )
             return title
 
-    async def list_conversations(self, user_id: str) -> list[dict[str, Any]]:
-        async with self._pool.connection() as conn:
-            cursor = await conn.execute(
-                "SELECT c.conversation_id, c.title, c.last_time,"
-                "  (SELECT count(*) FROM t_agent_message m WHERE m.conversation_id = c.conversation_id"
-                "     AND m.user_id = c.user_id AND m.role = 'user' AND m.deleted = 0) AS turns"
-                " FROM t_agent_conversation c WHERE c.user_id = %s AND c.deleted = 0 ORDER BY c.last_time DESC",
-                (user_id,),
-            )
-            return [
-                {"conversationId": r[0], "title": r[1], "lastTime": to_api_time(r[2]), "turns": r[3]}
-                for r in await cursor.fetchall()
-            ]
-
-    async def rename(self, conversation_id: str, user_id: str, title: str | None) -> None:
-        title = (title or "").strip()
-        if not title:
-            raise ClientError("会话标题不能为空")
-        async with self._pool.connection() as conn:
-            cursor = await conn.execute(
-                "UPDATE t_agent_conversation SET title = %s, update_time = %s"
-                " WHERE conversation_id = %s AND user_id = %s AND deleted = 0",
-                (title[:RENAME_MAX], now_local(), conversation_id, user_id),
-            )
-        if cursor.rowcount == 0:
-            raise ClientError("会话不存在")
-
-    async def delete(self, conversation_ids: Sequence[str], user_id: str) -> None:
-        """整批在一个事务里。会话锁拿到事务结束才放，期间新的运行进不来。"""
-        async with AsyncExitStack() as stack:
-            for conversation_id in dict.fromkeys(conversation_ids):
-                lease = await self._gate.acquire_conversation(user_id, conversation_id, self._ids.next_id())
-                stack.push_async_callback(lease.release)
-            async with self._pool.connection() as conn:
-                for conversation_id in dict.fromkeys(conversation_ids):
-                    key = (conversation_id, user_id)
-                    for table in ("t_agent_conversation", "t_agent_message"):
-                        await conn.execute(
-                            f"UPDATE {table} SET deleted = 1"
-                            " WHERE conversation_id = %s AND user_id = %s AND deleted = 0",
-                            key,
-                        )
-                    await conn.execute("DELETE FROM t_agent_state WHERE session_id = %s AND user_id = %s", key)
-
     # ---------------------------------------------------------------- 消息
-    async def list_messages(self, conversation_id: str, user_id: str) -> list[dict[str, Any]]:
-        async with self._pool.connection() as conn:
-            cursor = conn.cursor(row_factory=dict_row)
-            await cursor.execute(
-                "SELECT id, role, content, thinking_content, blocks, message_status, duration_ms, create_time"
-                " FROM t_agent_message WHERE conversation_id = %s AND user_id = %s AND deleted = 0 ORDER BY id",
-                (conversation_id, user_id),
-            )
-            return [
-                {
-                    "id": row["id"],
-                    "role": row["role"],
-                    "content": row["content"],
-                    "thinkingContent": row["thinking_content"],
-                    "blocks": row["blocks"],
-                    "messageStatus": row["message_status"],
-                    "durationMs": row["duration_ms"],
-                    "createTime": to_api_time(row["create_time"]),
-                }
-                for row in await cursor.fetchall()
-            ]
-
     async def add_user_message(self, conversation_id: str, user_id: str, content: str) -> str:
         return await self._insert(conversation_id, user_id, "user", content)
 

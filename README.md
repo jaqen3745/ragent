@@ -17,7 +17,7 @@
   <a href="https://github.com/nageoffer/ragent/graphs/contributors"><img alt="Contributors" src="https://img.shields.io/github/contributors/nageoffer/ragent?style=flat-square&color=b56e7a" /></a>&nbsp;
   <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-4a9b8f?style=flat-square" /></a>
   <img src="https://img.shields.io/badge/Spring%20Boot-4.1-6DB33F?style=flat-square&logo=springboot&logoColor=white" />
-  <img src="https://img.shields.io/badge/AgentScope-2.0-4a6fa5?style=flat-square" />
+  <img src="https://img.shields.io/badge/Pydantic%20AI-2.83-4a6fa5?style=flat-square" />
 </p>
 
 ## 🚀 什么是 Ragent AI？
@@ -26,7 +26,7 @@ Ragent 是一个面向 Agentic RAG 演进的生产级 Java AI 应用平台，覆
 
 - **混合检索**：向量、关键词、知识图谱、联网搜索并行召回，支持去重、RRF 融合与 Rerank。
 - **问题理解**：支持查询词映射、问题重写与拆分、树形意图识别和多知识库路由。
-- **模型与工具**：支持模型档位、首包探测、熔断降级，以及 AgentScope 的 MCP 工具发现与调用。
+- **模型与工具**：支持模型档位、首包探测、熔断降级，以及 MCP 工具发现与调用。
 - **会话记忆**：最近 N 轮消息结合持久化摘要，控制 Token 成本并保留关键上下文。
 - **流量保护**：Redis 公平排队与分布式并发控制，避免突发请求压垮模型服务。
 - **知识闭环**：提供可编排入库 Pipeline、远程刷新、回答溯源、用户反馈、Trace 和管理后台。
@@ -185,10 +185,12 @@ RAG / Agent 项目的效果既取决于模型，也取决于工程化能力。�
 | `infra-ai` | Chat / Embedding / Rerank / VLM 模型客户端、模型档位、路由、首包探测、健康状态与降级 |
 | `system` | 用户认证与审计日志，位于各业务引擎之下的系统支撑域                                   |
 | `rag` | RAG 问答、知识库、入库 Pipeline、意图树、检索、会话及管理端 API                      |
-| `agent` | AgentScope ReAct 执行引擎，接入知识检索与 MCP 工具，支持技能、记忆和人工确认                             |
+| `agent` | Agent 入口：会话锁、限流、会话管理和看板，对话转给 `agent-py` 执行                            |
 | `bootstrap` | 启动装配层，仅含启动类与主配置                                                       |
 | `framework` | 统一响应与异常、幂等、分布式 ID、MQ 适配、SSE 与跨节点流式取消等基础能力             |
 | `mcp-server` | 基于 MCP Java SDK 的独立工具示例服务，内置通用工具（日期、天气、联网搜索）、企业助手和比特严选商城三组工具 |
+
+Agent 对话由 Python 服务 [`agent-py`](agent-py/README.md) 执行（Pydantic AI），包括输入审核、知识检索、MCP 工具、技能、记忆和人工确认。Java 是唯一入口，通过 `agent.service-url` 调用它，所以跑 Agent 模式要同时启动这两个服务。
 
 这个分层不是为了炫技，而是把业务编排、AI 供应商差异和通用基础设施隔离开。切换模型、向量库或对象存储时，核心问答流程不需要跟着重写。
 
@@ -196,7 +198,7 @@ RAG / Agent 项目的效果既取决于模型，也取决于工程化能力。�
 
 一次提问在服务里怎么走，v1 和 v2 是两套路子。
 
-MCP 客户端只在 `agent` 模块中装配，使用 AgentScope 连接和发现工具，服务地址配置在 `agent.mcp.servers`。意图树中的 MCP 节点仍指定可用工具及确认规则；Workflow 只识别知识库和系统意图，不连接 MCP 服务。`mcp-server` 是独立示例服务，使用与 AgentScope 一致的 MCP Java SDK 版本实现服务端协议。
+MCP 客户端只在 `agent-py` 里，服务地址配置在 `agent.mcp.servers`。意图树中的 MCP 节点仍指定可用工具及确认规则；Workflow 只识别知识库和系统意图，不连接 MCP 服务。`mcp-server` 是独立示例服务，使用 MCP Java SDK 实现服务端协议。
 
 - v1 是 Workflow 编排，路径写死在代码里：问题重写、意图识别、多路召回、组装生成，一步接一步走完。
 - v2 换成 Agentic 架构，路径由模型自己定：知识检索、MCP 工具和 Skills 技能都变成它手里的工具，查不查、查几次、查完接着干什么，在 ReAct 循环里边推理边决定。所以链路比 v1 长，也不再是一条直线。
@@ -260,7 +262,7 @@ AI 写代码很强，但掌舵的还是程序员。能不能接着扩展、改�
 | 检索 | 实现 `SearchChannel` 或后处理器，注册为 Spring Bean 并设置顺序 | 新通道参与并行召回，新处理器可插入去重、融合、精排与富化链路 |
 | 入库 | 实现 `IngestionNode` 或 `DocumentFetcher`，补充节点类型和配置 | 新处理步骤或文档来源进入 Pipeline，继续使用任务状态、节点日志和失败定位 |
 | Agent | 新建人设与技能手册，或注册新的中间件 | 新智能体复用 ReAct 循环、记忆与人工确认，不必改动执行引擎 |
-| MCP | 暴露 MCP 工具规范，在 `agent.mcp.servers` 配置外部 MCP Server | AgentScope 发现工具并将服务端 Schema 提供给模型 |
+| MCP | 暴露 MCP 工具规范，在 `agent.mcp.servers` 配置外部 MCP Server | `agent-py` 发现工具并将服务端 Schema 提供给模型 |
 
 扩展的改动主要收敛在新实现和配置中，不必复制一套检索、会话或 Trace 主链路。
 

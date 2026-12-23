@@ -1,4 +1,4 @@
-"""多实例：在 A 上发起，从 B 停止。RAGENT_AGENT_URL 和 RAGENT_AGENT_URL_2 是两个实例。"""
+"""多实例：在 A 上发起，从 B 停止。RAGENT_AGENT_URL 和 RAGENT_AGENT_URL_2 是两个 Java 实例，各接一个 Python。"""
 
 import asyncio
 import os

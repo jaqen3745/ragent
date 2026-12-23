@@ -17,18 +17,15 @@
 
 package com.nageoffer.ai.ragent.agent.controller;
 
-import com.nageoffer.ai.ragent.agent.config.AgentProperties;
+import cn.dev33.satoken.stp.StpUtil;
 import com.nageoffer.ai.ragent.agent.config.ConditionalOnAgentEngine;
 import com.nageoffer.ai.ragent.agent.controller.vo.AgentMetaVO;
-import com.nageoffer.ai.ragent.agent.tool.AgentToolCatalog;
+import com.nageoffer.ai.ragent.agent.service.handler.AgentServiceClient;
 import com.nageoffer.ai.ragent.framework.convention.Result;
 import com.nageoffer.ai.ragent.framework.web.Results;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Agent 引擎探活与身份，前端进入聊天页先拉一次点亮徽标，绝不带密钥
@@ -38,23 +35,10 @@ import java.util.List;
 @RequiredArgsConstructor
 public class AgentMetaController {
 
-    private final AgentProperties agentProperties;
-    private final AgentToolCatalog toolCatalog;
+    private final AgentServiceClient agentService;
 
     @GetMapping("/agent/v1/meta")
     public Result<AgentMetaVO> meta() {
-        boolean mcpConfigured = toolCatalog.mcpToolCount() > 0;
-        // 能力清单随实况增删，否则会与 mcpConfigured 各说各话，前端只能自己对齐
-        List<String> capabilities = new ArrayList<>(List.of("react", "knowledge-base"));
-        if (mcpConfigured) {
-            capabilities.add("mcp-tools");
-        }
-        return Results.success(new AgentMetaVO(
-                "AgentScope ReAct",
-                agentProperties.getChat().getModel(),
-                agentProperties.getMaxIters(),
-                List.copyOf(capabilities),
-                mcpConfigured ? "native + mcp" : "native",
-                mcpConfigured));
+        return Results.success(agentService.get("/agent/v1/meta", AgentMetaVO.class, StpUtil.getTokenValue()));
     }
 }

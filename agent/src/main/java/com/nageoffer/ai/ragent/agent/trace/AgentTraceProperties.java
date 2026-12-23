@@ -75,7 +75,7 @@ public class AgentTraceProperties {
     private int maxAttributeChars = 131_072;
 
     /**
-     * 服务版本，写进 resource 的 service.version；留空退回 Maven 构建期写入的 build-info 版本，两者都没有才不写
+     * 服务版本，写进 resource 的 service.version；留空即不写
      * 排查「这条链路是哪一版产出的」只有它答得了，OTel 语义约定里它与 service.name 同属身份三元组
      */
     private String serviceVersion;

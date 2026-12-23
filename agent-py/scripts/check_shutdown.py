@@ -1,4 +1,4 @@
-"""停机时在途的对话要落库、放锁。用镜像跑，参数是镜像名。
+"""停机时在途的对话要落库。用镜像跑，参数是镜像名。锁在 Java 那边，这里不管。
 
 用法：python -m scripts.check_shutdown ragent-agent:test
 """
@@ -10,13 +10,12 @@ import sys
 import time
 
 import httpx
+import psycopg
 from redis.asyncio import Redis
 
 from ragent_agent.config import load_settings
-from ragent_agent.main import app
 from tests.contract.test_parity import MODEL_URL, TESTER, login
-from tests.support.client import AgentClient
-from tests.support.scenarios import start_long
+from tests.support.scripts import SCENARIOS
 
 NAME, URL = "ragent-py-shutdown", "http://127.0.0.1:9096"
 
@@ -39,22 +38,32 @@ async def main() -> None:
                     break
             except httpx.TransportError:
                 await asyncio.sleep(0.5)
-        client = AgentClient(URL, await login(redis, TESTER))
-        running, conversation, _ = await start_long(client)
+        conversation = str(time.time_ns())
+        command = {"taskId": conversation, "conversationId": conversation, "created": True,
+                   "question": SCENARIOS["stop_text"].question}
+        headers = {"Authorization": await login(redis, TESTER)}
+        answering = asyncio.Event()
+
+        async def read() -> None:
+            async with http.stream("POST", f"{URL}/agent/v1/chat", json=command, headers=headers) as response:
+                async for line in response.aiter_lines():
+                    if '"type":"answer"' in line:
+                        answering.set()
+
+        reading = asyncio.create_task(read())
+        await asyncio.wait_for(answering.wait(), 30)
         begin = time.monotonic()
         await asyncio.to_thread(podman, "stop", "-t", "40", NAME)
         cost = time.monotonic() - begin
-        await asyncio.gather(running, return_exceptions=True)
-        locks = [key async for key in redis.scan_iter(f"ragent:agent:run-*:{TESTER}*")]
-    # 容器已经停了，借本进程直接查库
-    async with app.router.lifespan_context(app):
-        messages = await app.state.services.store.list_messages(conversation, TESTER)
+        await asyncio.gather(reading, return_exceptions=True)
+    async with await psycopg.AsyncConnection.connect(**load_settings().pg_params) as conn:
+        cursor = await conn.execute("SELECT role, message_status, content FROM t_agent_message"
+                                    " WHERE conversation_id = %s ORDER BY id DESC LIMIT 1", (conversation,))
+        role, status, content = await cursor.fetchone()
     code = podman("inspect", "-f", "{{.State.ExitCode}}", NAME).strip()
     podman("rm", NAME)
-    last = messages[-1]
-    print(f"停机用时 {cost:.1f}s, 退出码 {code}, 残留锁 {len(locks)}, 最后一条 {last['role']} {last['messageStatus']}"
-          f" {len(last['content'])} 字")
-    ok = cost < 10 and not locks and last["messageStatus"] == "INTERRUPTED" and last["content"]
+    print(f"停机用时 {cost:.1f}s, 退出码 {code}, 最后一条 {role} {status} {len(content)} 字")
+    ok = cost < 10 and status == "INTERRUPTED" and content
     sys.exit(0 if ok else "停机收尾不对")
 
 

@@ -20,6 +20,7 @@ package com.nageoffer.ai.ragent.agent.config;
 import com.nageoffer.ai.ragent.framework.web.StreamTaskManager;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -35,6 +36,12 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties(prefix = "agent")
 @Validated
 public class AgentProperties {
+
+    /**
+     * Python Agent 服务地址（agent-py），只在内网访问
+     */
+    @NotBlank
+    private String serviceUrl = "http://localhost:9091";
 
     private Chat chat = new Chat();
 
@@ -53,6 +60,7 @@ public class AgentProperties {
      * SSE 通道超时
      */
     @NotNull
+    @Min(1)
     private Long sseTimeoutMs = 900_000L;
 
     /**
@@ -61,6 +69,13 @@ public class AgentProperties {
     @NotNull
     @Min(1)
     private Integer maxConcurrentRunsPerUser = 5;
+
+    /**
+     * 全部用户同时运行的会话数，多个实例合计
+     */
+    @NotNull
+    @Min(1)
+    private Integer maxConcurrentRuns = 50;
 
     @AssertTrue(message = "agent.sse-timeout-ms 必须小于本地任务保留时间")
     public boolean isSseTimeoutWithinTaskRetention() {

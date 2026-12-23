@@ -22,7 +22,7 @@
             <artifactId>okhttp-jvm</artifactId>
         </dependency>
 
-        <!-- 只引 API：没装 SDK 时全是空操作，Agent 模式下由 agent 模块装好的全局 SDK 上报 -->
+        <!-- 只引 API：没装 SDK 时全是空操作 -->
         <dependency>
             <groupId>io.opentelemetry</groupId>
             <artifactId>opentelemetry-api</artifactId>

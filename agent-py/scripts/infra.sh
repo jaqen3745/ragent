@@ -6,12 +6,13 @@
 #   infra.sh build              编译 mcp-server 和 Java 后端
 #   infra.sh model [--record]   测试用模型服务；--record 时未命中的请求转发给百炼并存进缓存
 #   infra.sh mcp                Java mcp-server
-#   infra.sh java               Java 后端（含 RocketMQ、RustFS），模型指向测试用模型服务
 #   infra.sh agent [端口]       Python 服务，默认 9091，模型指向测试用模型服务
+#   infra.sh java [端口] [Python 端口]
+#                               Java 后端（含 RocketMQ、RustFS），默认 9090，对话转给 9091 的 Python 服务
 #   infra.sh seed               灌业务数据、技能、人设、知识库，要求 java 已启动
 #   infra.sh snapshot           把种子状态的两个库导出成 tests/fixtures/*.dump
 #   infra.sh restore            用快照重建两个库，之后不需要 Java 入库
-#   infra.sh stop 名字...       停 model / mcp / java
+#   infra.sh stop 名字...       停 model / mcp / java-端口 / agent-端口
 #   infra.sh psql ...           在 PostgreSQL 容器里执行 psql
 set -euo pipefail
 
@@ -77,7 +78,7 @@ up() {
 }
 
 reset() {
-  stop java mcp model
+  stop "java-*" "agent-*" mcp model
   for c in $(podman ps -aq --filter "name=^$PREFIX-"); do podman rm -f -v "$c" >/dev/null; done
 }
 
@@ -95,6 +96,7 @@ mcp() {
 }
 
 java_backend() {
+  local port="${1:-9090}"
   mkdir -p "$WORK"
   container $PREFIX-rustfs --memory 512m -e RUSTFS_ACCESS_KEY=rustfsadmin -e RUSTFS_SECRET_KEY=rustfsadmin \
     -e RUSTFS_ADDRESS=127.0.0.1:9000 -e RUSTFS_CONSOLE_ENABLE=false docker.io/rustfs/rustfs:1.0.0-alpha.72
@@ -110,7 +112,8 @@ java_backend() {
   wait_for RustFS 60 port_open 9000
   # 模型请求全部走测试用模型服务，真实 key 不给 Java
   export SERVER_ADDRESS=127.0.0.1 AI_PROVIDERS_BAILIAN_URL=http://127.0.0.1:$MODEL_PORT BAILIAN_API_KEY=stub
-  service java 9090 3G "$JAVA" -Xmx1g -Duser.timezone=Asia/Shanghai -jar "$(ls "$ROOT"/bootstrap/target/*.jar | head -1)"
+  export AGENT_SERVICEURL="http://localhost:${2:-9091}"
+  service "java-$port" "$port" 3G "$JAVA" -Xmx1g -Duser.timezone=Asia/Shanghai -jar "$(ls "$ROOT"/bootstrap/target/*.jar | head -1)" --server.port="$port"
 }
 
 agent() {
@@ -155,7 +158,7 @@ restore() {
 command="${1:-}"; [ $# -gt 0 ] && shift
 case "$command" in
   up | reset | stop | build | model | mcp | agent | seed | snapshot | restore) "$command" "$@" ;;
-  java) java_backend ;;
+  java) java_backend "$@" ;;
   psql) psql_in "$@" ;;
-  *) sed -n '4,15p' "$0"; exit 2 ;;
+  *) sed -n '4,16p' "$0"; exit 2 ;;
 esac

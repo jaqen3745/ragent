@@ -2,7 +2,31 @@
 
 前端依赖的行为，以 `main@a8d70b8c` 的 Java 版录制结果为准。样本在 `tests/fixtures/java/`，场景定义在 `tests/support/scenarios.py`。
 
-## 接口
+## 分工
+
+前端只访问 Java，接口没有变。
+
+| | Java（入口） | Python（执行） |
+|---|---|---|
+| 对话 | 登录、参数校验、会话锁、单用户和全局并发上限、转发事件流 | 输入审核、提示词、模型、工具、检索、记忆、确认卡片 |
+| 会话 | 列表、历史消息、改名、删除 | 运行中写入会话、消息和上下文 |
+
+一次对话：Java 加锁 → `POST` 给 Python → 逐个转发事件 → 收到 `finish` / `cancel` / `confirm` 时先放锁再转发。Python 保证发出这三个事件时上下文和消息都已存好。
+
+- 用户关页面或超时：Java 通知 Python 停止，等它存完再放锁，最多等 30 秒。
+- 两边连接意外断开：Python 自己停下来并存好，约 2 秒；Java 5 秒后放锁。
+- Java 进程崩溃：锁 30 秒后过期，Python 发现断开后自己收尾。
+
+Python 的接口只给 Java 用，要放在内网。地址是 `agent.service-url`，登录 token 原样带过去再校验一次：
+
+| 接口 | 请求体 |
+|---|---|
+| `POST /agent/v1/chat` | `{taskId, conversationId, created, question}`，`created` 表示新会话 |
+| `POST /agent/v1/chat/confirm` | `{taskId, conversationId, messageId, approved}` |
+| `POST /agent/v1/stop` | `{taskId}` |
+| `GET /agent/v1/meta`、`GET /healthz` | |
+
+## 前端接口
 
 都在 `/api/ragent` 下。登录 token 放请求头 `Authorization`，没有 `Bearer` 前缀。
 
@@ -29,7 +53,7 @@
 
 `event: 名字` 加 `data: JSON`，`done` 的数据是 `[DONE]`。
 
-**建流之前的拒绝不是事件流**，而是 `application/json` 的普通响应，前端靠 `content-type` 区分：未登录、问题为空或超过 500 字、会话不存在、会话正在处理、名额用满、有待确认的操作、输入审核拒绝或故障。
+**建流之前的拒绝不是事件流**，而是 `application/json` 的普通响应，前端靠 `content-type` 区分：未登录、问题为空或超过 500 字、会话不存在、会话正在处理、单用户或全局名额用满、有待确认的操作、输入审核拒绝或故障。
 
 | 事件 | 数据 | 说明 |
 |---|---|---|
@@ -72,12 +96,14 @@
 
 别人的会话：查消息返回空列表，删除返回成功但什么都不做，改名和提问返回“会话不存在”。
 
-## 和 Java 有意不同的地方
+## 和原来全 Java 版有意不同的地方
 
-| 项 | Java | Python |
+| 项 | 原来 | 现在 |
 |---|---|---|
 | `/meta` 的 `framework` | `AgentScope ReAct` | `Pydantic AI` |
 | “记住”“清空”撞上后台学习 | 立刻回复没有执行 | 最多等 15 秒，等到就执行 |
 | 工具无参数时模型给空字符串 | 按回复不完整处理，整轮中断 | 当作没有参数 |
 | 达到迭代上限时给模型的收尾要求 | 英文 | 中文 |
 | 工具失败的结果发给模型时 | 原文 | `{"error": "原文"}`，展示给用户的不变 |
+| 全局并发上限 | 没有 | `agent.max-concurrent-runs`，默认 50 |
+| Agent 服务连不上 | — | 返回“Agent 服务暂时不可用，请稍后重试” |

@@ -27,10 +27,12 @@ import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CompletionException;
 
 /**
- * 控制 Agent 运行并发：同一会话互斥，并限制单用户并发会话数
+ * Agent 入口限流：同一会话互斥，限制单用户和全局同时运行的会话数
  */
 @Slf4j
 @Component
@@ -39,30 +41,40 @@ import java.util.concurrent.CompletionException;
 public class AgentRunGate {
 
     private static final String CONVERSATION_KEY_PREFIX = "ragent:agent:run-lock:";
-    private static final String PERMIT_KEY_PREFIX = "ragent:agent:run-permit:";
+    private static final String USER_PERMIT_KEY_PREFIX = "ragent:agent:run-permit:";
+    private static final String GLOBAL_PERMIT_KEY_PREFIX = "ragent:agent:global-permit:";
 
     private final RedissonClient redissonClient;
     private final AgentProperties agentProperties;
 
     public Runnable acquire(String userId, String taskId, String conversationId) {
         long owner = Long.parseLong(taskId);
-        RLock conversation = lockConversation(userId, conversationId, owner);
+        List<RLock> held = new ArrayList<>();
+        Runnable release = () -> held.forEach(lock -> unlock(lock, owner));
         try {
-            int limit = agentProperties.getMaxConcurrentRunsPerUser();
-            for (int slot = 0; slot < limit; slot++) {
-                RLock permit = redissonClient.getLock(PERMIT_KEY_PREFIX + userId + ":" + slot);
-                if (tryAcquire(permit, owner)) {
-                    return () -> {
-                        unlock(permit, owner);
-                        unlock(conversation, owner);
-                    };
-                }
-            }
-            throw new ClientException("并发会话已达上限，请稍后重试");
+            held.add(lockConversation(userId, conversationId, owner));
+            held.add(0, acquirePermit(USER_PERMIT_KEY_PREFIX + userId + ":", agentProperties.getMaxConcurrentRunsPerUser(),
+                    owner, "并发会话已达上限，请稍后重试"));
+            held.add(0, acquirePermit(GLOBAL_PERMIT_KEY_PREFIX, agentProperties.getMaxConcurrentRuns(),
+                    owner, "系统繁忙，请稍后再试"));
+            return release;
         } catch (RuntimeException | Error e) {
-            unlock(conversation, owner);
+            release.run();
             throw e;
         }
+    }
+
+    /**
+     * 从 0 号起找一个空名额。名额是带看门狗的锁，进程崩溃后自动过期，不会漏还
+     */
+    private RLock acquirePermit(String keyPrefix, int limit, long owner, String fullMessage) {
+        for (int slot = 0; slot < limit; slot++) {
+            RLock permit = redissonClient.getLock(keyPrefix + slot);
+            if (tryAcquire(permit, owner)) {
+                return permit;
+            }
+        }
+        throw new ClientException(fullMessage);
     }
 
     public Runnable acquireConversation(String userId, String conversationId) {

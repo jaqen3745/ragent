@@ -1,4 +1,4 @@
-"""对话的发起、确认和收尾。对应 Java 的 AgentChatServiceImpl 和 AgentRunHandle。"""
+"""对话的发起、确认和收尾。同一会话同时只会有一个运行，由调用方（Java）加锁保证。"""
 
 import asyncio
 import logging
@@ -19,7 +19,6 @@ from ragent_agent.agent.factory import ActiveAgent, AgentFactory
 from ragent_agent.agent.skills import locked_tools
 from ragent_agent.chat.bridge import EventBridge, Transcript
 from ragent_agent.chat.facts import RunFacts
-from ragent_agent.chat.gate import Lease, RunGate
 from ragent_agent.chat.guard import InputGuard
 from ragent_agent.chat.state import SessionState, load_state, save_state
 from ragent_agent.chat.store import AWAITING_CONFIRM, INTERRUPTED, NORMAL, ConversationStore
@@ -48,7 +47,6 @@ class Run:
     history: list[ModelMessage]
     # 传给 Agent 的输入：新提问，或确认结果
     inputs: dict[str, Any]
-    lease: Lease
     stream: EventStream
     facts: RunFacts
     denied: frozenset[str] = frozenset()
@@ -77,13 +75,12 @@ class Outcome:
 
 
 class ChatService:
-    def __init__(self, *, pool: AsyncConnectionPool, ids: Snowflake, store: ConversationStore, gate: RunGate,
-                 tasks: TaskManager, factory: AgentFactory, memory: MemoryService, guard: InputGuard, timeout_seconds: float,
+    def __init__(self, *, pool: AsyncConnectionPool, ids: Snowflake, store: ConversationStore, tasks: TaskManager,
+                 factory: AgentFactory, memory: MemoryService, guard: InputGuard, timeout_seconds: float,
                  tracing: Tracing = DISABLED):
         self._pool = pool
         self._ids = ids
         self._store = store
-        self._gate = gate
         self._tasks = tasks
         self._factory = factory
         self._memory = memory
@@ -93,55 +90,39 @@ class ChatService:
         self._running: set[asyncio.Task] = set()
 
     # ---------------------------------------------------------------- 入口
-    async def ask(self, user_id: str, question: str, conversation_id: str | None) -> EventStream:
-        task_id = self._ids.next_id()
-        existing = conversation_id if conversation_id and conversation_id.strip() else None
-        conversation = existing or self._ids.next_id()
-        lease = await self._gate.acquire_run(user_id, conversation, task_id)
-        try:
-            if existing and await self._store.has_pending_confirm(conversation, user_id):
-                raise ClientError("上一步操作还在等你确认，请先确认或取消")
-            # 必须在写任何表之前
-            await self._guard.check(user_id, existing, task_id, question)
-            active = await self._factory.create()
-            state = await load_state(self._pool, user_id, conversation)
-            title = await self._store.touch(conversation, user_id, question)
-            # 必须在写入本轮提问之前
-            await self._memory.ensure_cursor(user_id)
-            question_id = await self._store.add_user_message(conversation, user_id, question)
-            return await self._launch(
-                user_id, conversation, task_id, title=title, reply_to=question_id, active=active,
-                history=state.messages, inputs={"user_prompt": question}, lease=lease,
-            )
-        except BaseException:
-            await self._abort_start(task_id, lease)
-            raise
+    async def ask(self, user_id: str, task_id: str, conversation_id: str, question: str, *,
+                  created: bool) -> EventStream:
+        if not created and await self._store.has_pending_confirm(conversation_id, user_id):
+            raise ClientError("上一步操作还在等你确认，请先确认或取消")
+        # 必须在写任何表之前
+        await self._guard.check(user_id, None if created else conversation_id, task_id, question)
+        active = await self._factory.create()
+        state = await load_state(self._pool, user_id, conversation_id)
+        title = await self._store.touch(conversation_id, user_id, question)
+        # 必须在写入本轮提问之前
+        await self._memory.ensure_cursor(user_id)
+        question_id = await self._store.add_user_message(conversation_id, user_id, question)
+        return await self._launch(
+            user_id, conversation_id, task_id, title=title, reply_to=question_id, active=active,
+            history=state.messages, inputs={"user_prompt": question},
+        )
 
-    async def confirm(self, user_id: str, conversation_id: str | None, message_id: str | None,
+    async def confirm(self, user_id: str, task_id: str, conversation_id: str, message_id: str,
                       approved: bool) -> EventStream:
-        if not (conversation_id and conversation_id.strip() and message_id and message_id.strip()):
-            raise ClientError("确认参数不完整")
-        task_id = self._ids.next_id()
-        lease = await self._gate.acquire_run(user_id, conversation_id, task_id)
-        try:
-            card = await self._store.get_pending_confirm(conversation_id, user_id, message_id)
-            state = await load_state(self._pool, user_id, conversation_id)
-            if not state.pending:
-                # 先结算卡片再报错，否则这个会话会一直卡在等待确认
-                await self._store.settle_confirm(card, "expired")
-                raise ClientError("待确认的操作已失效，请重新提问")
-            active = await self._factory.create()
-            # 卡片先定成终态再执行。反过来的话，执行后进程崩溃，用户还能再点一次同意
-            await self._store.settle_confirm(card, "approved" if approved else "denied")
-            denied = frozenset() if approved else frozenset(i for i, needs_user in state.pending.items() if needs_user)
-            return await self._launch(
-                user_id, conversation_id, task_id, title=card.title, reply_to=card.reply_to, active=active,
-                history=state.messages, inputs={"deferred_tool_results": settle(state.pending, approved)},
-                denied=denied, lease=lease,
-            )
-        except BaseException:
-            await self._abort_start(task_id, lease)
-            raise
+        card = await self._store.get_pending_confirm(conversation_id, user_id, message_id)
+        state = await load_state(self._pool, user_id, conversation_id)
+        if not state.pending:
+            # 先结算卡片再报错，否则这个会话会一直卡在等待确认
+            await self._store.settle_confirm(card, "expired")
+            raise ClientError("待确认的操作已失效，请重新提问")
+        active = await self._factory.create()
+        # 卡片先定成终态再执行。反过来的话，执行后进程崩溃，用户还能再点一次同意
+        await self._store.settle_confirm(card, "approved" if approved else "denied")
+        denied = frozenset() if approved else frozenset(i for i, needs_user in state.pending.items() if needs_user)
+        return await self._launch(
+            user_id, conversation_id, task_id, title=card.title, reply_to=card.reply_to, active=active,
+            history=state.messages, inputs={"deferred_tool_results": settle(state.pending, approved)}, denied=denied,
+        )
 
     async def stop(self, user_id: str, task_id: str) -> None:
         await self._tasks.cancel_by_user(task_id, user_id)
@@ -153,17 +134,17 @@ class ChatService:
             for task in unfinished:
                 task.cancel()
 
-    async def _abort_start(self, task_id: str, lease: Lease) -> None:
-        await self._tasks.unregister(task_id)
-        await lease.release()
-
     # ---------------------------------------------------------------- 运行
     async def _launch(self, user_id: str, conversation_id: str, task_id: str, **scope: Any) -> EventStream:
         stream = EventStream(self._timeout)
         run = Run(user_id, conversation_id, task_id, stream=stream, facts=RunFacts(task_id), **scope)
         stream.on_abandon(lambda: self._tasks.cancel_local(task_id))
         stream.send("meta", {"conversationId": conversation_id, "taskId": task_id})
-        await self._tasks.register(task_id, user_id, run.cancel)
+        try:
+            await self._tasks.register(task_id, user_id, run.cancel)
+        except BaseException:
+            await self._tasks.unregister(task_id)
+            raise
         run.task = asyncio.create_task(self._execute(run))
         self._running.add(run.task)
         run.task.add_done_callback(self._running.discard)
@@ -192,7 +173,6 @@ class ChatService:
             log.exception("Agent 运行收尾失败, taskId: %s", run.task_id)
         finally:
             await self._tasks.unregister(run.task_id)
-            await run.lease.release()
             run.stream.close()
         # 用户已经拿到答复，学习失败不影响他
         with self._tracing.run("learn", user_id=run.user_id, conversation_id=run.conversation_id, task_id="",
@@ -228,9 +208,9 @@ class ChatService:
 
     # ---------------------------------------------------------------- 收尾
     async def _settle(self, run: Run, bridge: EventBridge, outcome: Outcome) -> str:
-        """顺序不能变：存上下文 → 存消息 → 放锁 → 发结束事件。
+        """顺序不能变：存上下文 → 存消息 → 发结束事件。
 
-        前端收到结束事件就可能立刻发下一句，那时上下文必须已经存好、锁必须已经放开。
+        Java 收到结束事件就会放锁，用户随即能发下一句，那时上下文和消息必须已经存好。
         返回落库的正文。
         """
         pending = pending_of(outcome.requests) if outcome.requests else {}
@@ -249,7 +229,6 @@ class ChatService:
         message_id = await self._save_message(run, transcript, status) if saved or not cards else None
 
         await self._tasks.unregister(run.task_id)
-        await run.lease.release()
         summary = {"messageId": message_id, "title": run.title, "durationMs": run.facts.settle()}
         if cards and message_id is None:
             # 卡片没存下来就没法确认，只能按中断处理

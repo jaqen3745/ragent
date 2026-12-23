@@ -12,7 +12,6 @@ from ragent_agent.agent.factory import AgentFactory
 from ragent_agent.agent.mcp import McpServers
 from ragent_agent.agent.model import build_chat_model
 from ragent_agent.agent.plain_model import PlainModel
-from ragent_agent.chat.gate import RunGate
 from ragent_agent.chat.guard import InputGuard
 from ragent_agent.chat.service import ChatService
 from ragent_agent.chat.store import ConversationStore
@@ -58,8 +57,7 @@ async def open_services(settings: Settings):
         httpx.AsyncClient() as http,
     ):
         ids = await create_snowflake(redis)
-        gate = RunGate(redis, settings.agent.max_concurrent_runs_per_user)
-        store = ConversationStore(pool, ids, gate)
+        store = ConversationStore(pool, ids)
         tasks = TaskManager(redis)
         repository, router = RetrievalRepository(pool), ModelRouter(settings.ai, http, tracing)
         model, limits = build_chat_model(settings), MemoryLimits.of(settings.agent.memory)
@@ -73,7 +71,7 @@ async def open_services(settings: Settings):
             mcp=McpServers(settings.agent.mcp.servers), tracing=tracing,
         )
         chat = ChatService(
-            pool=pool, ids=ids, store=store, gate=gate, tasks=tasks, factory=factory, memory=memory,
+            pool=pool, ids=ids, store=store, tasks=tasks, factory=factory, memory=memory,
             guard=InputGuard(router, store, enabled=guarded, tracing=tracing), tracing=tracing,
             timeout_seconds=settings.agent.sse_timeout_ms / 1000,
         )

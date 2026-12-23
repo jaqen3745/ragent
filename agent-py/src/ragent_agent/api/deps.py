@@ -1,4 +1,4 @@
-"""接口共用的依赖和响应格式。"""
+"""接口共用的依赖和响应格式。登录 token 由 Java 原样带过来，这里再校验一次。"""
 
 from typing import Annotated, Any
 

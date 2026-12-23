@@ -27,7 +27,7 @@ import java.util.List;
  * @param maxIters      单轮 ReAct 迭代上限
  * @param capabilities  引擎能力清单
  * @param toolProvider  工具提供方
- * @param mcpConfigured AgentScope 客户端是否发现可用工具
+ * @param mcpConfigured 是否发现可用的 MCP 工具
  */
 public record AgentMetaVO(
         String framework,

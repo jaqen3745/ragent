@@ -5,7 +5,7 @@
 
 import os
 import time
-from datetime import UTC, datetime
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 TIMEZONE = ZoneInfo(os.environ.get("TZ") or "Asia/Shanghai")
@@ -23,11 +23,3 @@ def now_local() -> datetime:
 def block_time() -> str:
     """块的产生时刻，前端约定的格式。"""
     return now_local().strftime("%Y-%m-%dT%H:%M:%S")
-
-
-def to_api_time(value: datetime | None) -> str | None:
-    """接口返回 UTC，格式和 Java 一致：2026-12-23T13:01:02.345Z。"""
-    if value is None:
-        return None
-    utc = value.replace(tzinfo=TIMEZONE).astimezone(UTC)
-    return f"{utc:%Y-%m-%dT%H:%M:%S}.{utc.microsecond // 1000:03d}Z"

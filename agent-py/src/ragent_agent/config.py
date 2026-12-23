@@ -72,7 +72,6 @@ class AgentSettings(Section):
     max_iters: int = 10
     max_retries: int = 1
     sse_timeout_ms: int = 900_000
-    max_concurrent_runs_per_user: int = 5
     memory: Memory = Memory()
     skill: Skill = Skill()
     trace: Trace = Trace()

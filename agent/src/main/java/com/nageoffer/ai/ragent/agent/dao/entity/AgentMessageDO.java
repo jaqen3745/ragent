@@ -25,7 +25,6 @@ import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.nageoffer.ai.ragent.agent.dao.handler.AgentBlockListTypeHandler;
 import com.nageoffer.ai.ragent.agent.dto.AgentBlock;
-import com.nageoffer.ai.ragent.agent.enums.AgentMessageStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -77,7 +76,7 @@ public class AgentMessageDO {
     private String replyToMessageId;
 
     /**
-     * 参考：{@link AgentMessageStatus}
+     * NORMAL / INTERRUPTED / AWAITING_CONFIRM（等用户确认写操作）
      */
     private String messageStatus;
 

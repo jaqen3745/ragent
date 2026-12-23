@@ -79,23 +79,10 @@ public class RAGConstant {
     public static final String GUIDANCE_AMBIGUITY_CHECK_PROMPT_PATH = "prompt/guidance-ambiguity-check.st";
 
     /**
-     * 用户输入审核规则，所有助手共用，不进提示词槽位
-     * 全文没有占位符：待审原文由代码序列化成 JSON 放进用户消息
-     */
-    public static final String INPUT_RISK_REVIEW_PROMPT_PATH = "prompt/input-risk-review.st";
-
-    /**
-     * Jev 输入审核的 Noul 命题，每个风险类别三段 section：-instructions / -true / -false
-     */
-    public static final String INPUT_RISK_JEV_PROMPT_PATH = "prompt/input-risk-jev.st";
-
-
-    /**
      * 查询改写 + 多问句拆分提示词模板路径
      * 要求同时返回改写后的单条查询和子问题列表
      */
     public static final String QUERY_REWRITE_AND_SPLIT_PROMPT_PATH = "prompt/user-question-rewrite.st";
-
 
     /**
      * 会话标题生成提示词模板路径
@@ -103,14 +90,12 @@ public class RAGConstant {
      */
     public static final String CONVERSATION_TITLE_PROMPT_PATH = "prompt/conversation-title.st";
 
-
     /**
      * 知识资料回答的行内引用规则
      * <p>
      * 仅在 {@code rag.citation.enabled=true} 且存在知识库上下文时，由 Prompt 编排层追加
      */
     public static final String ANSWER_CITATION_RULES_PROMPT_PATH = "prompt/answer-citation-rules.st";
-
 
     // ==================== 上下文格式化模板（单文件多 section） ====================
 

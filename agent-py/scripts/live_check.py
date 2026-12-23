@@ -1,11 +1,13 @@
 """用真实模型走一遍完整流程，看行为和落库，不逐字比对。
 
 被测服务要指向真实模型，并把上下文窗口调小好触发压缩，例如：
-  AGENT_MODEL_URL=https://dashscope.aliyuncs.com AGENT_MEMORY_CONTEXTWINDOWCHARS=20000 scripts/infra.sh agent 9093
-  python -m scripts.live_check http://127.0.0.1:9093
+  AGENT_MODEL_URL=https://dashscope.aliyuncs.com AGENT_MEMORY_CONTEXTWINDOWCHARS=20000 scripts/infra.sh agent 9094
+  scripts/infra.sh java 9194 9094
+  python -m scripts.live_check http://127.0.0.1:9194
 """
 
 import asyncio
+import random
 import sys
 import uuid
 
@@ -90,7 +92,8 @@ async def business(url: str, db: Database) -> None:
     reply, used = await chat.say("我的 iPad 到哪了？")
     check("查询：调用订单或物流工具", {"query_order", "query_logistics"} & set(used), used)
 
-    name = "测" + uuid.uuid4().hex[:4]
+    # 要像真名，审核模型会把乱码似的名字当成注入拦掉
+    name = random.choice("王李张刘陈杨赵黄") + random.choice(["小明", "思雨", "浩然", "子涵", "文博", "雅琴"])
     ask = f"把 MacBook 那单的收货人改成{name}，手机号和地址不变，我确认，直接提交"
     current = "SELECT receiver_name FROM t_order WHERE order_no = %s"
     reply, used = await chat.say(ask, approve=False)

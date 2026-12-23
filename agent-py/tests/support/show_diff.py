@@ -16,7 +16,7 @@ from tests.support.scenarios import REGISTRY, Users
 
 async def main() -> None:
     redis = Redis(**load_settings().redis_params)
-    url = os.environ.get("RAGENT_AGENT_URL", "http://127.0.0.1:9091")
+    url = os.environ.get("RAGENT_AGENT_URL", "http://127.0.0.1:9090")
     users = Users(url, await login(redis, ADMIN), await login(redis, TESTER))
     for name in sys.argv[1:]:
         actual = comparable(json.loads(json.dumps(normalize(await REGISTRY[name](users)))))

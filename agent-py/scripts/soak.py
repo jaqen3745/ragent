@@ -1,6 +1,6 @@
 """并发压测，看锁、连接、内存有没有泄漏。主模型是假的，瓶颈和泄漏都在服务自己身上。
 
-用法：python -m scripts.soak http://127.0.0.1:9091 秒数
+请求打 Java 的 9090，由它转给 9091 的 Python。用法：python -m scripts.soak 秒数 [并发数]
 """
 
 import asyncio
@@ -20,9 +20,8 @@ from tests.support.client import AgentClient
 from tests.support.scenarios import start_long
 from tests.support.scripts import SCENARIOS
 
-WORKERS = 20
-URL, SECONDS = sys.argv[1], int(sys.argv[2])
-PORT = URL.rsplit(":", 1)[1]
+JAVA, PYTHON = 9090, 9091
+SECONDS, WORKERS = int(sys.argv[1]), int(sys.argv[2]) if len(sys.argv) > 2 else 20
 
 
 async def converse(client: AgentClient) -> str:
@@ -50,19 +49,24 @@ async def converse(client: AgentClient) -> str:
     return kind if status == expected and reply.events[-1][0] == "done" else f"{kind} 结局不对: {status}"
 
 
-async def snapshot(redis: Redis, params: dict) -> dict:
-    pid = subprocess.run(["systemctl", "show", "-p", "MainPID", "--value", f"ragent-py-agent-{PORT}"],
+def process(unit: str) -> dict:
+    pid = subprocess.run(["systemctl", "show", "-p", "MainPID", "--value", f"ragent-py-{unit}"],
                          capture_output=True, text=True, check=True).stdout.strip()
     with open(f"/proc/{pid}/status", encoding="utf-8") as f:
-        rss = next(int(line.split()[1]) // 1024 for line in f if line.startswith("VmRSS"))
+        status = dict(line.split(":", 1) for line in f)
     files = subprocess.run(["ls", f"/proc/{pid}/fd"], capture_output=True, text=True, check=True).stdout.count("\n")
+    return {"内存MB": int(status["VmRSS"].split()[0]) // 1024, "线程": int(status["Threads"]), "文件句柄": files}
+
+
+async def snapshot(redis: Redis, params: dict) -> dict:
     async with await psycopg.AsyncConnection.connect(**params) as conn:
         row = await (await conn.execute("SELECT count(*) FROM pg_stat_activity WHERE datname = 'ragent'")).fetchone()
-    locks = [key async for key in redis.scan_iter("ragent:agent:run-*", count=1000)]
+    locks = [key async for key in redis.scan_iter("ragent:agent:*", count=1000) if b"-lock:" in key or b"-permit:" in key]
     tasks = [key async for key in redis.scan_iter("ragent:agent-py:*", count=1000)]
     async with httpx.AsyncClient() as http:
-        running = (await http.get(f"{URL}/healthz")).json()["running"]
-    return {"内存MB": rss, "文件句柄": files, "PG连接": row[0] - 1, "锁": len(locks), "任务键": len(tasks), "运行中": running}
+        running = (await http.get(f"http://127.0.0.1:{PYTHON}/healthz")).json()["running"]
+    return {"Java": process(f"java-{JAVA}"), "Python": process(f"agent-{PYTHON}"), "PG连接": row[0] - 1,
+            "锁": len(locks), "任务键": len(tasks), "运行中": running}
 
 
 async def main() -> None:
@@ -73,7 +77,7 @@ async def main() -> None:
         for user in users:
             await conn.execute("INSERT INTO t_user (id, username, password, role) VALUES (%s, %s, '-', 'user')"
                                " ON CONFLICT DO NOTHING", (user, f"soak-{user}"))
-    clients = [AgentClient(URL, await login(redis, user)) for user in users]
+    clients = [AgentClient(f"http://127.0.0.1:{JAVA}", await login(redis, user)) for user in users]
     outcomes: Counter = Counter()
     deadline = time.monotonic() + SECONDS
 

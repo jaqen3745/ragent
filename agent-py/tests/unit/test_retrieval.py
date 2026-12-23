@@ -180,7 +180,9 @@ def test_unsupported_settings_fail_at_startup(override):
         RetrievalSettings.from_config(load_settings(env={"SPRING_APPLICATION_JSON": override}))
 
 
-@pytest.mark.skipif(not JAVA_PROMPTS.exists(), reason="Java 代码已删除")
-def test_prompts_match_java():
-    for path in PROMPTS.glob("*.st"):
-        assert path.read_text("utf-8") == (JAVA_PROMPTS / path.name).read_text("utf-8"), path.name
+def test_shared_prompts_match_java():
+    """检索的提示词 Workflow 和 /rag/eval 还在用，两边要一致。"""
+    shared = {p.name for p in PROMPTS.glob("*.st")} & {p.name for p in JAVA_PROMPTS.glob("*.st")}
+    assert {"user-question-rewrite.st", "intent-classifier.st"} <= shared
+    for name in shared:
+        assert (PROMPTS / name).read_text("utf-8") == (JAVA_PROMPTS / name).read_text("utf-8"), name

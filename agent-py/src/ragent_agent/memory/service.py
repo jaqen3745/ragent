@@ -9,11 +9,11 @@ from enum import Enum
 
 from redis.asyncio import Redis
 
-from ragent_agent.chat.gate import try_lease
 from ragent_agent.ids import Snowflake
 from ragent_agent.memory.edit import CapacityExceeded, Decision, MemoryEdit, plan_edit
 from ragent_agent.memory.judge import MemoryJudge
 from ragent_agent.memory.limits import MemoryLimits
+from ragent_agent.memory.lock import try_lease
 from ragent_agent.memory.repository import MemoryRepository
 
 log = logging.getLogger(__name__)
