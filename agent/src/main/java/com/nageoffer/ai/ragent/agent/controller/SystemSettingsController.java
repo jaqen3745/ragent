@@ -29,7 +29,6 @@ import com.nageoffer.ai.ragent.framework.convention.Result;
 import com.nageoffer.ai.ragent.framework.web.Results;
 import com.nageoffer.ai.ragent.infra.config.AIModelProperties;
 import com.nageoffer.ai.ragent.rag.config.GraphProperties;
-import com.nageoffer.ai.ragent.rag.config.KeywordProperties;
 import com.nageoffer.ai.ragent.rag.config.RAGConfigProperties;
 import com.nageoffer.ai.ragent.rag.config.RAGDefaultProperties;
 import com.nageoffer.ai.ragent.rag.config.RagStorageProperties;
@@ -58,15 +57,11 @@ public class SystemSettingsController {
     private final AgentTraceProperties agentTraceProperties;
     private final AgentSkillProperties agentSkillProperties;
     private final RagStorageProperties ragStorageProperties;
-    private final KeywordProperties keywordProperties;
     private final GraphProperties graphProperties;
     private final RAGDefaultProperties ragDefaultProperties;
     private final RAGConfigProperties ragConfigProperties;
     private final SearchChannelProperties searchChannelProperties;
     private final AIModelProperties aiModelProperties;
-
-    @Value("${rag.vector.type:milvus}")
-    private String vectorType;
 
     @Value("${spring.servlet.multipart.max-file-size:50MB}")
     private DataSize maxFileSize;
@@ -110,16 +105,6 @@ public class SystemSettingsController {
     private BackendSettings toBackendSettings() {
         return BackendSettings.builder()
                 .storage(toStorageBackend(ragStorageProperties))
-                .vector(BackendSettings.VectorBackend.builder()
-                        .type(vectorType)
-                        .build())
-                .keyword(BackendSettings.KeywordBackend.builder()
-                        .type(keywordProperties.getType())
-                        .uris(keywordProperties.getEs().getUris())
-                        .index(keywordProperties.getEs().getIndex())
-                        .analyzer(keywordProperties.getEs().getAnalyzer())
-                        .searchAnalyzer(keywordProperties.getEs().getSearchAnalyzer())
-                        .build())
                 .graph(BackendSettings.GraphBackend.builder()
                         .type(graphProperties.getType())
                         .baseUrl(graphProperties.getLightrag().getBaseUrl())
@@ -172,10 +157,6 @@ public class SystemSettingsController {
                         .vector(SearchSettings.Channel.builder()
                                 .enabled(channels.getVector().isEnabled())
                                 .weight(weights.getVector())
-                                .build())
-                        .keyword(SearchSettings.Channel.builder()
-                                .enabled(channels.getKeyword().isEnabled())
-                                .weight(weights.getKeyword())
                                 .build())
                         .graph(SearchSettings.Channel.builder()
                                 .enabled(channels.getGraph().isEnabled())

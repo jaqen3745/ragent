@@ -21,7 +21,7 @@ docker compose -f langfuse-stack-v4.compose.yaml up -d
 | langfuse-redis | 128 MB | 无 | BullMQ 队列，内部数据上限 96 MB |
 | langfuse-minio | 256 MB | 无 | 摄取事件与媒体的对象存储 |
 
-**只发布 3000 一个端口。** 上游编排会把 minio 映到宿主机 9090、ClickHouse 映到 9000/8123、Postgres 映到 5432、Redis 映到 6379，这几个在本项目里全部撞车（9090 是应用自身、9000/9001 是 milvus 栈的 rustfs、5432/6379 是应用的库）。这里把这些 `ports` 整段删掉了，容器之间走 `langfuse-net` 内部 DNS，不需要任何宿主机端口。
+**只发布 3000 一个端口。** 上游编排会把 minio 映到宿主机 9090、ClickHouse 映到 9000/8123、Postgres 映到 5432、Redis 映到 6379，这几个在本项目里全部撞车（9090 是应用自身、9000/9001 是 rustfs、5432/6379 是应用的库）。这里把这些 `ports` 整段删掉了，容器之间走 `langfuse-net` 内部 DNS，不需要任何宿主机端口。
 
 注意「绑 `127.0.0.1` 就不算占用」是错的，`127.0.0.1:5432:5432` 照样会和应用的 Postgres 抢端口，所以是删而不是改绑定。
 

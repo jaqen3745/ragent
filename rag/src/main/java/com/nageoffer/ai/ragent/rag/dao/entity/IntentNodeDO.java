@@ -80,7 +80,7 @@ public class IntentNodeDO {
     private String examples;
 
     /**
-     * Milvus Collection 名称（仅对 kind=0 有意义）
+     * Collection 名称，向量和存储目录按它区分知识库（仅对 kind=0 有意义）
      */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String collectionName;

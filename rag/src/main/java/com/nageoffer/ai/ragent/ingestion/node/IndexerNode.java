@@ -28,9 +28,6 @@ import com.nageoffer.ai.ragent.ingestion.domain.pipeline.NodeConfig;
 import com.nageoffer.ai.ragent.ingestion.domain.result.NodeResult;
 import com.nageoffer.ai.ragent.ingestion.domain.settings.IndexerSettings;
 import com.nageoffer.ai.ragent.rag.config.RAGDefaultProperties;
-import com.nageoffer.ai.ragent.rag.core.vector.VectorSpaceId;
-import com.nageoffer.ai.ragent.rag.core.vector.VectorSpaceSpec;
-import com.nageoffer.ai.ragent.rag.core.vector.VectorStoreAdmin;
 import com.nageoffer.ai.ragent.rag.core.vector.VectorStoreService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -52,16 +49,13 @@ import java.util.Map;
 public class IndexerNode implements IngestionNode {
 
     private final ObjectMapper objectMapper;
-    private final VectorStoreAdmin vectorStoreAdmin;
     private final VectorStoreService vectorStoreService;
     private final RAGDefaultProperties ragDefaultProperties;
 
     public IndexerNode(ObjectMapper objectMapper,
-                       VectorStoreAdmin vectorStoreAdmin,
                        VectorStoreService vectorStoreService,
                        RAGDefaultProperties ragDefaultProperties) {
         this.objectMapper = objectMapper;
-        this.vectorStoreAdmin = vectorStoreAdmin;
         this.vectorStoreService = vectorStoreService;
         this.ragDefaultProperties = ragDefaultProperties;
     }
@@ -91,7 +85,6 @@ public class IndexerNode implements IngestionNode {
             return NodeResult.ok("已准备 " + enriched.size() + " 个分块（向量写入由调用方统一完成）");
         }
 
-        ensureVectorSpace(partition);
         vectorStoreService.indexDocumentChunks(partition, context.getTaskId(), enriched);
         log.info("向量写入成功，集合={}，行数={}", partition, enriched.size());
         return NodeResult.ok("已写入 " + enriched.size() + " 个分块到集合 " + partition);
@@ -155,16 +148,5 @@ public class IndexerNode implements IngestionNode {
         if (StringUtils.hasText(value)) {
             map.put(key, value);
         }
-    }
-
-    private void ensureVectorSpace(String partition) {
-        VectorSpaceId spaceId = VectorSpaceId.builder().logicalName(partition).build();
-        if (vectorStoreAdmin.vectorSpaceExists(spaceId)) {
-            return;
-        }
-        vectorStoreAdmin.ensureVectorSpace(VectorSpaceSpec.builder()
-                .spaceId(spaceId)
-                .remark("RAG向量存储空间")
-                .build());
     }
 }

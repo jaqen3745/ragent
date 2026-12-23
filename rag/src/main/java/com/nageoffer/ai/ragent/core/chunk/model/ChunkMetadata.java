@@ -29,8 +29,8 @@ import java.util.Map;
 /**
  * 块的结构化元数据
  * <p>
- * {@link #toMap()} 是全系统唯一的元数据序列化点，关系库、向量库、关键词索引、图库全部调它，新增字段只改这一处；
- * 键名统一 snake_case，与向量库 metadata 及 ES 索引字段一致，文档级键（{@code doc_id} / {@code chunk_index}）
+ * {@link #toMap()} 是全系统唯一的元数据序列化点，关系库、向量库、图库全部调它，新增字段只改这一处；
+ * 键名统一 snake_case，与向量库 metadata 一致，文档级键（{@code doc_id} / {@code chunk_index}）
  * 不是块的内在属性，由各 sink 自己补
  *
  * @param outlinePath 章节层级路径，Excel 的 sheet 名亦走这里
@@ -75,7 +75,7 @@ public record ChunkMetadata(
     }
 
     /**
-     * 序列化为各索引后端通用的扁平 Map：空值一律不写入，向量库 JSONB 与 ES 文档都按需读键
+     * 序列化为扁平 Map：空值一律不写入，向量库 JSONB 按需读键
      */
     public Map<String, Object> toMap() {
         Map<String, Object> map = new LinkedHashMap<>();

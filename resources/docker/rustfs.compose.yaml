@@ -1,0 +1,37 @@
+# 应用的对象存储，存知识库原始文档和图片。
+# 原来和 Milvus 放在一份编排里，数据卷叫 milvus-stack_rustfs-data；要沿用旧数据，把下面的 volumes 改成：
+#   rustfs-data:
+#     external: true
+#     name: milvus-stack_rustfs-data
+name: rustfs
+
+services:
+  rustfs:
+    container_name: rustfs
+    image: rustfs/rustfs:1.0.0-alpha.72
+    command:
+      - "--address"
+      - ":9000"
+      - "--console-enable"
+      - "--access-key"
+      - "rustfsadmin"
+      - "--secret-key"
+      - "rustfsadmin"
+      - "/data"
+    environment:
+      - RUSTFS_ACCESS_KEY=rustfsadmin
+      - RUSTFS_SECRET_KEY=rustfsadmin
+      - RUSTFS_CONSOLE_ENABLE=true
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - rustfs-data:/data
+    healthcheck:
+      test: ["CMD", "sh", "-c", "wget -qO- http://localhost:9000/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+volumes:
+  rustfs-data:

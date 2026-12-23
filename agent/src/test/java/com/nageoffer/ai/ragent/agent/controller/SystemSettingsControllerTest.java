@@ -24,7 +24,6 @@ import com.nageoffer.ai.ragent.agent.skill.AgentSkillProperties;
 import com.nageoffer.ai.ragent.agent.trace.AgentTraceProperties;
 import com.nageoffer.ai.ragent.infra.config.AIModelProperties;
 import com.nageoffer.ai.ragent.rag.config.GraphProperties;
-import com.nageoffer.ai.ragent.rag.config.KeywordProperties;
 import com.nageoffer.ai.ragent.rag.config.RAGConfigProperties;
 import com.nageoffer.ai.ragent.rag.config.RAGDefaultProperties;
 import com.nageoffer.ai.ragent.rag.config.RagStorageProperties;
@@ -53,8 +52,7 @@ class SystemSettingsControllerTest {
     private ApplicationContextRunner context() {
         return new ApplicationContextRunner()
                 .withInitializer(ctx -> ctx.getBeanFactory().setConversionService(new ApplicationConversionService()))
-                .withPropertyValues("rag.vector.type=pg",
-                        "spring.servlet.multipart.max-file-size=20MB",
+                .withPropertyValues("spring.servlet.multipart.max-file-size=20MB",
                         "spring.servlet.multipart.max-request-size=40MB")
                 .withUserConfiguration(SystemSettingsController.class)
                 .withBean(AgentProperties.class, () -> agent)
@@ -62,7 +60,6 @@ class SystemSettingsControllerTest {
                 .withBean(AgentTraceProperties.class, () -> trace)
                 .withBean(AgentSkillProperties.class, () -> skill)
                 .withBean(RagStorageProperties.class, RagStorageProperties::new)
-                .withBean(KeywordProperties.class, KeywordProperties::new)
                 .withBean(GraphProperties.class, GraphProperties::new)
                 .withBean(RAGDefaultProperties.class, RAGDefaultProperties::new)
                 .withBean(RAGConfigProperties.class, RAGConfigProperties::new)
@@ -78,7 +75,7 @@ class SystemSettingsControllerTest {
             var mvc = MockMvcBuilders.standaloneSetup(controller).build();
             mvc.perform(get("/system/settings"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.backends.vector.type").value("pg"))
+                    .andExpect(jsonPath("$.data.backends.storage.type").value("s3"))
                     .andExpect(jsonPath("$.data.upload.maxFileSize").value(20 * 1024 * 1024))
                     .andExpect(jsonPath("$.data.rag.search").isMap());
         });

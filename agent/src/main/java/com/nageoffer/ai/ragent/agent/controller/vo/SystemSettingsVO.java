@@ -62,14 +62,12 @@ public class SystemSettingsVO {
     }
 
     /**
-     * 后端组件选型，对应 yaml 里 rag.storage/vector/keyword/graph 四个 type 开关
+     * 可切换的后端组件，对应 yaml 里 rag.storage 和 rag.graph 的 type 开关
      */
     @Data
     @Builder
     public static class BackendSettings {
         private StorageBackend storage;
-        private VectorBackend vector;
-        private KeywordBackend keyword;
         private GraphBackend graph;
 
         @Data
@@ -85,30 +83,6 @@ public class SystemSettingsVO {
             private String endpoint;
             private String publicUrl;
             private String region;
-        }
-
-        @Data
-        @Builder
-        public static class VectorBackend {
-
-            /**
-             * pg / milvus
-             */
-            private String type;
-        }
-
-        @Data
-        @Builder
-        public static class KeywordBackend {
-
-            /**
-             * none / es，es 连接信息仅 type=es 时有意义
-             */
-            private String type;
-            private String uris;
-            private String index;
-            private String analyzer;
-            private String searchAnalyzer;
         }
 
         @Data
@@ -178,7 +152,6 @@ public class SystemSettingsVO {
         public static class ChannelSettings {
             private Long timeoutMs;
             private Channel vector;
-            private Channel keyword;
             private Channel graph;
             private WebSearchChannel webSearch;
         }

@@ -47,7 +47,7 @@ public class SearchChannelProperties implements InitializingBean {
 
     /**
      * 每通道召回条数（检索预算的 recallBudget 段）
-     * 各通道（向量意图路 / 关键词 / 图谱）统一按此绝对值召回候选，交由下游 RRF+Rerank 收窄
+     * 各通道（向量 / 图谱）统一按此绝对值召回候选，交由下游 RRF+Rerank 收窄
      * 须 ≥ defaultTopK（漏斗单调，启动校验）；<=0 时回退 defaultTopK 作兜底守卫
      */
     private int recallBudget = 20;
@@ -148,7 +148,7 @@ public class SearchChannelProperties implements InitializingBean {
     /**
      * 检索作用域：本次请求收窄到命中库还是退化为全库，以及给未命中库留多少保底名额
      * <p>
-     * 请求级策略而非通道参数——三条通道读同一份，关掉任一通道都不影响其余通道的作用域判定
+     * 请求级策略而非通道参数——各通道读同一份，关掉任一通道都不影响其余通道的作用域判定
      */
     @Data
     public static class Scope {
@@ -192,11 +192,6 @@ public class SearchChannelProperties implements InitializingBean {
         private Vector vector = new Vector();
 
         /**
-         * 关键词检索配置
-         */
-        private Keyword keyword = new Keyword();
-
-        /**
          * 联网检索配置（You.com Search）
          */
         private WebSearch webSearch = new WebSearch();
@@ -215,16 +210,6 @@ public class SearchChannelProperties implements InitializingBean {
          * 一条向量通道一个总开关；关闭即全站无向量召回
          */
         private boolean enabled = true;
-    }
-
-    @Data
-    public static class Keyword {
-
-        /**
-         * 是否启用
-         * 仅当 rag.keyword.type != none（存在关键词检索实现）时才会真正生效
-         */
-        private boolean enabled = false;
     }
 
     @Data
@@ -311,11 +296,6 @@ public class SearchChannelProperties implements InitializingBean {
          * 向量模态最可信；意图定向与全局同属这一条通道，共用一个权重
          */
         private double vector = 1.0;
-
-        /**
-         * 关键词（BM25）权重
-         */
-        private double keyword = 1.0;
 
         /**
          * 图谱权重

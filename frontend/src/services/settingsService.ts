@@ -11,16 +11,6 @@ export interface SystemSettings {
       publicUrl?: string | null;
       region?: string | null;
     };
-    vector: {
-      type: string;
-    };
-    keyword: {
-      type: string;
-      uris?: string | null;
-      index?: string | null;
-      analyzer?: string | null;
-      searchAnalyzer?: string | null;
-    };
     graph: {
       type: string;
       baseUrl?: string | null;
@@ -49,7 +39,6 @@ export interface SystemSettings {
       channels: {
         timeoutMs: number;
         vector: RetrievalChannel;
-        keyword: RetrievalChannel;
         graph: RetrievalChannel;
         webSearch: RetrievalChannel & {
           count: number;

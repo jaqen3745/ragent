@@ -3259,7 +3259,7 @@ textarea {
   }
 
   .admin-layout .settings-arch-grid {
-    @apply grid gap-3 sm:grid-cols-2 xl:grid-cols-4;
+    @apply grid gap-3 sm:grid-cols-2 xl:grid-cols-3;
   }
 
   .admin-layout .settings-arch-card {

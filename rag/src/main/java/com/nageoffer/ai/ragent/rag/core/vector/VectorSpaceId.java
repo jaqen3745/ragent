@@ -36,7 +36,7 @@ public class VectorSpaceId {
 
     /**
      * 可选：命名空间 / 数据库 / 索引前缀 等
-     * 例如：milvus database / ES 索引前缀
+     * pgvector 用不到，保留给接口兼容
      */
     String namespace;
 }

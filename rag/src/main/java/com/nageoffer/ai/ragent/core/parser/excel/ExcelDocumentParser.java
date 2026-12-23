@@ -121,7 +121,7 @@ public class ExcelDocumentParser implements DocumentParser {
      * 规范化 sheet 为单张表，产出 0 或 2 个 Block
      * <p>
      * sheet 名走 {@code HeadingBlock} 而不是自建一套上下文字段：H1 的顶级重置语义正好是 sheet 之间的关系，
-     * 交给 {@code HeadingHandler} 维护 outlinePath 后，sheet 名自然落到向量文本前缀、outline 列与 ES outline 字段
+     * 交给 {@code HeadingHandler} 维护 outlinePath 后，sheet 名自然落到向量文本前缀和 outline 列
      */
     private List<Block> buildSheetBlocks(Sheet sheet, String sourceFile, int headerRows,
                                          DataFormatter formatter, FormulaEvaluator evaluator) {

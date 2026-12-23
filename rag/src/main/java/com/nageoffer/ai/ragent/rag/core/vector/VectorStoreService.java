@@ -67,4 +67,11 @@ public interface VectorStoreService {
      * @param chunkIds       chunk 唯一标识列表
      */
     void deleteChunksByIds(String collectionName, List<String> chunkIds);
+
+    /**
+     * 删除一个知识库的全部向量，删知识库时兜底用，幂等
+     *
+     * @param collectionName 向量空间名称（知识库 collectionName）
+     */
+    void deleteCollection(String collectionName);
 }

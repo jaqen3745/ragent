@@ -40,9 +40,6 @@ import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import com.nageoffer.ai.ragent.framework.exception.ServiceException;
 import com.nageoffer.ai.ragent.framework.mq.producer.MessageQueueProducer;
 import com.nageoffer.ai.ragent.knowledge.mq.event.KnowledgeBaseCleanupEvent;
-import com.nageoffer.ai.ragent.rag.core.vector.VectorSpaceId;
-import com.nageoffer.ai.ragent.rag.core.vector.VectorSpaceSpec;
-import com.nageoffer.ai.ragent.rag.core.vector.VectorStoreAdmin;
 import com.nageoffer.ai.ragent.rag.service.FileStorageService;
 import com.nageoffer.ai.ragent.knowledge.service.KnowledgeBaseService;
 import lombok.RequiredArgsConstructor;
@@ -65,7 +62,6 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
 
     private final KnowledgeBaseMapper knowledgeBaseMapper;
     private final KnowledgeDocumentMapper knowledgeDocumentMapper;
-    private final VectorStoreAdmin vectorStoreAdmin;
     private final FileStorageService fileStorageService;
     private final MessageQueueProducer messageQueueProducer;
     private final BizChangeLogContext bizChangeLogContext;
@@ -119,14 +115,6 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
 
         // 在全局知识库桶下建立该知识库目录（幂等），collectionName 即目录名
         fileStorageService.createKnowledgeSpace(requestParam.getCollectionName());
-
-        VectorSpaceSpec spaceSpec = VectorSpaceSpec.builder()
-                .spaceId(VectorSpaceId.builder()
-                        .logicalName(requestParam.getCollectionName())
-                        .build())
-                .remark(requestParam.getName())
-                .build();
-        vectorStoreAdmin.ensureVectorSpace(spaceSpec);
 
         bizChangeLogContext.put(String.valueOf(kbDO.getId()), null, kbDO);
         return String.valueOf(kbDO.getId());
@@ -248,7 +236,7 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
                 .operator(operator)
                 .build();
 
-        // 事务消息：本地事务软删知识库，提交后由消费者异步回收底层物理资源（Milvus collection / bucket / 残留向量）
+        // 事务消息：本地事务软删知识库，提交后由消费者异步回收底层物理资源（存储目录 / 残留向量 / 图谱）
         messageQueueProducer.sendInTransaction(
                 cleanupTopic,
                 kbId,
