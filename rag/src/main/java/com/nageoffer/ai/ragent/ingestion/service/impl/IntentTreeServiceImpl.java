@@ -38,7 +38,6 @@ import com.nageoffer.ai.ragent.rag.enums.IntentLevel;
 import com.nageoffer.ai.ragent.framework.context.UserContext;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import com.nageoffer.ai.ragent.framework.exception.ServiceException;
-import com.nageoffer.ai.ragent.rag.core.intent.IntentTreeCacheManager;
 import com.nageoffer.ai.ragent.ingestion.service.IntentTreeService;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.collections4.CollectionUtils;
@@ -62,7 +61,6 @@ public class IntentTreeServiceImpl implements IntentTreeService {
 
     private final IntentNodeMapper intentNodeMapper;
     private final KnowledgeBaseMapper knowledgeBaseMapper;
-    private final IntentTreeCacheManager intentTreeCacheManager;
     private final BizChangeLogContext bizChangeLogContext;
 
     private static final Gson GSON = new Gson();
@@ -172,9 +170,6 @@ public class IntentTreeServiceImpl implements IntentTreeService {
 
         intentNodeMapper.insert(node);
 
-        // 清除Redis缓存，下次读取时会重新从数据库加载
-        intentTreeCacheManager.clearIntentTreeCache();
-
         bizChangeLogContext.put(String.valueOf(node.getId()), null, node);
         return String.valueOf(node.getId());
     }
@@ -266,8 +261,6 @@ public class IntentTreeServiceImpl implements IntentTreeService {
         node.setUpdateBy(UserContext.getUsername());
         intentNodeMapper.updateById(node);
 
-        // 清除Redis缓存，下次读取时会重新从数据库加载
-        intentTreeCacheManager.clearIntentTreeCache();
         bizChangeLogContext.put(id, before, intentNodeMapper.selectById(id));
     }
 
@@ -289,8 +282,6 @@ public class IntentTreeServiceImpl implements IntentTreeService {
         IntentNodeDO before = BeanUtil.copyProperties(node, IntentNodeDO.class);
         intentNodeMapper.deleteById(id);
 
-        // 清除Redis缓存，下次读取时会重新从数据库加载
-        intentTreeCacheManager.clearIntentTreeCache();
         bizChangeLogContext.put(id, before, null);
     }
 
@@ -314,7 +305,6 @@ public class IntentTreeServiceImpl implements IntentTreeService {
             node.setUpdateBy(operator);
         });
         intentNodeMapper.updateById(targetNodes);
-        intentTreeCacheManager.clearIntentTreeCache();
         bizChangeLogContext.put("BATCH", before, targetNodes);
     }
 
@@ -356,7 +346,6 @@ public class IntentTreeServiceImpl implements IntentTreeService {
             node.setUpdateBy(operator);
         });
         intentNodeMapper.updateById(targetNodes);
-        intentTreeCacheManager.clearIntentTreeCache();
         bizChangeLogContext.put("BATCH", before, targetNodes);
     }
 
@@ -405,7 +394,6 @@ public class IntentTreeServiceImpl implements IntentTreeService {
             }
         }
         intentNodeMapper.deleteByIds(targetIdSet);
-        intentTreeCacheManager.clearIntentTreeCache();
         bizChangeLogContext.put("BATCH", before, null);
     }
 

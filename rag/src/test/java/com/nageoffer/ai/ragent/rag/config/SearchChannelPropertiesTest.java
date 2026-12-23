@@ -17,7 +17,6 @@
 
 package com.nageoffer.ai.ragent.rag.config;
 
-import com.nageoffer.ai.ragent.rag.constant.RAGConstant;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -77,10 +76,10 @@ class SearchChannelPropertiesTest {
     @DisplayName("minIntentScore 低于上游意图过滤下限时不会生效，启动即抛")
     void minIntentScoreBelowUpstreamGateThrows() {
         SearchChannelProperties props = new SearchChannelProperties();
-        props.getScope().setMinIntentScore(RAGConstant.INTENT_MIN_SCORE - 0.05);
+        props.getScope().setMinIntentScore(0.3);
         assertThrows(IllegalStateException.class, props::afterPropertiesSet);
 
-        props.getScope().setMinIntentScore(RAGConstant.INTENT_MIN_SCORE);
+        props.getScope().setMinIntentScore(0.35);
         assertDoesNotThrow(props::afterPropertiesSet, "等于下限时该配置仍有意义，不应拦截");
     }
 

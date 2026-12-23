@@ -123,7 +123,7 @@ class ChatRequestThinkingParamTest {
     void kimiShouldDropFixedSamplingParams() {
         ChatRequest request = request(Boolean.FALSE);
         request.setTopP(0.8D);
-        JsonObject body = new KimiChatClient().buildRequestBody(request, target(), false);
+        JsonObject body = new KimiChatClient().buildRequestBody(request, target());
         assertFalse(body.has("temperature"));
         assertFalse(body.has("top_p"));
     }
@@ -169,24 +169,8 @@ class ChatRequestThinkingParamTest {
             public String chat(ChatRequest request, ModelTarget target) {
                 return doChat(request, target);
             }
-
-            @Override
-            public StreamCancellationHandle streamChat(ChatRequest request, StreamCallback callback, ModelTarget target) {
-                return doStreamChat(request, callback, target);
-            }
         };
         assertFalse(buildBody(client, Boolean.TRUE).has(FIELD));
-    }
-
-    /**
-     * 流式与同步共用请求体构建，思考字段不应因 stream 标志而变化
-     */
-    @Test
-    void streamBodyShouldFollowSameThinkingRule() {
-        JsonObject bailian = new BaiLianChatClient().buildRequestBody(request(Boolean.TRUE), target(), true);
-        assertTrue(bailian.has(FIELD));
-        assertTrue(bailian.get("stream").getAsBoolean());
-        assertFalse(new AIHubMixChatClient().buildRequestBody(request(Boolean.TRUE), target(), true).has(FIELD));
     }
 
     /**
@@ -207,16 +191,16 @@ class ChatRequestThinkingParamTest {
         ChatRequest request = request(false);
         request.setResponseFormat(Map.of("type", "json_schema", "json_schema", Map.of("strict", true)));
 
-        assertFalse(client.buildRequestBody(request, target, false).has("response_format"));
+        assertFalse(client.buildRequestBody(request, target).has("response_format"));
         target.candidate().setSupportsJsonSchema(true);
-        JsonObject format = client.buildRequestBody(request, target, false).getAsJsonObject("response_format");
+        JsonObject format = client.buildRequestBody(request, target).getAsJsonObject("response_format");
         assertEquals("json_schema", format.get("type").getAsString());
         assertTrue(format.getAsJsonObject("json_schema").get("strict").getAsBoolean());
-        assertFalse(client.buildRequestBody(request(false), target, false).has("response_format"));
+        assertFalse(client.buildRequestBody(request(false), target).has("response_format"));
     }
 
     private JsonObject buildBody(AbstractOpenAIStyleChatClient client, Boolean thinking) {
-        return client.buildRequestBody(request(thinking), target(), false);
+        return client.buildRequestBody(request(thinking), target());
     }
 
     private String thinkingType(JsonObject body) {

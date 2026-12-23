@@ -369,14 +369,13 @@ html.dark *::-webkit-scrollbar-thumb:hover {
   }
 
   /*
-   * 以下整段纵向余量只属于 Agent 分支，所以每条都挂在 .dashboard-page--agent 上：
-   * 这一分支的四层是照着"一屏放得下"配的高，屏幕比一屏高时余量全落在页底，
+   * 以下整段是概览页的纵向余量分配，每条都挂在 .dashboard-page--agent 上：
+   * 这一页的四层是照着"一屏放得下"配的高，屏幕比一屏高时余量全落在页底，
    * 1936×1334 的外接屏上是 349px、占屏 26% 的死区，而卡片高度本来就是内容定的，不会自己长。
    * admin-content → dashboard-page--agent → dashboard-stack → 两层分栏的链把余量一路交下去，
    * 每一环都是 flex-shrink 0 加 flex-basis auto：只在有余量时长，永远不压到自然高度以下，
    * 内容比屏幕高的那些档（窄屏单列）照旧滚动。
-   * Workflow 分支一条也拿不到——它的层自己不认 flex-grow，链只要搭上去就变成在层内攒余量，
-   * 页尾那行会被推低几十到几百像素。别的后台页也不受影响，仍是内容有多高页面就多高
+   * 别的后台页不受影响，仍是内容有多高页面就多高
    */
   .admin-layout .admin-main:has(.dashboard-page--agent) .admin-content {
     @apply flex flex-col;
@@ -397,8 +396,7 @@ html.dark *::-webkit-scrollbar-thumb:hover {
    * 图区吃掉卡内剩下的高：140 是这个盒子的下限，
    * 图本身由 fillHeight 铺满它——图是无条件绝对定位的，所以定位祖先与这个下限必须全档都在，
    * 只写进宽档会让窄档的图区塌成 0 高、图跑去贴更外层的定位祖先。
-   * 图也因此不把自己的高算进卡的内容高，否则"量到多高就画多高"会反过来把卡再撑高一轮。
-   * 这个盒子只在 Agent 分支存在（TrafficCard 的 plotFill），Workflow 那边图高照旧写死
+   * 图也因此不把自己的高算进卡的内容高，否则"量到多高就画多高"会反过来把卡再撑高一轮
    */
   .dashboard-page--agent .dashboard-traffic-plot {
     @apply relative;
@@ -434,13 +432,12 @@ html.dark *::-webkit-scrollbar-thumb:hover {
   }
 
   /*
-   * 以下整段只服务 Agent 分支，容器上下文也只开在它的页根上：
-   * 这一分支的栅格按内容列宽断，不按视口断。内容列 = 视口 − 256（左栏）− 64（admin-content 的 px-8），
+   * 以下整段只服务概览页，容器上下文也只开在它的页根上：
+   * 这一页的栅格按内容列宽断，不按视口断。内容列 = 视口 − 256（左栏）− 64（admin-content 的 px-8），
    * 视口断点看不见这 320 的差，更看不见左栏收起后还回来的 192：1180 视口收起侧栏后内容列有 1116px，
    * 却仍按视口塌成单列，比 1280 视口展开时 1024px 的双列还宽 92px。
    * 每一档的门槛都是对应视口断点换算成内容列宽后再低一档，让出滚动条占掉的 17px，
-   * ≥1280 视口的排布因此与视口断点一致，收起侧栏与 1180~1279 这段也不白扔宽度。
-   * Workflow 分支不开这个上下文、也没有一条选择器落进来，它的栅格仍是 Tailwind 的视口断点
+   * ≥1280 视口的排布因此与视口断点一致，收起侧栏与 1180~1279 这段也不白扔宽度
    */
   .admin-layout .admin-page.dashboard-page--agent {
     container: dashboard / inline-size;
@@ -2800,10 +2797,6 @@ html.dark *::-webkit-scrollbar-thumb:hover {
   }
 
   /* 已填写但当前架构读不到的槽位数，完整说明在 title 里 */
-  .admin-layout .agent-card__pending {
-    @apply cursor-default rounded bg-slate-200 px-1 text-[10px] font-medium leading-4 text-slate-600;
-  }
-
   .admin-layout .agent-card--skeleton {
     @apply animate-pulse border-slate-100 bg-slate-100 shadow-none;
   }
@@ -2850,10 +2843,6 @@ html.dark *::-webkit-scrollbar-thumb:hover {
     @apply space-y-0.5;
   }
 
-  .admin-layout .agent-prompt-rail__group-title {
-    @apply px-2.5 pb-1 text-[11px] font-semibold tracking-wide text-slate-400;
-  }
-
   .admin-layout .agent-prompt-rail__item {
     @apply flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] text-slate-600 transition-colors hover:bg-slate-100;
   }
@@ -2868,26 +2857,6 @@ html.dark *::-webkit-scrollbar-thumb:hover {
 
   .admin-layout .agent-prompt-rail__fallback {
     @apply shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-400;
-  }
-
-  .admin-layout .agent-prompt-rail__legend {
-    @apply mt-auto space-y-1.5 border-t border-slate-100 px-2.5 pt-3 text-[11px] text-slate-400;
-  }
-
-  .admin-layout .agent-prompt-rail__legend > span {
-    @apply flex items-center gap-2;
-  }
-
-  .admin-layout .agent-prompt-dot {
-    @apply h-1.5 w-1.5 shrink-0 rounded-full;
-  }
-
-  .admin-layout .agent-prompt-dot--on {
-    @apply bg-emerald-500;
-  }
-
-  .admin-layout .agent-prompt-dot--off {
-    @apply bg-slate-300;
   }
 
   .admin-layout .agent-prompt-pane {
@@ -3290,7 +3259,7 @@ textarea {
   }
 
   .admin-layout .settings-arch-grid {
-    @apply grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5;
+    @apply grid gap-3 sm:grid-cols-2 xl:grid-cols-4;
   }
 
   .admin-layout .settings-arch-card {

@@ -30,14 +30,9 @@ import com.nageoffer.ai.ragent.framework.web.Results;
 import com.nageoffer.ai.ragent.infra.config.AIModelProperties;
 import com.nageoffer.ai.ragent.rag.config.GraphProperties;
 import com.nageoffer.ai.ragent.rag.config.KeywordProperties;
-import com.nageoffer.ai.ragent.rag.config.MemoryProperties;
-import com.nageoffer.ai.ragent.rag.config.OrchestrationMode;
-import com.nageoffer.ai.ragent.rag.config.OrchestrationProperties;
 import com.nageoffer.ai.ragent.rag.config.RAGConfigProperties;
 import com.nageoffer.ai.ragent.rag.config.RAGDefaultProperties;
-import com.nageoffer.ai.ragent.rag.config.RAGRateLimitProperties;
 import com.nageoffer.ai.ragent.rag.config.RagStorageProperties;
-import com.nageoffer.ai.ragent.rag.config.RagTraceProperties;
 import com.nageoffer.ai.ragent.rag.config.SearchChannelProperties;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -48,12 +43,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * 系统配置只读入口，两种引擎模式下均可查询
+ * 系统配置只读入口
  */
 @RestController
 @RequiredArgsConstructor
@@ -63,16 +57,12 @@ public class SystemSettingsController {
     private final AgentMemoryProperties agentMemoryProperties;
     private final AgentTraceProperties agentTraceProperties;
     private final AgentSkillProperties agentSkillProperties;
-    private final OrchestrationProperties orchestrationProperties;
     private final RagStorageProperties ragStorageProperties;
     private final KeywordProperties keywordProperties;
     private final GraphProperties graphProperties;
     private final RAGDefaultProperties ragDefaultProperties;
     private final RAGConfigProperties ragConfigProperties;
-    private final RagTraceProperties ragTraceProperties;
     private final SearchChannelProperties searchChannelProperties;
-    private final RAGRateLimitProperties ragRateLimitProperties;
-    private final MemoryProperties memoryProperties;
     private final AIModelProperties aiModelProperties;
 
     @Value("${rag.vector.type:milvus}")
@@ -85,15 +75,12 @@ public class SystemSettingsController {
     private DataSize maxRequestSize;
 
     /**
-     * 汇总已绑定配置，Agent 专属参数仅在该引擎启用时返回
+     * 汇总已绑定配置。agent-py 读的是同一份 application.yaml，所以这里显示的值就是它用的值
      */
     @GetMapping("/system/settings")
     public Result<SystemSettingsVO> settings() {
         SystemSettingsVO response = SystemSettingsVO.builder()
-                .engine(SystemSettingsVO.EngineSettings.builder()
-                        .type(orchestrationProperties.getMode().name().toLowerCase(Locale.ROOT))
-                        .build())
-                .agent(orchestrationProperties.getMode() == OrchestrationMode.AGENT ? toAgentSettings() : null)
+                .agent(toAgentSettings())
                 .backends(toBackendSettings())
                 .rag(toRagSettings())
                 .ai(toAISettings(aiModelProperties))
@@ -111,6 +98,7 @@ public class SystemSettingsController {
                         agentProperties.getChat().getModel(), agentProperties.getChat().getReasoningEffort()),
                 agentProperties.getMaxIters(), agentProperties.getMaxRetries(),
                 agentProperties.getSseTimeoutMs(), agentProperties.getMaxConcurrentRunsPerUser(),
+                agentProperties.getMaxConcurrentRuns(),
                 new SystemSettingsVO.AgentMemory(agentMemoryProperties.getContextWindowChars(),
                         agentMemoryProperties.isSummaryEnabled(), agentMemoryProperties.isLongTermEnabled(),
                         List.copyOf(agentMemoryProperties.getEvictableTools()),
@@ -159,32 +147,12 @@ public class SystemSettingsController {
                         .collectionName(ragDefaultProperties.getCollectionName())
                         .dimension(ragDefaultProperties.getDimension())
                         .metricType(ragDefaultProperties.getMetricType())
-                        .sseTimeoutMs(ragDefaultProperties.getSseTimeoutMs())
                         .build())
                 .features(SystemSettingsVO.FeatureSettings.builder()
                         .queryRewrite(ragConfigProperties.getQueryRewriteEnabled())
                         .rerank(ragConfigProperties.getRerankEnabled())
-                        .citation(ragConfigProperties.getCitationEnabled())
-                        .contextEnrich(ragConfigProperties.getContextEnrichEnabled())
-                        .trace(ragTraceProperties.isEnabled())
                         .build())
                 .search(toSearchSettings(searchChannelProperties))
-                .rateLimit(SystemSettingsVO.RateLimitSettings.builder()
-                        .global(SystemSettingsVO.GlobalRateLimit.builder()
-                                .enabled(ragRateLimitProperties.getGlobalEnabled())
-                                .maxConcurrent(ragRateLimitProperties.getGlobalMaxConcurrent())
-                                .maxWaitSeconds(ragRateLimitProperties.getGlobalMaxWaitSeconds())
-                                .leaseSeconds(ragRateLimitProperties.getGlobalLeaseSeconds())
-                                .pollIntervalMs(ragRateLimitProperties.getGlobalPollIntervalMs())
-                                .build())
-                        .build())
-                .memory(SystemSettingsVO.MemorySettings.builder()
-                        .historyKeepTurns(memoryProperties.getHistoryKeepTurns())
-                        .summaryEnabled(memoryProperties.getSummaryEnabled())
-                        .summaryStartTurns(memoryProperties.getSummaryStartTurns())
-                        .summaryMaxChars(memoryProperties.getSummaryMaxChars())
-                        .titleMaxLength(memoryProperties.getTitleMaxLength())
-                        .build())
                 .build();
     }
 
@@ -250,11 +218,6 @@ public class SystemSettingsController {
                         : AISettings.Selection.builder()
                           .failureThreshold(props.getSelection().getFailureThreshold())
                           .openDurationMs(props.getSelection().getOpenDurationMs())
-                          .build())
-                .stream(props.getStream() == null
-                        ? null
-                        : AISettings.Stream.builder()
-                          .messageChunkSize(props.getStream().getMessageChunkSize())
                           .build())
                 .build();
     }

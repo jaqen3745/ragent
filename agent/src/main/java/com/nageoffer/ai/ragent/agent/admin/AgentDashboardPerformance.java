@@ -17,7 +17,6 @@
 
 package com.nageoffer.ai.ragent.agent.admin;
 
-import com.nageoffer.ai.ragent.admin.controller.vo.DashboardPerformance;
 
 import java.util.List;
 
@@ -31,12 +30,7 @@ public record AgentDashboardPerformance(
         Tools tools,
         Confirmations confirmations,
         Memory memory
-) implements DashboardPerformance {
-
-    @Override
-    public String getEngine() {
-        return "agent";
-    }
+) {
 
     /**
      * directReplies/singleToolReplies/multiToolReplies 三档相加等于 withBlocks，不是 total

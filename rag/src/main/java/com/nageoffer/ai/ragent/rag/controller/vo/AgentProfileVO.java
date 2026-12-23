@@ -50,14 +50,9 @@ public class AgentProfileVO {
     private Boolean active;
 
     /**
-     * 自身已填写、且在当前架构下会被读取的槽位数，其余槽位回落内置
+     * 自身已填写的槽位数，其余槽位回落内置
      */
     private Integer effectiveSlots;
-
-    /**
-     * 已填写但当前架构读不到的槽位数，切换 ragent.engine.type 后才会生效
-     */
-    private Integer inactiveSlots;
 
     private Date createTime;
     private Date updateTime;

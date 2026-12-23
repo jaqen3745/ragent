@@ -18,7 +18,6 @@
 package com.nageoffer.ai.ragent.agent.controller;
 
 import cn.dev33.satoken.stp.StpUtil;
-import com.nageoffer.ai.ragent.agent.config.ConditionalOnAgentEngine;
 import com.nageoffer.ai.ragent.agent.controller.vo.AgentMetaVO;
 import com.nageoffer.ai.ragent.agent.service.handler.AgentServiceClient;
 import com.nageoffer.ai.ragent.framework.convention.Result;
@@ -31,7 +30,6 @@ import org.springframework.web.bind.annotation.RestController;
  * Agent 引擎探活与身份，前端进入聊天页先拉一次点亮徽标，绝不带密钥
  */
 @RestController
-@ConditionalOnAgentEngine
 @RequiredArgsConstructor
 public class AgentMetaController {
 

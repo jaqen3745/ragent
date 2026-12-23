@@ -25,7 +25,7 @@ import lombok.NoArgsConstructor;
 import java.util.List;
 
 /**
- * 智能体列表，附带当前执行架构供页面标注哪些槽位生效
+ * 智能体列表
  */
 @Data
 @NoArgsConstructor
@@ -34,12 +34,7 @@ import java.util.List;
 public class AgentProfileListVO {
 
     /**
-     * 取自 ragent.engine.type，部署级配置，页面只读展示
-     */
-    private String mode;
-
-    /**
-     * 当前架构下生效的槽位总数，全体智能体共用，作覆盖率分母
+     * 槽位总数，全体智能体共用，作覆盖率分母
      */
     private Integer effectiveSlotTotal;
 

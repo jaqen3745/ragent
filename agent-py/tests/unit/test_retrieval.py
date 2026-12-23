@@ -1,4 +1,3 @@
-from pathlib import Path
 
 import pytest
 
@@ -12,8 +11,6 @@ from ragent_agent.retrieval.settings import RetrievalSettings
 from ragent_agent.retrieval.types import Chunk, IntentNode, Scope, ScoredIntent, SubQuestion
 
 SETTINGS = RetrievalSettings.from_config(load_settings(env={}))
-PROMPTS = Path(__file__).parents[2] / "src/ragent_agent/prompts"
-JAVA_PROMPTS = Path(__file__).parents[3] / "rag/src/main/resources/prompt"
 
 
 def node(node_id: str, *collections: str, name: str = "", parent: str | None = None, top_k=None) -> IntentNode:
@@ -178,11 +175,3 @@ def test_render_orders_marks_gaps_and_drops_duplicates():
 def test_unsupported_settings_fail_at_startup(override):
     with pytest.raises(ValueError):
         RetrievalSettings.from_config(load_settings(env={"SPRING_APPLICATION_JSON": override}))
-
-
-def test_shared_prompts_match_java():
-    """检索的提示词 Workflow 和 /rag/eval 还在用，两边要一致。"""
-    shared = {p.name for p in PROMPTS.glob("*.st")} & {p.name for p in JAVA_PROMPTS.glob("*.st")}
-    assert {"user-question-rewrite.st", "intent-classifier.st"} <= shared
-    for name in shared:
-        assert (PROMPTS / name).read_text("utf-8") == (JAVA_PROMPTS / name).read_text("utf-8"), name

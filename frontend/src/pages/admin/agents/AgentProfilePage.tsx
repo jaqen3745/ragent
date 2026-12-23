@@ -31,7 +31,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import type { OrchestrationMode, AgentProfile } from "@/services/agentProfileService";
+import type { AgentProfile } from "@/services/agentProfileService";
 import {
   activateAgentProfile,
   createAgentProfile,
@@ -42,39 +42,23 @@ import {
 import { getErrorMessage } from "@/utils/error";
 import { RelativeTime } from "@/components/RelativeTime";
 import { AGENT_AVATARS, AgentAvatar, randomAvatarKey } from "@/components/admin/AgentAvatar";
-import { AgentModeLabel, OTHER_MODE_LABEL } from "@/components/admin/AgentModeLabel";
 import { cn } from "@/lib/utils";
 
 const emptyForm = { name: "", description: "", avatar: AGENT_AVATARS[0].key };
 
-// 分母只数当前架构跑得到的槽位，另一模式的预写内容不进分子，免得"已自定义 1"其实一条都不会变
-function coverage(agent: AgentProfile, mode: OrchestrationMode, total: number) {
-  const effective = agent.effectiveSlots ?? 0;
-  const pending = agent.inactiveSlots ?? 0;
+function coverage(agent: AgentProfile, total: number) {
+  const configured = agent.effectiveSlots ?? 0;
+  // 内置助手本身就是默认，说它"自定义"了几条是错的
+  if (agent.builtin) return `已配置 ${configured}/${total}`;
   // 分数只在"改了一部分"时才有意义，全配和全默认直接说人话
-  let label: string;
-  if (agent.builtin) {
-    // 内置助手本身就是默认，说它"自定义"了几条是错的
-    label = `已配置 ${effective}/${total}`;
-  } else if (effective === total) {
-    label = "全部自定义";
-  } else if (effective === 0 && pending === 0) {
-    label = "全部沿用默认";
-  } else {
-    label = `已自定义 ${effective}/${total}`;
-  }
-  // 卡片一行只有两百来像素，跨模式那句话塞不下，压成 +N 徽标挂 title
-  return {
-    label,
-    pending,
-    hint: `另有 ${pending} 条已填写，仅 ${OTHER_MODE_LABEL[mode]} 架构下生效`
-  };
+  if (configured === total) return "全部自定义";
+  if (configured === 0) return "全部沿用默认";
+  return `已自定义 ${configured}/${total}`;
 }
 
 export function AgentProfilePage() {
   const navigate = useNavigate();
   const [agents, setAgents] = useState<AgentProfile[]>([]);
-  const [mode, setMode] = useState<OrchestrationMode>("WORKFLOW");
   const [slotTotal, setSlotTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [dialog, setDialog] = useState<{ open: boolean; target: AgentProfile | null }>({
@@ -91,7 +75,6 @@ export function AgentProfilePage() {
     try {
       const result = await getAgentProfiles();
       setAgents(result.agents || []);
-      setMode(result.mode);
       setSlotTotal(result.effectiveSlotTotal ?? 0);
     } catch (error) {
       toast.error(getErrorMessage(error, "加载智能体列表失败"));
@@ -179,7 +162,6 @@ export function AgentProfilePage() {
         <div>
           <h1 className="admin-page-title">智能体管理</h1>
           <p className="admin-page-subtitle">
-            <AgentModeLabel mode={mode} />
             管理面向用户的智能体配置，同一时间仅一个智能体生效
           </p>
         </div>
@@ -202,7 +184,6 @@ export function AgentProfilePage() {
             ))
           : agents.map((agent) => {
               const activating = activatingId === agent.id;
-              const slots = coverage(agent, mode, slotTotal);
               return (
                 <article
                   key={agent.id}
@@ -235,12 +216,7 @@ export function AgentProfilePage() {
                     {slotTotal ? (
                       <span className="agent-card__chip">
                         <Layers className="h-3 w-3 shrink-0 text-slate-400" />
-                        {slots.label}
-                        {slots.pending ? (
-                          <span className="agent-card__pending" title={slots.hint}>
-                            +{slots.pending}
-                          </span>
-                        ) : null}
+                        {coverage(agent, slotTotal)}
                       </span>
                     ) : null}
                     <span className="agent-card__chip">

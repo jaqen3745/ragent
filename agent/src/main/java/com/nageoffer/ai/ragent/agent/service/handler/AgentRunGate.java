@@ -19,7 +19,6 @@ package com.nageoffer.ai.ragent.agent.service.handler;
 
 import cn.hutool.core.util.IdUtil;
 import com.nageoffer.ai.ragent.agent.config.AgentProperties;
-import com.nageoffer.ai.ragent.agent.config.ConditionalOnAgentEngine;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,7 +35,6 @@ import java.util.concurrent.CompletionException;
  */
 @Slf4j
 @Component
-@ConditionalOnAgentEngine
 @RequiredArgsConstructor
 public class AgentRunGate {
 

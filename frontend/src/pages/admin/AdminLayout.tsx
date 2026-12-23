@@ -25,7 +25,6 @@ import {
   Upload,
   Users,
   FolderKanban,
-  Workflow,
   type LucideIcon
 } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
@@ -148,11 +147,6 @@ const menuGroups: MenuGroup[] = [
         icon: KeyRound
       },
       {
-        path: "/admin/traces",
-        label: "链路追踪",
-        icon: Workflow
-      },
-      {
         path: "/admin/change-logs",
         label: "审计日志",
         icon: ShieldCheck
@@ -190,7 +184,6 @@ const breadcrumbMap: Record<string, string> = {
   "intent-tree": "意图树配置",
   "intent-list": "意图列表",
   ingestion: "数据通道",
-  traces: "链路追踪",
   "change-logs": "审计日志",
   "sample-questions": "示例问题",
   mappings: "关键词映射",
@@ -320,10 +313,6 @@ export function AdminLayout() {
 
     if (section === "knowledge" && segments.includes("docs")) {
       items.push({ label: "分块管理" });
-    }
-
-    if (section === "traces" && segments.length > 2) {
-      items.push({ label: "链路详情" });
     }
 
     if (section === "agents" && segments.length > 2) {

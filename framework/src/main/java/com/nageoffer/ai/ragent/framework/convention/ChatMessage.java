@@ -21,7 +21,6 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.util.List;
 
 /**
  * 对话消息实体
@@ -78,15 +77,6 @@ public class ChatMessage {
     }
 
     /**
-     * 消息结束状态
-     */
-    public enum MessageStatus {
-        NORMAL,
-        INTERRUPTED,
-        REJECTED
-    }
-
-    /**
      * 当前消息的角色（系统 / 用户 / 助手）
      */
     private Role role;
@@ -95,47 +85,6 @@ public class ChatMessage {
      * 消息的具体文本内容
      */
     private String content;
-
-    /**
-     * 深度思考内容（仅 ASSISTANT 角色可能携带）
-     */
-    private String thinkingContent;
-
-    /**
-     * 深度思考耗时（秒，仅 ASSISTANT 角色可能携带）
-     */
-    private Integer thinkingDuration;
-
-    /**
-     * 回答来源（文档级来源列表，仅 ASSISTANT 角色可能携带）
-     */
-    private List<SourceRef> sources;
-
-    /**
-     * 推荐问题 grounding 片段（仅 ASSISTANT 角色可能携带，随消息落库供推荐追问生成 grounding，不参与模型上下文）
-     */
-    private List<GroundingChunk> retrievedChunks;
-
-    /**
-     * 当前助手消息对应的用户消息 ID
-     */
-    private String replyToMessageId;
-
-    /**
-     * 消息结束状态
-     */
-    private MessageStatus messageStatus = MessageStatus.NORMAL;
-
-    public ChatMessage(Role role, String content) {
-        this.role = role;
-        this.content = content;
-    }
-
-    public ChatMessage(Role role, String content, MessageStatus messageStatus) {
-        this.role = role;
-        this.content = content;
-        this.messageStatus = messageStatus;
-    }
 
     /**
      * 创建一条系统消息
@@ -165,31 +114,5 @@ public class ChatMessage {
      */
     public static ChatMessage assistant(String content) {
         return new ChatMessage(Role.ASSISTANT, content);
-    }
-
-    /**
-     * 创建一条带思考内容的助手消息
-     *
-     * @param content         助手回复内容
-     * @param thinkingContent 深度思考内容
-     * @return 封装好的 {@link ChatMessage} 对象，角色为 {@link Role#ASSISTANT}
-     */
-    public static ChatMessage assistant(String content, String thinkingContent) {
-        return assistant(content, thinkingContent, null);
-    }
-
-    /**
-     * 创建一条带思考内容和思考耗时的助手消息
-     *
-     * @param content          助手回复内容
-     * @param thinkingContent  深度思考内容
-     * @param thinkingDuration 深度思考耗时（秒）
-     * @return 封装好的 {@link ChatMessage} 对象，角色为 {@link Role#ASSISTANT}
-     */
-    public static ChatMessage assistant(String content, String thinkingContent, Integer thinkingDuration) {
-        ChatMessage message = new ChatMessage(Role.ASSISTANT, content);
-        message.setThinkingContent(thinkingContent);
-        message.setThinkingDuration(thinkingDuration);
-        return message;
     }
 }

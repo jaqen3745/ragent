@@ -20,7 +20,6 @@ package com.nageoffer.ai.ragent.agent.service.impl;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.nageoffer.ai.ragent.agent.config.ConditionalOnAgentEngine;
 import com.nageoffer.ai.ragent.agent.controller.vo.AgentConversationVO;
 import com.nageoffer.ai.ragent.agent.controller.vo.AgentMessageVO;
 import com.nageoffer.ai.ragent.agent.dao.entity.AgentConversationDO;
@@ -45,7 +44,6 @@ import java.util.stream.Collectors;
  * Agent 会话管理实现
  */
 @Service
-@ConditionalOnAgentEngine
 @RequiredArgsConstructor
 public class AgentConversationServiceImpl implements AgentConversationService {
 

@@ -1,10 +1,7 @@
 import { api } from "@/services/api";
 
 export interface SystemSettings {
-  engine: {
-    type: string;
-  };
-  agent: AgentSettings | null;
+  agent: AgentSettings;
   backends: {
     storage: {
       type: string;
@@ -36,14 +33,10 @@ export interface SystemSettings {
       collectionName: string;
       dimension: number;
       metricType: string;
-      sseTimeoutMs: number;
     };
     features: {
       queryRewrite: boolean;
       rerank: boolean;
-      citation: boolean;
-      contextEnrich: boolean;
-      trace: boolean;
     };
     search: {
       defaultTopK: number;
@@ -70,22 +63,6 @@ export interface SystemSettings {
         rerankCandidateLimit: number;
       };
     };
-    rateLimit: {
-      global: {
-        enabled: boolean;
-        maxConcurrent: number;
-        maxWaitSeconds: number;
-        leaseSeconds: number;
-        pollIntervalMs: number;
-      };
-    };
-    memory: {
-      historyKeepTurns: number;
-      summaryStartTurns: number;
-      summaryEnabled: boolean;
-      summaryMaxChars: number;
-      titleMaxLength: number;
-    };
   };
   ai: {
     providers: Record<
@@ -99,9 +76,6 @@ export interface SystemSettings {
     selection: {
       failureThreshold: number;
       openDurationMs: number;
-    };
-    stream: {
-      messageChunkSize: number;
     };
     chat: ModelGroup;
     embedding: ModelGroup;
@@ -120,6 +94,7 @@ export interface AgentSettings {
   maxRetries: number;
   sseTimeoutMs: number;
   maxConcurrentRunsPerUser: number;
+  maxConcurrentRuns: number;
   memory: {
     contextWindowChars: number;
     summaryEnabled: boolean;

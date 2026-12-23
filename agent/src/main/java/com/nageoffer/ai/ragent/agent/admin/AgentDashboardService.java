@@ -23,8 +23,6 @@ import com.nageoffer.ai.ragent.admin.controller.vo.DashboardOverviewVO;
 import com.nageoffer.ai.ragent.admin.controller.vo.DashboardTrendPointVO;
 import com.nageoffer.ai.ragent.admin.controller.vo.DashboardTrendSeriesVO;
 import com.nageoffer.ai.ragent.admin.controller.vo.DashboardTrendsVO;
-import com.nageoffer.ai.ragent.admin.service.DashboardService;
-import com.nageoffer.ai.ragent.agent.config.ConditionalOnAgentEngine;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -46,8 +44,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 独立于 Agent 执行链路的统计适配器，最多缓存 3 个窗口 × 2 个粒度，无后台任务
  */
 @Service
-@ConditionalOnAgentEngine
-public class AgentDashboardService implements DashboardService {
+public class AgentDashboardService {
 
     private static final long CACHE_TTL_MS = 30_000;
     /**
@@ -68,17 +65,14 @@ public class AgentDashboardService implements DashboardService {
         this.clock = clock;
     }
 
-    @Override
     public DashboardOverviewVO loadOverview(String window) {
         return snapshot(window, null, "24h").overview();
     }
 
-    @Override
     public AgentDashboardPerformance loadPerformance(String window) {
         return snapshot(window, null, "24h").performance();
     }
 
-    @Override
     public DashboardTrendsVO loadTrends(String metric, String window, String granularity) {
         String key = metric == null ? "" : metric.trim().toLowerCase(Locale.ROOT);
         if (!List.of("sessions", "messages", "activeusers", "tools", "replies").contains(key)) {
@@ -103,7 +97,7 @@ public class AgentDashboardService implements DashboardService {
     }
 
     private DashboardOverviewVO overview(AgentDashboardWindow window, Map<String, Object> row) {
-        return DashboardOverviewVO.builder().engine("agent").window(window.label())
+        return DashboardOverviewVO.builder().window(window.label())
                 .compareWindow("prev_" + window.label()).updatedAt(window.updatedAt())
                 .kpis(DashboardOverviewGroupVO.builder()
                         .totalUsers(kpi(count(row, "total_users"), count(row, "new_users"), null))

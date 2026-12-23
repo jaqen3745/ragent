@@ -103,7 +103,7 @@ public record ChunkBudget(int maxChars, int overlapChars, int rowsPerChunk, int 
      * 系统默认预算：全局唯一一份默认值
      * <p>
      * {@code maxChars} 取 1024 而非常见的 512：防语义稀释靠 {@code ChunkPacker} 的章节边界而非把块压小，
-     * 而 {@code RetrieveRequest.topK} 默认 5，块太小会让名额被同一章节的碎片占满，它真正切开的只有超长散文段落
+     * 而检索默认只取少数几块，块太小会让名额被同一章节的碎片占满，它真正切开的只有超长散文段落
      */
     public static ChunkBudget defaults() {
         return new ChunkBudget(DEFAULT_MAX_CHARS, defaultOverlapFor(DEFAULT_MAX_CHARS), 50);

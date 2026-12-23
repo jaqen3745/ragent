@@ -33,8 +33,6 @@ spring:
       password: 123456
 
 ragent:
-  engine:
-    type: agent  # 执行架构档位，可选 workflow（v1 编排管线）/ agent（v2 ReAct 架构，RAG 管线降级为主 Agent 的一个 Tool）
   demo-mode: false
   eval:
     enabled: true
@@ -94,11 +92,6 @@ rag:
   vector:
     type: pg
 
-  intent:
-    type: llm
-    jev:
-      min-noul: 0.4
-
   keyword:
     type: none
     es:
@@ -118,31 +111,12 @@ rag:
     collection-name: rag_default_store
     dimension: 1536
     metric-type: COSINE
-    sse-timeout-ms: 300000
 
   query-rewrite:
     enabled: true
 
   rerank:
     enabled: true
-
-  citation:
-    enabled: true
-
-  rate-limit:
-    global:
-      enabled: true
-      max-concurrent: 10
-      max-wait-seconds: 15
-      lease-seconds: 30
-      poll-interval-ms: 200
-
-  memory:
-    history-keep-turns: 8
-    summary-enabled: true
-    summary-start-turns: 9
-    summary-max-chars: 400
-    title-max-length: 30
 
   semaphore:
     document-upload:
@@ -192,10 +166,6 @@ rag:
       min-rerank-score: 0.2   # 整批最高精排分低于此值则整批丢弃，0=关闭；随 reranker 而变，换模型看「检索归因 - 精排分布」重测
     # 精排与回答上下文带文档名（原样取 doc_name）：同模板文档的续块正文没有产品名，靠它分辨片段属于哪篇；来源摘录与测评 contexts 保留原文，但进上下文的片段和排名会变，测评分数随之变化
     include-doc-name: true
-
-  trace:
-    enabled: true
-    max-error-length: 1000
 
   # 图片解析（图生文）配置
   image-parse:
@@ -248,27 +218,15 @@ ai:
       api-key: ${ZENMUX_API_KEY:}
       endpoints:
         chat: /api/v1/chat/completions
-        jev: /api/v1/systemone
     zenmux-anthropic:
       url: https://zenmux.ai
       api-key: ${ZENMUX_API_KEY:}
       endpoints:
         chat: /api/anthropic/v1/messages
 
-  jev:
-    default-model: jev-stable
-    candidates:
-      - id: jev-stable
-        provider: zenmux
-        model: typesafe/jev-1.14
-        enabled: true
-
   selection:
     failure-threshold: 2
     open-duration-ms: 30000
-
-  stream:
-    message-chunk-size: 1
 
   chat:
     candidates:

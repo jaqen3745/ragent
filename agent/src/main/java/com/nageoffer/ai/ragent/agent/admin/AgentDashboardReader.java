@@ -17,7 +17,6 @@
 
 package com.nageoffer.ai.ragent.agent.admin;
 
-import com.nageoffer.ai.ragent.agent.config.ConditionalOnAgentEngine;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -32,7 +31,6 @@ import java.util.Map;
  * <p>不依赖聊天服务，也不访问框架运行状态；只读快照事务限制查询时间，避免首页拖慢业务连接池
  */
 @Repository
-@ConditionalOnAgentEngine
 @RequiredArgsConstructor
 public class AgentDashboardReader {
 

@@ -18,7 +18,6 @@
 package com.nageoffer.ai.ragent.agent.controller;
 
 import com.nageoffer.ai.ragent.agent.config.AgentProperties;
-import com.nageoffer.ai.ragent.agent.config.ConditionalOnAgentEngine;
 import com.nageoffer.ai.ragent.agent.controller.request.ConfirmRequest;
 import com.nageoffer.ai.ragent.agent.service.AgentChatService;
 import com.nageoffer.ai.ragent.framework.convention.Result;
@@ -33,10 +32,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
- * Agent 对话入口，仅 ragent.engine.type=agent 时注册；RAG v3 接口不受影响
+ * Agent 对话入口
  */
 @RestController
-@ConditionalOnAgentEngine
 @RequiredArgsConstructor
 public class AgentChatController {
 

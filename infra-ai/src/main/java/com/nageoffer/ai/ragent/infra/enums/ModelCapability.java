@@ -38,19 +38,7 @@ public enum ModelCapability {
      * 向量嵌入能力
      * 将文本转换为向量表示，用于语义搜索和相似度计算
      */
-    EMBEDDING("Embedding"),
-
-    /**
-     * 重排序能力
-     * 对搜索结果进行重新排序，提高相关性
-     */
-    RERANK("Rerank"),
-
-    /**
-     * 结构化判断能力
-     * 对给定内容按类型化问题作答，返回结构化结论而不是正文
-     */
-    JEV("Jev");
+    EMBEDDING("Embedding");
 
     /**
      * 能力的显示名称

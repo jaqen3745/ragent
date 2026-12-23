@@ -32,7 +32,6 @@ import java.util.Map;
 @Builder
 public class SystemSettingsVO {
 
-    private EngineSettings engine;
     private AgentSettings agent;
     private BackendSettings backends;
     private RagSettings rag;
@@ -43,7 +42,7 @@ public class SystemSettingsVO {
      * @param skillResident 技能常驻（agent.skill.resident），测评启动后据此核对对照组开关
      */
     public record AgentSettings(AgentChat chat, Integer maxIters, Integer maxRetries, Long sseTimeoutMs,
-                                Integer maxConcurrentRunsPerUser, AgentMemory memory, boolean traceEnabled,
+                                Integer maxConcurrentRunsPerUser, Integer maxConcurrentRuns, AgentMemory memory, boolean traceEnabled,
                                 boolean skillResident) {
     }
 
@@ -53,16 +52,6 @@ public class SystemSettingsVO {
     public record AgentMemory(int contextWindowChars, boolean summaryEnabled, boolean longTermEnabled,
                               List<String> evictableTools, int trimTriggerChars, int compactTriggerChars,
                               int keepRecentChars, int summaryTargetChars) {
-    }
-
-    @Data
-    @Builder
-    public static class EngineSettings {
-
-        /**
-         * 执行架构档位：workflow（编排管线）/ agent（ReAct 架构）
-         */
-        private String type;
     }
 
     @Data
@@ -144,8 +133,6 @@ public class SystemSettingsVO {
         private DefaultSettings defaultConfig;
         private FeatureSettings features;
         private SearchSettings search;
-        private RateLimitSettings rateLimit;
-        private MemorySettings memory;
     }
 
     @Data
@@ -154,7 +141,6 @@ public class SystemSettingsVO {
         private String collectionName;
         private Integer dimension;
         private String metricType;
-        private Long sseTimeoutMs;
     }
 
     /**
@@ -165,9 +151,6 @@ public class SystemSettingsVO {
     public static class FeatureSettings {
         private Boolean queryRewrite;
         private Boolean rerank;
-        private Boolean citation;
-        private Boolean contextEnrich;
-        private Boolean trace;
     }
 
     /**
@@ -231,32 +214,6 @@ public class SystemSettingsVO {
 
     @Data
     @Builder
-    public static class MemorySettings {
-        private Integer historyKeepTurns;
-        private Boolean summaryEnabled;
-        private Integer summaryStartTurns;
-        private Integer summaryMaxChars;
-        private Integer titleMaxLength;
-    }
-
-    @Data
-    @Builder
-    public static class RateLimitSettings {
-        private GlobalRateLimit global;
-    }
-
-    @Data
-    @Builder
-    public static class GlobalRateLimit {
-        private Boolean enabled;
-        private Integer maxConcurrent;
-        private Integer maxWaitSeconds;
-        private Integer leaseSeconds;
-        private Integer pollIntervalMs;
-    }
-
-    @Data
-    @Builder
     public static class AISettings {
         private Map<String, ProviderConfig> providers;
         private ModelGroup chat;
@@ -264,8 +221,6 @@ public class SystemSettingsVO {
         private ModelGroup rerank;
         private ModelGroup vlm;
         private Selection selection;
-        private Stream stream;
-
         @Data
         @Builder
         public static class ProviderConfig {
@@ -315,10 +270,5 @@ public class SystemSettingsVO {
             private Long openDurationMs;
         }
 
-        @Data
-        @Builder
-        public static class Stream {
-            private Integer messageChunkSize;
-        }
     }
 }

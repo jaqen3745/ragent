@@ -17,8 +17,7 @@
 
 package com.nageoffer.ai.ragent.agent.config;
 
-import com.nageoffer.ai.ragent.framework.web.StreamTaskManager;
-import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -57,10 +56,11 @@ public class AgentProperties {
     private Integer maxRetries = 1;
 
     /**
-     * SSE 通道超时
+     * SSE 通道超时，要小于 30 分钟：agent-py 的停止标记只留这么久
      */
     @NotNull
     @Min(1)
+    @Max(1_799_999)
     private Long sseTimeoutMs = 900_000L;
 
     /**
@@ -76,11 +76,6 @@ public class AgentProperties {
     @NotNull
     @Min(1)
     private Integer maxConcurrentRuns = 50;
-
-    @AssertTrue(message = "agent.sse-timeout-ms 必须小于本地任务保留时间")
-    public boolean isSseTimeoutWithinTaskRetention() {
-        return sseTimeoutMs == null || sseTimeoutMs < StreamTaskManager.taskRetention().toMillis();
-    }
 
     @Data
     public static class Chat {

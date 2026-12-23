@@ -1,8 +1,4 @@
-/**
- * 两个引擎分支共用的取数与读数件：页头、KPI 卡、流量卡。
- * 这里只收"同一份接口数据、同一种读法"的东西，排布一律不进——
- * Agent 与 Workflow 的栅格是两套，共用一条排布规则就会互相牵动
- */
+/** 取数与读数件：页头、KPI 卡、流量卡。排布在 AgentDashboard 里 */
 import {
   useCallback,
   useEffect,
@@ -22,12 +18,10 @@ import {
   getDashboardOverview,
   getDashboardPerformance,
   getDashboardTrends,
+  type AgentDashboardPerformance,
   type DashboardOverview,
-  type DashboardPerformance,
   type DashboardTrends
 } from "@/services/dashboardService";
-import type { EngineType } from "@/stores/engineStore";
-
 
 // ==========================================================================
 // Types
@@ -39,8 +33,6 @@ export type DashboardTrendBundle = {
   sessions: DashboardTrends | null;
   messages: DashboardTrends | null;
   activeUsers: DashboardTrends | null;
-  latency: DashboardTrends | null;
-  quality: DashboardTrends | null;
   tools: DashboardTrends | null;
   replies: DashboardTrends | null;
 };
@@ -73,8 +65,6 @@ const EMPTY_TRENDS: DashboardTrendBundle = {
   sessions: null,
   messages: null,
   activeUsers: null,
-  latency: null,
-  quality: null,
   tools: null,
   replies: null
 };
@@ -119,12 +109,11 @@ export const useDashboardData = () => {
   // 默认落在 7d：24h 的样本量常常小到一次异常就把成功率打穿，日粒度的七个点才看得出趋势
   const [timeWindow, setTimeWindow] = useState<DashboardTimeWindow>("7d");
   const [overview, setOverview] = useState<DashboardOverview | null>(null);
-  const [performance, setPerformance] = useState<DashboardPerformance | null>(null);
+  const [performance, setPerformance] = useState<AgentDashboardPerformance | null>(null);
   const [trends, setTrends] = useState<DashboardTrendBundle>(EMPTY_TRENDS);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
-  const [engine, setEngine] = useState<EngineType | null>(null);
   const requestIdRef = useRef(0);
 
   const loadData = useCallback(async (windowValue: DashboardTimeWindow) => {
@@ -140,29 +129,21 @@ export const useDashboardData = () => {
         getDashboardPerformance(windowValue)
       ]);
       if (requestIdRef.current !== requestId) return;
-      if (!(["agent", "workflow"] as string[]).includes(overviewData.engine) || performanceData.engine !== overviewData.engine) {
-        throw new Error("统计接口的引擎标识不一致，请确认前后端版本一致");
-      }
-      setEngine(overviewData.engine);
       setOverview(overviewData);
       setPerformance(performanceData);
       setLastUpdated(overviewData.updatedAt);
 
       try {
-        const isAgent = overviewData.engine === "agent";
-        // 两个引擎都支持 sessions/messages/activeusers，流量卡的三个标签页在两边都能画
-        const [sessions, messages, activeUsers, firstEngineTrend, secondEngineTrend] =
+        const [sessions, messages, activeUsers, tools, replies] =
           await Promise.all([
             getDashboardTrends("sessions", windowValue, granularity),
             getDashboardTrends("messages", windowValue, granularity),
             getDashboardTrends("activeusers", windowValue, granularity),
-            getDashboardTrends(isAgent ? "tools" : "avgLatency", windowValue, granularity),
-            getDashboardTrends(isAgent ? "replies" : "quality", windowValue, granularity)
+            getDashboardTrends("tools", windowValue, granularity),
+            getDashboardTrends("replies", windowValue, granularity)
           ]);
         if (requestIdRef.current !== requestId) return;
-        setTrends({ sessions, messages, activeUsers,
-          latency: isAgent ? null : firstEngineTrend, quality: isAgent ? null : secondEngineTrend,
-          tools: isAgent ? firstEngineTrend : null, replies: isAgent ? secondEngineTrend : null });
+        setTrends({ sessions, messages, activeUsers, tools, replies });
       } catch (trendErr) {
         if (requestIdRef.current !== requestId) return;
         console.error(trendErr);
@@ -190,7 +171,6 @@ export const useDashboardData = () => {
   }, [loadData, timeWindow]);
 
   return {
-    engine,
     timeWindow,
     setTimeWindow,
     loading,
@@ -228,14 +208,12 @@ const segmentItem = (active: boolean) =>
 // ==========================================================================
 
 export const DashboardHeader = ({
-                           engine,
                            timeWindow,
                            lastUpdated,
                            loading,
                            onRefresh,
                            onTimeWindowChange
                          }: {
-  engine: EngineType | null;
   timeWindow: DashboardTimeWindow;
   lastUpdated: number | null;
   loading?: boolean;
@@ -244,7 +222,7 @@ export const DashboardHeader = ({
 }) => (
     <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
       {/*
-        标题、引擎标签共占一行，不设副标题：「了解 X 使用情况、执行轨迹与需要关注的问题」这类句子
+        标题独占一行，不设副标题：「了解 X 使用情况、执行轨迹与需要关注的问题」这类句子
         没有一个字是读者看完能拿去做事的，它只是把标题换个说法再讲一遍，而它连着行距要吃掉 24px——
         这一页要在不下拉的前提下放下四层，这 24px 是全页最先该让出来的。
         面包屑同理不恢复：它只是把左侧导航已选中的那一项又念一遍
@@ -252,12 +230,8 @@ export const DashboardHeader = ({
       <div className="min-w-0">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
           <h1 className="text-[22px] font-[650] leading-7 tracking-[-0.01em] text-[#101828]">
-            {engine === "workflow" ? "Workflow 运行概览" : engine === "agent" ? "Agent 运行概览" : "运行概览"}
+            Agent 运行概览
           </h1>
-          {/* 标签只说"这些数字是谁的"，不带状态语义，所以走主色浅底而不是任何一档状态色 */}
-          <span className="rounded-md bg-[#EEF2FF] px-2 py-0.5 text-xs font-medium leading-5 text-[#405FE8]">
-            {engine ? (engine === "agent" ? "Agent · 自主执行" : "Workflow · RAG 编排") : loading ? "正在读取引擎" : "引擎信息不可用"}
-          </span>
         </div>
       </div>
 
@@ -458,22 +432,19 @@ export const mapSeries = (
 
 /**
  * 消息流量趋势：全页唯一的主图，三个标签页换的是同一张图的度量。
- * Agent 分支下发「当前周期 + 上周期」两条序列，Workflow 只有一条，两种形状都要能画。
+ * 接口下发「当前周期 + 上周期」两条序列。
  */
 export const TrafficCard = ({
                        trends,
                        overview,
                        timeWindow,
                        loading,
-                       plotFill,
                        className
                      }: {
   trends: DashboardTrendBundle;
   overview: DashboardOverview | null;
   timeWindow: DashboardTimeWindow;
   loading?: boolean;
-  /** 图区吃掉卡内剩余高，只有 Agent 分支给：那边这张卡就是分栏的高度本身 */
-  plotFill?: boolean;
   className?: string;
 }) => {
   const [metric, setMetric] = useState<TrafficMetric>("messages");
@@ -494,15 +465,11 @@ export const TrafficCard = ({
 
   const change = toChange(current.kpi?.deltaPct);
 
-  /*
-   * 三种状态（加载中 / 无数据 / 有图）共用这一个渲染，盒子高与是否跟着容器长由调用处给：
-   * 两个分支对图高的要求不同，但"哪三种状态、各画什么"是同一件事，抄两份就会各自漂
-   */
-  const renderPlot = (boxClass: string, fill: boolean) =>
+  const plot =
       loading ? (
-          <LoadingBlock className={boxClass} />
+          <LoadingBlock className="h-full" />
       ) : series.length === 0 || current.kpi?.value === 0 ? (
-          <div className={cn("flex items-center justify-center text-sm text-[#98A2B3]", boxClass)}>
+          <div className="flex h-full items-center justify-center text-sm text-[#98A2B3]">
             暂无流量数据
           </div>
       ) : (
@@ -510,7 +477,7 @@ export const TrafficCard = ({
               series={series}
               xAxisMode={timeWindow === "24h" ? "hour" : "date"}
               height={140}
-              fillHeight={fill}
+              fillHeight
               theme="light"
               yAxisTickCount={4}
               showLegend={false}
@@ -590,19 +557,11 @@ export const TrafficCard = ({
           会比 208 时矮——那是为一屏付的价。不开面积：柱本身就是填充，两层叠着会分不清哪块色是读数。
           三种状态取同一个盒子高，卡片高度不随数据有无跳动
         */}
-        {plotFill ? (
-            /*
-              Agent 分支：这张卡就是第二层分栏的高度本身，屏幕高过一屏时这个盒子吃掉余量
-              （上限在 globals.css 的 dashboard-split--trend），140 从写死的图高退化成盒子的下限
-            */
-            <div className="dashboard-traffic-plot">{renderPlot("h-full", true)}</div>
-        ) : (
-            /*
-              Workflow 分支：那一列的余量由列末的洞察卡吃，图不参与分配，
-              所以这边图高照旧写死 140——主图跟着屏幕长会把下面两张趋势图挤出首屏
-            */
-            renderPlot("h-[140px]", false)
-        )}
+        {/*
+          这张卡就是第二层分栏的高度本身，屏幕高过一屏时这个盒子吃掉余量
+          （上限在 globals.css 的 dashboard-split--trend），140 从写死的图高退化成盒子的下限
+        */}
+        <div className="dashboard-traffic-plot">{plot}</div>
       </DashCard>
   );
 };

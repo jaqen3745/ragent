@@ -1,10 +1,10 @@
 # ragent-agent
 
 Ragent Agent 对话的执行服务：输入审核、提示词、模型、工具、检索、记忆。前端不直接访问它，登录、会话锁、限流、会话管理都在
-Java 的 `agent` 模块，由 Java 转发过来。分工和接口见 `docs/contract.md`。
+Java 的 `agent` 模块，由 Java 转发过来。检索只有这一份，`/rag/eval` 评的也是它。分工和接口见 `docs/contract.md`。
 
 配置直接读 `bootstrap/src/main/resources/application.yaml`，覆盖规则和 Spring 一致。没有搬过来的能力（关键词、图谱、
-联网检索，Milvus，`aliyun` / `jev` 审核，`zenmux-anthropic`）在配置里打开时会启动失败，不会静默忽略。
+联网检索，Milvus，Jev 意图识别，`aliyun` / `jev` 审核，`zenmux-anthropic`）在配置里打开时会启动失败，不会静默忽略。
 
 部署用 `agent-py/Dockerfile`，构建上下文是仓库根目录，探活 `GET /healthz`。只在内网开放，Java 通过 `agent.service-url`
 （环境变量 `AGENT_SERVICEURL`）找到它，默认 `http://localhost:9091`。两边要连同一个 PostgreSQL 和 Redis。

@@ -19,16 +19,9 @@ package com.nageoffer.ai.ragent.agent.admin;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nageoffer.ai.ragent.admin.controller.DashboardController;
-import com.nageoffer.ai.ragent.admin.service.DashboardService;
-import com.nageoffer.ai.ragent.admin.service.impl.DashboardServiceImpl;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
-import com.nageoffer.ai.ragent.rag.dao.mapper.ConversationMapper;
-import com.nageoffer.ai.ragent.rag.dao.mapper.ConversationMessageMapper;
-import com.nageoffer.ai.ragent.rag.dao.mapper.RagTraceRunMapper;
-import com.nageoffer.ai.ragent.user.dao.mapper.UserMapper;
 import cn.dev33.satoken.annotation.SaCheckRole;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -69,7 +62,6 @@ class AgentDashboardServiceTest {
         assertThat(performance.confirmations().approvalRate()).isNull();
         assertThat(performance.memory().contextReductionPct()).isNull();
         var json = new ObjectMapper().readTree(new ObjectMapper().writeValueAsString(performance));
-        assertThat(json.get("engine").asText()).isEqualTo("agent");
         assertThat(json.has("successRate")).isFalse();
         assertThat(json.has("avgLatencyMs")).isFalse();
     }
@@ -89,7 +81,6 @@ class AgentDashboardServiceTest {
                         "context_reduction_pct", 62.123,
                         "context_chars_before", 4000L, "context_chars_after", 1500L), List.of()));
         var overview = service.loadOverview("24h");
-        assertThat(overview.getEngine()).isEqualTo("agent");
         assertThat(overview.getKpis().getMessages24h().getDeltaPct()).isEqualTo(50.0);
         assertThat(overview.getKpis().getActiveSessions().getValue()).isEqualTo(2L);
         var performance = service.loadPerformance("24h");
@@ -179,22 +170,6 @@ class AgentDashboardServiceTest {
         assertThatThrownBy(() -> service.loadTrends("messages", "24h", "minute")).isInstanceOf(ClientException.class);
         assertThatThrownBy(() -> service.loadTrends("avgLatency", "24h", "hour")).isInstanceOf(ClientException.class);
         verifyNoInteractions(reader);
-    }
-
-    @Test
-    void bindsExactlyOneStatisticsServiceForEitherEngineAndDefaultsToWorkflow() {
-        var context = new ApplicationContextRunner()
-                .withUserConfiguration(AgentDashboardService.class, DashboardServiceImpl.class)
-                .withBean(AgentDashboardReader.class, () -> reader)
-                .withBean(UserMapper.class, () -> mock(UserMapper.class))
-                .withBean(ConversationMapper.class, () -> mock(ConversationMapper.class))
-                .withBean(ConversationMessageMapper.class, () -> mock(ConversationMessageMapper.class))
-                .withBean(RagTraceRunMapper.class, () -> mock(RagTraceRunMapper.class));
-        context.run(ctx -> assertThat(ctx).hasSingleBean(DashboardService.class).hasSingleBean(DashboardServiceImpl.class));
-        context.withPropertyValues("ragent.engine.type=workflow")
-                .run(ctx -> assertThat(ctx).hasSingleBean(DashboardService.class).hasSingleBean(DashboardServiceImpl.class));
-        context.withPropertyValues("ragent.engine.type=agent")
-                .run(ctx -> assertThat(ctx).hasSingleBean(DashboardService.class).hasSingleBean(AgentDashboardService.class));
     }
 
     @Test

@@ -26,7 +26,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 某智能体的槽位配置，槽位元数据与生效判定一并下发，前端不再维护第二份映射表
+ * 某智能体的槽位配置，槽位元数据一并下发，前端不再维护第二份映射表
  */
 @Data
 @NoArgsConstructor
@@ -45,11 +45,6 @@ public class AgentPromptConfigVO {
      */
     private String defaultAgentName;
 
-    /**
-     * 当前执行架构，取自 ragent.engine.type，仅供展示
-     */
-    private String mode;
-
     private List<Slot> slots;
 
     @Data
@@ -65,23 +60,6 @@ public class AgentPromptConfigVO {
          * 编辑器上方的写法提醒，普通提示词无需额外解释故为 null
          */
         private String editorHint;
-
-        /**
-         * 控制台分栏：WORKFLOW / AGENT / COMMON
-         */
-        private String group;
-
-        private String groupName;
-
-        /**
-         * 该槽位在当前架构下是否生效
-         */
-        private Boolean effective;
-
-        /**
-         * 未生效原因，生效时为 null
-         */
-        private String inactiveReason;
 
         private Set<String> requiredPlaceholders;
 

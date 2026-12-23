@@ -19,7 +19,6 @@ package com.nageoffer.ai.ragent.infra.vlm;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.nageoffer.ai.ragent.framework.trace.RagTraceNode;
 import com.nageoffer.ai.ragent.infra.config.AIModelProperties;
 import com.nageoffer.ai.ragent.infra.enums.ModelCapability;
 import com.nageoffer.ai.ragent.infra.http.HttpMediaTypes;
@@ -67,7 +66,6 @@ public class RoutingVlmService implements VlmService {
     }
 
     @Override
-    @RagTraceNode(name = "vlm-describe", type = "VLM")
     public String describeImage(byte[] imageBytes, String mime, String prompt, Integer maxOutputTokens) {
         ModelTarget target = resolveTarget();
         AIModelProperties.ProviderConfig provider = HttpResponseHelper.requireProvider(target, LABEL);

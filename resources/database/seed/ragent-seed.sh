@@ -13,7 +13,7 @@
 #   3. kb     走后端接口建知识库「比特严选客服知识库」，上传 6 篇 Markdown 并切段（会算向量）
 #
 # 前提
-#   - Ragent 已按仓库方式初始化：schema_pg.sql + init_data_pg.sql（有 admin 用户），engine.type=agent
+#   - Ragent 已按仓库方式初始化：schema_pg.sql + init_data_pg.sql（有 admin 用户）
 #   - mcp-server 至少启动过一次（它负责在 ragent_bit 里建表），并且要在 Ragent 后端之前启动：
 #     后端只在启动时向 mcp-server 拉一次工具清单，后起的 mcp-server 工具挂不上
 #   - 向量模型和 RocketMQ 可用：kb 步骤要切段，切段走 RocketMQ 事务消息、要调向量模型

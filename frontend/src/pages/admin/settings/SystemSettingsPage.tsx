@@ -5,7 +5,6 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  Cpu,
   Database,
   Globe,
   HardDrive,
@@ -33,11 +32,6 @@ import { getErrorMessage } from "@/utils/error";
 type Tone = "cyan" | "emerald" | "indigo" | "amber" | "sky" | "slate";
 
 // 选型值到展示文案的映射，未知取值原样透出
-const ENGINE_CAPTIONS: Record<string, string> = {
-  workflow: "工作流编排管线",
-  agent: "ReAct 主智能体"
-};
-
 const VECTOR_CAPTIONS: Record<string, string> = {
   pg: "PostgreSQL · pgvector",
   milvus: "Milvus"
@@ -135,6 +129,7 @@ function AgentRuntimeSection({ settings }: { settings: AgentSettings }) {
             <KV label="ReAct 循环上限" value={settings.maxIters} mono />
             <KV label="模型调用尝试次数（含首次）" value={settings.maxRetries} mono />
             <KV label="每用户并发会话上限" value={settings.maxConcurrentRunsPerUser} mono />
+            <KV label="全局并发会话上限" value={settings.maxConcurrentRuns} mono />
             <KV label="SSE 超时" value={formatDurationMs(settings.sseTimeoutMs)} />
             <KV label="Agent 链路追踪" value={<StateTag on={settings.traceEnabled} />} />
           </div>
@@ -419,8 +414,7 @@ export function SystemSettingsPage() {
     );
   }
 
-  const { engine, agent, backends, rag, ai, upload } = settings;
-  const isAgent = engine.type === "agent";
+  const { agent, backends, rag, ai, upload } = settings;
   const { search, features } = rag;
   const { channels, fusion, scope } = search;
 
@@ -456,15 +450,8 @@ export function SystemSettingsPage() {
         </div>
       </div>
 
-      <Section title="架构选型" hint="引擎与四类后端组件，切换需修改 yaml 并重启">
+      <Section title="架构选型" hint="四类后端组件，切换需修改 yaml 并重启">
         <div className="settings-arch-grid">
-          <ArchCard
-            icon={Cpu}
-            tone="cyan"
-            label="执行引擎"
-            value={engine.type}
-            caption={ENGINE_CAPTIONS[engine.type] ?? "自定义档位"}
-          />
           <ArchCard
             icon={Database}
             tone="indigo"
@@ -498,11 +485,7 @@ export function SystemSettingsPage() {
         </div>
       </Section>
 
-      {isAgent ? (
-        agent ? <AgentRuntimeSection settings={agent} /> : (
-          <div className="settings-card text-amber-700">主 Agent 配置未返回，请检查后端版本</div>
-        )
-      ) : null}
+      <AgentRuntimeSection settings={agent} />
 
       <Section title="检索管线" hint={`${enabledChannelCount} / 4 通道启用 · 单通道超时 ${formatDurationMs(channels.timeoutMs)}`}>
         <div className="settings-card">
@@ -609,9 +592,6 @@ export function SystemSettingsPage() {
           <div className="settings-feature-row">
             <FeaturePill label="查询改写" keyName="query-rewrite" on={features.queryRewrite} />
             <FeaturePill label="Rerank 精排" keyName="rerank" on={features.rerank} />
-            {!isAgent ? <FeaturePill label="行内引用" keyName="citation" on={features.citation} /> : null}
-            <FeaturePill label="上下文富化" keyName="context-enrich" on={features.contextEnrich} />
-            {!isAgent ? <FeaturePill label="RAG 链路追踪" keyName="trace" on={features.trace} /> : null}
           </div>
         </div>
       </Section>
@@ -622,14 +602,14 @@ export function SystemSettingsPage() {
       >
         <div className="settings-card">
           <div className="settings-card-title">
-            {isAgent ? "检索与内部任务 Chat 路由" : "Workflow 与内部任务 Chat 路由"}
+            检索与内部任务 Chat 路由
             <span className="settings-card-title-hint">
               默认 <code className="font-mono text-slate-500">{ai.chat.defaultTier ?? "—"}</code>
               <span className="mx-1.5 text-slate-200">|</span>
               深度思考 <code className="font-mono text-slate-500">{ai.chat.deepThinkingTier ?? "—"}</code>
             </span>
           </div>
-          <p className="settings-scope-note mb-4">ai.chat 供检索应答及内部模型任务使用{isAgent ? "；主 Agent 使用上方独立配置的单模型" : "，同时供 Workflow 对话使用"}</p>
+          <p className="settings-scope-note mb-4">ai.chat 供检索及内部模型任务使用；主 Agent 使用上方独立配置的单模型</p>
           <div className="space-y-2">
             {tiers.map(([name, tier]) => (
               <div key={name} className="settings-tier">
@@ -713,17 +693,16 @@ export function SystemSettingsPage() {
             </Table>
           </div>
           <div className="settings-card">
-            <div className="settings-card-title">调度与流式</div>
+            <div className="settings-card-title">熔断</div>
             <div className="space-y-3">
               <KV label="熔断失败阈值" value={`${ai.selection.failureThreshold} 次`} />
               <KV label="熔断恢复时长" value={formatDurationMs(ai.selection.openDurationMs)} />
-              <KV label="流式分片大小" value={`${ai.stream.messageChunkSize} 字符`} />
             </div>
           </div>
         </div>
       </Section>
 
-      <Section title="基础设施与资源限额" hint={isAgent ? "向量空间、存储与上传" : "向量空间、Workflow 会话与资源限制"}>
+      <Section title="基础设施与资源限额" hint="向量空间、存储与上传">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           <div className="settings-card">
             <div className="settings-card-title">向量空间</div>
@@ -733,39 +712,6 @@ export function SystemSettingsPage() {
               <KV label="相似度度量" value={rag.default.metricType} mono />
             </div>
           </div>
-          {!isAgent ? (
-            <div className="settings-card">
-              <div className="settings-card-title">
-                Workflow 会话记忆
-                <span className="settings-card-title-hint">
-                  <StateTag on={rag.memory.summaryEnabled} onText="摘要压缩启用" offText="摘要压缩关闭" />
-                </span>
-              </div>
-              <div className="settings-kv-grid">
-                <KV label="SSE 超时" value={formatDurationMs(rag.default.sseTimeoutMs)} />
-                <KV label="历史保留轮数" value={`${rag.memory.historyKeepTurns} 轮`} />
-                <KV label="摘要起始轮数" value={`第 ${rag.memory.summaryStartTurns} 轮`} />
-                <KV label="摘要长度上限" value={`${rag.memory.summaryMaxChars} 字`} />
-                <KV label="会话标题上限" value={`${rag.memory.titleMaxLength} 字`} />
-              </div>
-            </div>
-          ) : null}
-          {!isAgent ? (
-            <div className="settings-card">
-              <div className="settings-card-title">
-                Workflow 全局限流
-                <span className="settings-card-title-hint">
-                  <StateTag on={rag.rateLimit.global.enabled} />
-                </span>
-              </div>
-              <div className="settings-kv-grid">
-                <KV label="最大并发" value={rag.rateLimit.global.maxConcurrent} mono />
-                <KV label="最长等待" value={`${rag.rateLimit.global.maxWaitSeconds} s`} />
-                <KV label="租约时长" value={`${rag.rateLimit.global.leaseSeconds} s`} />
-                <KV label="轮询间隔" value={formatDurationMs(rag.rateLimit.global.pollIntervalMs)} />
-              </div>
-            </div>
-          ) : null}
           <div className="settings-card">
             <div className="settings-card-title">对象存储</div>
             <div className="settings-kv-grid">

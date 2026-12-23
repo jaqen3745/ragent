@@ -19,7 +19,6 @@ package com.nageoffer.ai.ragent.infra.chat;
 
 import com.google.gson.JsonObject;
 import com.nageoffer.ai.ragent.framework.convention.ChatRequest;
-import com.nageoffer.ai.ragent.framework.trace.RagTraceNode;
 import com.nageoffer.ai.ragent.infra.enums.ModelProvider;
 import com.nageoffer.ai.ragent.infra.model.ModelTarget;
 import org.springframework.stereotype.Service;
@@ -50,13 +49,7 @@ public class KimiChatClient extends AbstractOpenAIStyleChatClient {
     }
 
     @Override
-    @RagTraceNode(name = "kimi-chat", type = "LLM_PROVIDER")
     public String chat(ChatRequest request, ModelTarget target) {
         return doChat(request, target);
-    }
-
-    @Override
-    public StreamCancellationHandle streamChat(ChatRequest request, StreamCallback callback, ModelTarget target) {
-        return doStreamChat(request, callback, target);
     }
 }

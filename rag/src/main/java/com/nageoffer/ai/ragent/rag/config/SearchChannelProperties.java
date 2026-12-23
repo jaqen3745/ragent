@@ -17,7 +17,6 @@
 
 package com.nageoffer.ai.ragent.rag.config;
 
-import com.nageoffer.ai.ragent.rag.constant.RAGConstant;
 import lombok.Data;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -26,7 +25,7 @@ import org.springframework.stereotype.Component;
 /**
  * RAG 检索配置
  * <p>
- * 检索漏斗有三段各自独立的预算（见 {@code RetrievalBudget}）：
+ * 检索漏斗有三段各自独立的预算：
  * 召回扇出 {@link #recallBudget} → Rerank 候选池上限 {@link Fusion#rerankCandidateLimit} → 最终条数 {@link #defaultTopK}，
  * 三者须单调收窄，启动时由 {@link #afterPropertiesSet()} 校验
  */
@@ -34,6 +33,11 @@ import org.springframework.stereotype.Component;
 @Component
 @ConfigurationProperties(prefix = "rag.search")
 public class SearchChannelProperties implements InitializingBean {
+
+    /**
+     * 意图识别保留意图的最低分，和 agent-py 的 retrieval/intent.py 一致
+     */
+    private static final double INTENT_MIN_SCORE = 0.35;
 
     /**
      * 默认最终进 LLM 的条数（检索预算的 contextTopK 段）
@@ -108,11 +112,11 @@ public class SearchChannelProperties implements InitializingBean {
                             + "请调大 rag.search.fusion.rerank-candidate-limit 或调小 rag.search.default-top-k",
                     candidateLimit, contextTopK));
         }
-        if (scope.getMinIntentScore() < RAGConstant.INTENT_MIN_SCORE) {
+        if (scope.getMinIntentScore() < INTENT_MIN_SCORE) {
             throw new IllegalStateException(String.format(
                     "rag.search.scope.min-intent-score(%s) 低于上游意图过滤下限 INTENT_MIN_SCORE(%s)，该配置不会产生任何效果，"
                             + "请调高此值，或先下调 INTENT_MIN_SCORE",
-                    scope.getMinIntentScore(), RAGConstant.INTENT_MIN_SCORE));
+                    scope.getMinIntentScore(), INTENT_MIN_SCORE));
         }
         // 作用域的两道闸门必须真的串联：意图先被 min-intent-score 过滤，存活的分数恒 >= 它，
         // 阈值若不高于最低分，「低置信退化为全局」这条兜底路就永不触发
@@ -152,7 +156,7 @@ public class SearchChannelProperties implements InitializingBean {
         /**
          * 最低意图分数
          * 低于此分数的意图节点会被过滤，不参与「是否收窄作用域」的判定
-         * 上游 {@code IntentResolver} 已按 {@link RAGConstant#INTENT_MIN_SCORE} 过滤过一道，
+         * 意图识别已按 {@link #INTENT_MIN_SCORE} 过滤过一道，
          * 故此值低于该常量时不产生任何效果，启动即校验（见 {@link #afterPropertiesSet()}）
          */
         private double minIntentScore = 0.4;

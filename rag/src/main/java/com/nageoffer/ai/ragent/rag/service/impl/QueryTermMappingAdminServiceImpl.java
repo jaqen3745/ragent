@@ -32,7 +32,6 @@ import com.nageoffer.ai.ragent.rag.controller.request.QueryTermMappingCreateRequ
 import com.nageoffer.ai.ragent.rag.controller.request.QueryTermMappingPageRequest;
 import com.nageoffer.ai.ragent.rag.controller.request.QueryTermMappingUpdateRequest;
 import com.nageoffer.ai.ragent.rag.controller.vo.QueryTermMappingVO;
-import com.nageoffer.ai.ragent.rag.core.rewrite.QueryTermMappingCacheManager;
 import com.nageoffer.ai.ragent.rag.dao.entity.QueryTermMappingDO;
 import com.nageoffer.ai.ragent.rag.dao.mapper.QueryTermMappingMapper;
 import com.nageoffer.ai.ragent.rag.service.QueryTermMappingAdminService;
@@ -44,7 +43,6 @@ import org.springframework.stereotype.Service;
 public class QueryTermMappingAdminServiceImpl implements QueryTermMappingAdminService {
 
     private final QueryTermMappingMapper queryTermMappingMapper;
-    private final QueryTermMappingCacheManager queryTermMappingCacheManager;
     private final BizChangeLogContext bizChangeLogContext;
 
     @Override
@@ -73,7 +71,6 @@ public class QueryTermMappingAdminServiceImpl implements QueryTermMappingAdminSe
         record.setRemark(StrUtil.trimToNull(requestParam.getRemark()));
 
         queryTermMappingMapper.insert(record);
-        queryTermMappingCacheManager.clearCache();
         bizChangeLogContext.put(String.valueOf(record.getId()), null, record);
         return String.valueOf(record.getId());
     }
@@ -117,7 +114,6 @@ public class QueryTermMappingAdminServiceImpl implements QueryTermMappingAdminSe
         }
 
         queryTermMappingMapper.updateById(record);
-        queryTermMappingCacheManager.clearCache();
         bizChangeLogContext.put(id, before, queryTermMappingMapper.selectById(id));
     }
 
@@ -135,7 +131,6 @@ public class QueryTermMappingAdminServiceImpl implements QueryTermMappingAdminSe
         QueryTermMappingDO record = loadById(id);
         QueryTermMappingDO before = BeanUtil.copyProperties(record, QueryTermMappingDO.class);
         queryTermMappingMapper.deleteById(record.getId());
-        queryTermMappingCacheManager.clearCache();
         bizChangeLogContext.put(id, before, null);
     }
 

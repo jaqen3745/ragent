@@ -23,8 +23,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.nageoffer.ai.ragent.framework.convention.ChatMessage;
 import com.nageoffer.ai.ragent.framework.convention.ChatRequest;
-import com.nageoffer.ai.ragent.framework.trace.RagStreamTraceSupport;
-import com.nageoffer.ai.ragent.framework.trace.RagStreamTraceSupport.StreamSpan;
 import com.nageoffer.ai.ragent.infra.config.AIModelProperties;
 import com.nageoffer.ai.ragent.infra.enums.ModelCapability;
 import com.nageoffer.ai.ragent.infra.http.HttpMediaTypes;
@@ -34,24 +32,19 @@ import com.nageoffer.ai.ragent.infra.http.ModelClientException;
 import com.nageoffer.ai.ragent.infra.http.ModelUrlResolver;
 import com.nageoffer.ai.ragent.infra.http.UpstreamError;
 import com.nageoffer.ai.ragent.infra.model.ModelTarget;
-import com.nageoffer.ai.ragent.infra.trace.ModelGenerationSpans;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.Call;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
-import okhttp3.ResponseBody;
-import okio.BufferedSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * OpenAI 兼容协议 ChatClient 抽象基类
@@ -61,12 +54,6 @@ public abstract class AbstractOpenAIStyleChatClient implements ChatClient {
 
     @Autowired
     private OkHttpClient syncHttpClient;
-    @Autowired
-    private OkHttpClient streamingHttpClient;
-    @Autowired
-    private Executor modelStreamExecutor;
-    @Autowired
-    private RagStreamTraceSupport streamTraceSupport;
 
     protected Gson gson = new Gson();
 
@@ -77,13 +64,6 @@ public abstract class AbstractOpenAIStyleChatClient implements ChatClient {
     private final Map<Long, OkHttpClient> syncClientByTimeout = new ConcurrentHashMap<>();
 
     // ==================== 子类钩子方法 ====================
-
-    /**
-     * 流式调用时是否启用 reasoning_content 解析，默认根据请求中的 thinking 标志决定
-     */
-    protected boolean isReasoningEnabledForStream(ChatRequest request) {
-        return Boolean.TRUE.equals(request.getThinking());
-    }
 
     /**
      * 提供商是否认识 enable_thinking
@@ -115,17 +95,12 @@ public abstract class AbstractOpenAIStyleChatClient implements ChatClient {
     // ==================== 模板方法：同步调用 ====================
 
     protected String doChat(ChatRequest request, ModelTarget target) {
-        return ModelGenerationSpans.trace(ModelCapability.CHAT, target.candidate().getProvider(),
-                target.candidate().getModel(), () -> sendChat(request, target));
-    }
-
-    private String sendChat(ChatRequest request, ModelTarget target) {
         AIModelProperties.ProviderConfig provider = HttpResponseHelper.requireProvider(target, provider());
         if (requiresApiKey()) {
             HttpResponseHelper.requireApiKey(provider, provider());
         }
 
-        JsonObject reqBody = buildRequestBody(request, target, false);
+        JsonObject reqBody = buildRequestBody(request, target);
         Request requestHttp = newAuthorizedRequest(provider, target)
                 .post(RequestBody.create(reqBody.toString(), HttpMediaTypes.JSON))
                 .build();
@@ -145,7 +120,6 @@ public abstract class AbstractOpenAIStyleChatClient implements ChatClient {
                     ModelClientErrorType.NETWORK_ERROR, null, e);
         }
 
-        ModelGenerationSpans.writeUsage(respJson);
         return extractChatContent(respJson);
     }
 
@@ -164,107 +138,11 @@ public abstract class AbstractOpenAIStyleChatClient implements ChatClient {
                 .build());
     }
 
-    // ==================== 模板方法：流式调用 ====================
-
-    protected StreamCancellationHandle doStreamChat(ChatRequest request, StreamCallback callback, ModelTarget target) {
-        AIModelProperties.ProviderConfig provider = HttpResponseHelper.requireProvider(target, provider());
-        if (requiresApiKey()) {
-            HttpResponseHelper.requireApiKey(provider, provider());
-        }
-
-        JsonObject reqBody = buildRequestBody(request, target, true);
-        Request streamRequest = newAuthorizedRequest(provider, target)
-                .post(RequestBody.create(reqBody.toString(), HttpMediaTypes.JSON))
-                .addHeader("Accept", "text/event-stream")
-                .build();
-
-        Call call = streamingHttpClient.newCall(streamRequest);
-        boolean reasoningEnabled = isReasoningEnabledForStream(request);
-
-        // 在调用线程开 stream span，使后续 first-packet 子节点能正确归属父节点；
-        // 该 span 由 SSE 终态（onComplete / onError）或 cancel 时收尾，记录真实端到端耗时
-        StreamSpan span = streamTraceSupport.beginStreamNode(provider() + "-stream-chat", "LLM_PROVIDER");
-        StreamSpanCallback wrappedCallback;
-        try {
-            wrappedCallback = new StreamSpanCallback(callback, span);
-            StreamCancellationHandle inner = StreamAsyncExecutor.submit(
-                    modelStreamExecutor,
-                    call,
-                    wrappedCallback,
-                    cancelled -> doStream(call, wrappedCallback, cancelled, reasoningEnabled)
-            );
-            return () -> {
-                try {
-                    inner.cancel();
-                } finally {
-                    wrappedCallback.onCancel();
-                }
-            };
-        } finally {
-            // 同步部分结束：把节点从当前线程的 NODE_STACK 弹出，避免污染兄弟节点的父节点链
-            span.detach();
-        }
-    }
-
-    private void doStream(Call call, StreamCallback callback, AtomicBoolean cancelled, boolean reasoningEnabled) {
-        try (Response response = call.execute()) {
-            if (!response.isSuccessful()) {
-                UpstreamError error = UpstreamError.read(response);
-                throw new ModelClientException(provider() + " 流式请求失败: " + error, error.errorType(), response.code());
-            }
-            ResponseBody body = response.body();
-            BufferedSource source = body.source();
-            boolean completed = false;
-            while (!cancelled.get()) {
-                String line = source.readUtf8Line();
-                if (line == null) {
-                    break;
-                }
-                if (line.isBlank()) {
-                    continue;
-                }
-                try {
-                    OpenAIStyleSseParser.ParsedEvent event = OpenAIStyleSseParser.parseLine(line, gson, reasoningEnabled);
-                    if (event.hasReasoning()) {
-                        callback.onThinking(event.reasoning());
-                    }
-                    if (event.hasContent()) {
-                        callback.onContent(event.content());
-                    }
-                    if (event.completed()) {
-                        callback.onComplete();
-                        completed = true;
-                        break;
-                    }
-                } catch (Exception parseEx) {
-                    log.warn("{} 流式响应解析失败: line={}", provider(), line, parseEx);
-                }
-            }
-            if (cancelled.get()) {
-                log.info("{} 流式响应已被取消", provider());
-                return;
-            }
-            if (!completed) {
-                throw new ModelClientException(provider() + " 流式响应异常结束", ModelClientErrorType.INVALID_RESPONSE, null);
-            }
-        } catch (Exception e) {
-            if (!cancelled.get()) {
-                callback.onError(e);
-            } else {
-                log.info("{} 流式响应取消期间产生异常（可忽略）: {}", provider(), e.getMessage());
-            }
-        }
-    }
-
     // ==================== 公共构建方法 ====================
 
-    protected JsonObject buildRequestBody(ChatRequest request, ModelTarget target, boolean stream) {
+    protected JsonObject buildRequestBody(ChatRequest request, ModelTarget target) {
         JsonObject body = new JsonObject();
         body.addProperty("model", HttpResponseHelper.requireModel(target, provider()));
-        if (stream) {
-            body.addProperty("stream", true);
-        }
-
         body.add("messages", buildMessages(request));
 
         if (request.getTemperature() != null) {

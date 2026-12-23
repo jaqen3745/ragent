@@ -31,7 +31,7 @@ import lombok.NoArgsConstructor;
 import java.util.Date;
 
 /**
- * Agent 会话表，与 rag 的 t_conversation 系列两套分立
+ * Agent 会话表
  */
 @Data
 @NoArgsConstructor

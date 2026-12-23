@@ -1,5 +1,4 @@
 import { api } from "@/services/api";
-import type { EngineType } from "@/stores/engineStore";
 
 export type DashboardKpi = {
   value: number;
@@ -8,7 +7,6 @@ export type DashboardKpi = {
 };
 
 export type DashboardOverview = {
-  engine: EngineType;
   window: string;
   compareWindow: string;
   updatedAt: number;
@@ -23,20 +21,7 @@ export type DashboardOverview = {
   };
 };
 
-export type WorkflowDashboardPerformance = {
-  engine: "workflow";
-  window: string;
-  avgLatencyMs: number;
-  p95LatencyMs: number;
-  successRate: number;
-  errorRate: number;
-  noDocRate: number;
-  slowRate: number;
-  sampleCount: number;
-};
-
 export type AgentDashboardPerformance = {
-  engine: "agent";
   window: string;
   updatedAt: number;
   replies: {
@@ -105,8 +90,6 @@ export type AgentDashboardPerformance = {
   };
 };
 
-export type DashboardPerformance = WorkflowDashboardPerformance | AgentDashboardPerformance;
-
 export type DashboardTrendPoint = {
   ts: number;
   value: number;
@@ -132,8 +115,8 @@ export async function getDashboardOverview(window: string = "24h"): Promise<Dash
 
 export async function getDashboardPerformance(
   window: string = "24h"
-): Promise<DashboardPerformance> {
-  return api.get<DashboardPerformance, DashboardPerformance>("/admin/dashboard/performance", {
+): Promise<AgentDashboardPerformance> {
+  return api.get<AgentDashboardPerformance, AgentDashboardPerformance>("/admin/dashboard/performance", {
     params: { window }
   });
 }
