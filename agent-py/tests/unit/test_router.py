@@ -18,7 +18,8 @@ SETTINGS = AiSettings.model_validate({
             {"id": "one", "provider": "bailian", "model": "m1"},
             {"id": "two", "provider": "deepseek", "model": "m2"},
         ],
-        "tiers": {"fast": {"candidates": ["one", "missing", "two"], "timeout-ms": 5000}},
+        "default-tier": "fast",
+        "tiers": {"fast": {"candidates": ["one", "two"], "timeout-ms": 5000}},
     },
     "embedding": {"default-model": "e", "candidates": [
         {"id": "e", "provider": "bailian", "model": "e", "dimension": 2, "priority": 1},

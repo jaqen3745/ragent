@@ -6,12 +6,13 @@
 #   infra.sh build              编译 Java 后端
 #   infra.sh model [--record]   测试用模型服务；--record 时未命中的请求转发给百炼并存进缓存
 #   infra.sh agent [端口]       Python 服务，默认 9091，模型指向测试用模型服务
+#   infra.sh ingest [端口]      入库服务，默认 9092
 #   infra.sh java [端口] [Python 端口]
 #                               Java 后端（含 RustFS），默认 9090，对话转给 9091 的 Python 服务
 #   infra.sh seed               灌业务数据、技能、人设、知识库，要求 java 已启动
 #   infra.sh snapshot           把种子状态的两个库导出成 tests/fixtures/*.dump
 #   infra.sh restore            用快照重建两个库，之后不需要 Java 入库
-#   infra.sh stop 名字...       停 model / java-端口 / agent-端口
+#   infra.sh stop 名字...       停 model / java-端口 / agent-端口 / ingest-端口
 #   infra.sh psql ...           在 PostgreSQL 容器里执行 psql
 set -euo pipefail
 
@@ -53,7 +54,7 @@ service() {
   systemctl stop "$unit" 2>/dev/null || true
   systemctl reset-failed "$unit" 2>/dev/null || true
   local env=() key
-  for key in $(compgen -e | grep -E '^(RAGENT_|SPRING_|AGENT_|AI_|BAILIAN_|SERVER_|PYTHON|EMBEDDING_|TZ$|PATH$)'); do
+  for key in $(compgen -e | grep -E '^(RAGENT_|SPRING_|AGENT_|AI_|RAG_|MINERU_|BAILIAN_|SERVER_|PYTHON|EMBEDDING_|TZ$|PATH$)'); do
     env+=("--setenv=$key=${!key}")
   done
   systemd-run -q --unit "$unit" --working-directory="$ROOT/agent-py" -p MemoryMax="$memory" "${env[@]}" "$@"
@@ -77,7 +78,7 @@ up() {
 }
 
 reset() {
-  stop "java-*" "agent-*" model
+  stop "java-*" "agent-*" "ingest-*" model
   for c in $(podman ps -aq --filter "name=^$PREFIX-"); do podman rm -f -v "$c" >/dev/null; done
 }
 
@@ -103,6 +104,12 @@ agent() {
   local port="${1:-9091}"
   export AI_PROVIDERS_BAILIAN_URL="${AGENT_MODEL_URL:-http://127.0.0.1:$MODEL_PORT}"
   service "agent-$port" "$port" 2G "$ROOT/agent-py/.venv/bin/uvicorn" ragent_agent.main:app --host 127.0.0.1 --port "$port"
+}
+
+ingest() {
+  local port="${1:-9092}"
+  export AI_PROVIDERS_BAILIAN_URL="${AGENT_MODEL_URL:-http://127.0.0.1:$MODEL_PORT}"
+  service "ingest-$port" "$port" 4G "$ROOT/agent-py/.venv/bin/uvicorn" ragent_ingest.main:app --host 127.0.0.1 --port "$port"
 }
 
 seed() {
@@ -140,8 +147,8 @@ restore() {
 
 command="${1:-}"; [ $# -gt 0 ] && shift
 case "$command" in
-  up | reset | stop | build | model | agent | seed | snapshot | restore) "$command" "$@" ;;
+  up | reset | stop | build | model | agent | ingest | seed | snapshot | restore) "$command" "$@" ;;
   java) java_backend "$@" ;;
   psql) psql_in "$@" ;;
-  *) sed -n '4,16p' "$0"; exit 2 ;;
+  *) sed -n '4,17p' "$0"; exit 2 ;;
 esac

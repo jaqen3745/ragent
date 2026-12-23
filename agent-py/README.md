@@ -1,7 +1,18 @@
-# ragent-agent
+# Ragent 的 Python 服务
 
-Ragent Agent 对话的执行服务：输入审核、提示词、模型、工具、检索、记忆。前端不直接访问它，登录、会话锁、限流、会话管理都在
-Java 的 `agent` 模块，由 Java 转发过来。检索只有这一份，`/rag/eval` 评的也是它。分工和接口见 `docs/contract.md`。
+一个项目，两个进程：
+
+| 进程 | 做什么 | 说明 |
+|---|---|---|
+| `ragent_agent`，9091 端口 | 对话、检索、业务工具 | 下面这些，接口见 `docs/contract.md` |
+| `ragent_ingest`，9092 端口 | 知识库文档的解析、分块、向量化 | 见 `docs/ingest.md` |
+
+两个都只给 Java 调用，前端不直接访问。
+
+## 对话服务
+
+输入审核、提示词、模型、工具、检索、记忆。登录、会话锁、限流、会话管理都在 Java 的 `agent` 模块，由 Java 转发过来。
+检索只有这一份，`/rag/eval` 评的也是它。
 
 配置直接读 `bootstrap/src/main/resources/application.yaml`，覆盖规则和 Spring 一致。没有搬过来的能力（关键词、图谱、
 联网检索，Milvus，Jev 意图识别，`aliyun` / `jev` 审核，`zenmux-anthropic`）在配置里打开时会启动失败，不会静默忽略。
@@ -20,12 +31,19 @@ async def weather_query(ctx: ToolContext, city: Annotated[str, Field(description
 `tools/mall` 是演示商城，数据在单独的库 `ragent_bit`（配置 `agent.mall`），启动时自动建库建表，再用
 `resources/database/seed/ragent-seed.sh bit` 灌数据。这个库连不上时只是商城的工具用不了，不影响其他对话。
 
-部署用 `agent-py/Dockerfile`，构建上下文是仓库根目录，探活 `GET /healthz`。只在内网开放，Java 通过 `agent.service-url`
-（环境变量 `AGENT_SERVICEURL`）找到它，默认 `http://localhost:9091`。两边要连同一个 PostgreSQL 和 Redis。
+## 运行
+
+部署用 `agent-py/Dockerfile`，构建上下文是仓库根目录，探活 `GET /healthz`。两个进程用同一个镜像，入库服务换一下启动命令，
+写在 Dockerfile 末尾。只在内网开放，Java 靠这两个配置找到它们：
+
+- 对话：`agent.service-url`（环境变量 `AGENT_SERVICEURL`），默认 `http://localhost:9091`。要和 Java 连同一个 PostgreSQL 和 Redis。
+- 入库：`rag.ingestion.service-url`（`RAG_INGESTION_SERVICEURL`），默认 `http://localhost:9092`。不连数据库；口令
+  `RAG_INGESTION_SERVICETOKEN` 两边要一样，正式环境要换掉默认值。
 
 ```bash
 uv sync
 uv run uvicorn ragent_agent.main:app --port 9091
+uv run uvicorn ragent_ingest.main:app --port 9092
 uv run pytest                        # 单测，本机就能跑
 ```
 
@@ -45,6 +63,7 @@ scripts/remote.sh run bash -c 'uv sync && scripts/infra.sh build && scripts/infr
 | 脚本 | 看什么 |
 |---|---|
 | `scripts/live_check.py` | 真实模型走一遍问答、办事、停止、压缩、记忆 |
+| `scripts/ingest_check.py` | 真实模型、真实 MinerU 解析文件的效果 |
 | `scripts/soak.py` | 20 路并发，锁、连接、内存有没有泄漏 |
 | `scripts/check_shutdown.py` | 停机时在途对话有没有落库 |
 | `gate/` | 换框架版本后的回归 |
@@ -56,6 +75,7 @@ scripts/remote.sh run bash -c 'uv sync && scripts/infra.sh build && scripts/infr
 
 - `docs/contract.md`：前端依赖的接口行为。
 - `tests/fixtures/java/`：原来全 Java 版录下的真实行为，现在的 Java + Python 按它验收。
+- `tests/fixtures/ingest/`：入库的样本和 Java 版的结果，样本由 `scripts/ingest_samples.py` 生成。
 - `tests/fixtures/*.dump`：测试库快照，`infra.sh restore` 还原。
 
 基线录自全 Java 版。那版代码和录制脚本 `scripts/record_java.py` 都在提交 `bbe2d1d7`，要重录就切回那里。

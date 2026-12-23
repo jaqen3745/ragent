@@ -139,6 +139,11 @@ rag:
     # 精排与回答上下文带文档名（原样取 doc_name）：同模板文档的续块正文没有产品名，靠它分辨片段属于哪篇；来源摘录与测评 contexts 保留原文，但进上下文的片段和排名会变，测评分数随之变化
     include-doc-name: true
 
+  # 入库服务（agent-py 的 ragent_ingest），解析、分块、向量化都在那边
+  ingestion:
+    service-url: http://localhost:9092
+    service-token: ragent-ingest-local  # 两边用同一个口令，正式环境要换掉
+
   # 图片解析（图生文）配置
   image-parse:
     description-prompt: |-

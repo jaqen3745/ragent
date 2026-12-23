@@ -14,7 +14,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 _PLACEHOLDER = re.compile(r"\$\{([^${}:]+)(?::([^${}]*))?\}")
 _MAX_DEPTH = 10
@@ -121,6 +121,23 @@ class ChatRouting(Section):
     default_tier: str = "standard"
     tiers: dict[str, Tier]
 
+    @model_validator(mode="after")
+    def check(self):
+        """配错了启动时就报，不等第一次用到。"""
+        ids = [candidate.id for candidate in self.candidates]
+        errors = [f"chat candidates 有重复的 id: {id}" for id in {id for id in ids if ids.count(id) > 1}]
+        if self.default_tier not in self.tiers:
+            errors.append(f"default-tier 引用了不存在的档位: {self.default_tier}")
+        for name, tier in self.tiers.items():
+            if not tier.candidates:
+                errors.append(f"档位 {name} 没有候选模型")
+            if tier.timeout_ms <= 0:
+                errors.append(f"档位 {name} 的 timeout-ms 必须大于 0")
+            errors += [f"档位 {name} 引用了没登记的模型: {id}" for id in tier.candidates if id not in ids]
+        if errors:
+            raise ValueError("ai.chat 配置有误：" + "；".join(errors))
+        return self
+
 
 class ModelGroup(Section):
     default_model: str
@@ -138,6 +155,36 @@ class AiSettings(Section):
     chat: ChatRouting
     embedding: ModelGroup
     rerank: ModelGroup
+    # 图片识别
+    vlm: ModelGroup | None = None
+
+
+class MineruSettings(Section):
+    """PDF、Word、PPT 的云端解析服务。"""
+
+    api_url: str = "https://mineru.net/api/v4"
+    api_key: str | None = None
+    poll_interval_seconds: float = 5
+    timeout_seconds: int = 300
+    enable_table: bool = True
+    enable_formula: bool = True
+    ocr: bool = False
+    language: str = "ch"
+    # 每个进程同时解析几份
+    concurrency_limit: int = Field(default=5, ge=1)
+
+
+class ImageParse(Section):
+    description_prompt: str
+    max_output_tokens: int | None = None
+    # 文档里的插图要不要识别
+    embedded_describe_enabled: bool = True
+
+
+class IngestionSettings(Section):
+    """入库服务，Java 用口令调用它。"""
+
+    service_token: str
 
 
 class Settings:
@@ -166,6 +213,18 @@ class Settings:
     @cached_property
     def ai(self) -> AiSettings:
         return AiSettings.model_validate(self._tree["ai"])
+
+    @cached_property
+    def mineru(self) -> MineruSettings:
+        return MineruSettings.model_validate(self.get("mineru", {}))
+
+    @cached_property
+    def image_parse(self) -> ImageParse:
+        return ImageParse.model_validate(self.get("rag.image-parse"))
+
+    @cached_property
+    def ingestion(self) -> IngestionSettings:
+        return IngestionSettings.model_validate(self.get("rag.ingestion"))
 
     @cached_property
     def pg_params(self) -> dict[str, Any]:

@@ -1,0 +1,69 @@
+# 入库服务
+
+`ragent_ingest` 把一份文件变成带向量的分块。只给 Java 调用，放在内网，不碰数据库和文件存储。
+
+| | Java | Python |
+|---|---|---|
+| 文件 | 上传、存储、识别类型 | 解析 |
+| 图片 | 存进资产桶 | 识别内容、起文件名、写进分块里的链接 |
+| 分块 | 分配 ID、写库、改状态，全在一个事务里 | 切分、向量化 |
+| 失败 | 按任务表重试 | 说清楚是文件的问题还是服务的问题 |
+
+代码和对话服务在一个项目里，单独起一个进程：解析大文件很吃 CPU 和内存，不能拖慢对话。
+
+## 接口
+
+地址是 `rag.ingestion.service-url`，请求头 `Authorization: Bearer <rag.ingestion.service-token>`。
+
+| 接口 | 请求 | 返回 |
+|---|---|---|
+| `POST /ingest/v1/documents` | 表单：`request` 是 JSON，`file` 是文件内容 | 逐行 JSON，见下 |
+| `POST /ingest/v1/embeddings` | `{vector, texts}` | `{vectors}`，顺序和 `texts` 一致 |
+| `GET /healthz` | | |
+
+`request` 的字段见 `spec.py`：文档 ID、文件名、类型、图片地址前缀、解析档位、分块参数、向量模型和维度。分块参数的默认值在 Java 那边。
+
+`documents` 每行一个对象，按 `type` 区分：
+
+| type | 内容 |
+|---|---|
+| `step` | 做完一步：`name`（`parse`、`chunk`、`embed`）、`status`、`durationMs`、`message` |
+| `asset` | 一张图片：`key`、`mime`、`data`（base64） |
+| `chunk` | 一个分块：`index`、`content`、`embeddingText`、`metadata`、`vector` |
+| `done` | 全部成功，`parser` 是用的解析器 |
+| `error` | 失败，`code` 和普通响应一样，`A` 开头是文件的问题，不用重试 |
+| `ping` | 每 15 秒一次，表示还在处理 |
+
+- 没收到 `done` 就不算成功，前面收到的都不能写库。
+- 向量是 float32 小端字节的 base64。
+- Java 断开后，Python 立刻停下来。
+
+## 解析
+
+| 格式 | 怎么解析 |
+|---|---|
+| Markdown、TXT | 标题、段落、列表、表格、代码、图片 |
+| CSV、Excel | 一张表一个表格，首行是表头 |
+| 网页、XML、RTF、JSON、源代码 | 只取文字 |
+| 图片、SVG | 视觉模型写成一段文字 |
+| PDF、Word、PPT，选了“复杂表格”的 Excel | MinerU 云端解析，要配 `MINERU_API_KEY` |
+
+新增格式：在 `parsers/` 写一个“字节 → 块”的函数，登记到 `registry.py`，再把类型加进 Java 支持的清单。
+
+## 和原来 Java 版的差异
+
+`tests/fixtures/ingest/java/` 是 Java 版录下的结果，`tests/ingest/test_parity.py` 逐条对比。除了下面这些，分块逐字一致：
+
+- GBK 的 TXT、Markdown 能正常读，原来是乱码；带 BOM 的 Markdown 第一行标题能认出来。
+- 紧跟在段落后面的 Markdown 表格能认出来。
+- Excel 里 12 位以上的整数完整显示，原来是 `1.23457E+11`；中文日期里没有多余的反斜杠。
+- Excel 公式读存好的结果，不重新计算。没存结果的格子是空的，步骤说明里会提醒。
+- 网页按标签分段更细；RTF 保留列表符号和表格分隔符。
+- 表情符号按 1 个字算，原来算 2 个。
+- 文件损坏直接报错，不再重试 3 次。
+- MinerU 任务多时排队等，原来等 30 秒就失败。并发数 `mineru.concurrency-limit` 是每个进程的。
+
+## 上限
+
+Excel 200 万个单元格，压缩包解开后 1GB，SVG 宽 1600、高 8000 像素。每个进程同时在本机解析 4 份，MinerU 的不算在内。
+实测 50MB 的文本、CSV、网页解析加分块在 10 秒内，150 万格的 Excel 约 20 秒、占 1.1GB 内存。

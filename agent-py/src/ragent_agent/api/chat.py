@@ -3,7 +3,8 @@
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from ragent_agent.api.deps import ServicesDep, UserDep, ok
+from ragent_agent.api.deps import ServicesDep, UserDep
+from ragent_agent.api.responses import ok
 from ragent_agent.chat.stream import EventStreamResponse
 
 router = APIRouter(prefix="/agent/v1")

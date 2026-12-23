@@ -1,7 +1,6 @@
-"""辅助模型调用：改写、意图、歧义、审核用的对话，以及向量和精排。
+"""辅助模型调用：改写、意图、歧义、审核、入库加工用的对话，以及向量、精排和图片识别。
 
-对应 Java infra-ai 的 RoutingLLMService 一组：按档位或优先级排候选，失败换下一个，连续失败就熔断。
-主对话不走这里，见 agent/model.py。
+按档位或优先级排候选，失败换下一个，连续失败就熔断。主对话不走这里，见 agent/model.py。
 """
 
 import asyncio
@@ -22,14 +21,21 @@ FAST = "fast"
 STANDARD = "standard"
 _NOOP = "noop"
 _DEFAULT_TIMEOUT = 60.0
+# 一次最多算几段文本的向量。百炼超过 10 段会报错
+_EMBEDDING_BATCH = {"bailian": 10}
+_DEFAULT_EMBEDDING_BATCH = 64
+# 批量算向量失败后，隔几秒再试
+_RETRY_SECONDS = (1, 4, 10)
 # 供应商的内容审查拒绝了请求，模型本身没问题，不算失败
 _REJECTED_CODES = {"data_inspection_failed", "DataInspectionFailed"}
 
 
 class ModelCallError(Exception):
-    def __init__(self, message: str, *, rejected: bool = False):
+    def __init__(self, message: str, *, rejected: bool = False, transient: bool = False):
         super().__init__(message)
         self.rejected = rejected
+        # 限流、超时、服务端出错，过一会儿可能就好了
+        self.transient = transient
 
 
 @dataclass(frozen=True)
@@ -88,10 +94,8 @@ class ModelRouter:
             raise ModelCallError(f"对话档位没有配置: {tier}")
         targets = []
         for model_id in config.candidates:
-            candidate = self._chat_candidates.get(model_id)
-            if candidate is None:
-                log.warning("对话档位里的候选没有登记: %s, tier: %s", model_id, tier)
-            elif candidate.enabled:
+            candidate = self._chat_candidates[model_id]
+            if candidate.enabled:
                 targets.append(self._target(candidate, config.timeout_ms / 1000))
         return targets
 
@@ -112,6 +116,38 @@ class ModelRouter:
                 raise ModelCallError("响应缺少向量") from None
 
         return await self._first_success("向量", [self._embedding_target(model_id)], call)
+
+    async def embed_many(self, texts: Sequence[str], model_id: str) -> list[list[float]]:
+        """入库用，一篇文档可能有几百段。不走熔断，遇到抖动就等一等再试，免得整篇重来。"""
+        target = self._embedding_target(model_id)
+        if target.provider is None:
+            raise ModelCallError(f"供应商没有配置: {target.candidate.provider}")
+        size = _EMBEDDING_BATCH.get(target.candidate.provider, _DEFAULT_EMBEDDING_BATCH)
+        vectors: list[list[float]] = []
+        for start in range(0, len(texts), size):
+            vectors += await self._embed_batch(target, texts[start:start + size])
+        return vectors
+
+    async def _embed_batch(self, target: _Target, texts: Sequence[str]) -> list[list[float]]:
+        body = {
+            "model": target.candidate.model,
+            "input": list(texts),
+            "dimensions": target.candidate.dimension,
+            "encoding_format": "float",
+        }
+        for wait in (*_RETRY_SECONDS, None):
+            try:
+                data = await self._post(target, "embedding", body, "embedding")
+                break
+            except ModelCallError as e:
+                if wait is None or not e.transient:
+                    raise
+                log.warning("批量向量失败, %s 秒后重试, 模型: %s, 原因: %s", wait, target.candidate.id, e)
+                await asyncio.sleep(wait)
+        items = data.get("data") or []
+        if len(items) != len(texts) or not all(item.get("embedding") for item in items):
+            raise ModelCallError(f"向量条数不对: 要 {len(texts)} 条，返回 {len(items)} 条")
+        return [item["embedding"] for item in sorted(items, key=lambda item: item.get("index", 0))]
 
     def _embedding_target(self, model_id: str) -> _Target:
         group = self._settings.embedding
@@ -154,6 +190,23 @@ class ModelRouter:
             return list(hits.values())
 
         return await self._first_success("精排", self._ranked_targets(self._settings.rerank), call)
+
+    # ---------------------------------------------------------------- 图片识别
+    async def describe_image(self, image_url: str, prompt: str, max_tokens: int | None = None) -> str:
+        """image_url 可以是 data: 开头的内嵌图片。"""
+        async def call(target: _Target) -> str:
+            content = [{"type": "text", "text": prompt}, {"type": "image_url", "image_url": {"url": image_url}}]
+            body: dict[str, Any] = {"model": target.candidate.model, "messages": [{"role": "user", "content": content}]}
+            if max_tokens and max_tokens > 0:
+                body["max_tokens"] = max_tokens
+            data = await self._post(target, "chat", body, "describe_image")
+            try:
+                return data["choices"][0]["message"]["content"] or ""
+            except (KeyError, IndexError, TypeError):
+                raise ModelCallError("响应缺少 choices") from None
+
+        group = self._settings.vlm
+        return await self._first_success("图片识别", self._ranked_targets(group) if group else [], call)
 
     # ---------------------------------------------------------------- 路由
     def _ranked_targets(self, group: ModelGroup) -> list[_Target]:
@@ -210,10 +263,11 @@ class ModelRouter:
         try:
             response = await self._http.post(provider.endpoint(kind), json=body, headers=headers, timeout=target.timeout)
         except httpx.HTTPError as e:
-            raise ModelCallError(f"网络错误 {type(e).__name__}") from e
+            raise ModelCallError(f"网络错误 {type(e).__name__}", transient=True) from e
         if response.status_code != 200:
             code = _error_code(response)
-            raise ModelCallError(f"HTTP {response.status_code} code={code}", rejected=code in _REJECTED_CODES)
+            raise ModelCallError(f"HTTP {response.status_code} code={code}", rejected=code in _REJECTED_CODES,
+                                 transient=response.status_code == 429 or response.status_code >= 500)
         try:
             return response.json()
         except ValueError:
