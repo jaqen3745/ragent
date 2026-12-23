@@ -134,8 +134,6 @@ public class SystemSettingsController {
     }
 
     private SearchSettings toSearchSettings(SearchChannelProperties props) {
-        SearchChannelProperties.Channels channels = props.getChannels();
-        SearchChannelProperties.ChannelWeights weights = props.getFusion().getChannelWeights();
         return SearchSettings.builder()
                 .defaultTopK(props.getDefaultTopK())
                 .recallBudget(props.resolveRecallBudget(props.getDefaultTopK()))
@@ -145,22 +143,9 @@ public class SystemSettingsController {
                         .supplementRatio(props.getScope().getSupplementRatio())
                         .build())
                 .channels(SearchSettings.ChannelSettings.builder()
-                        .timeoutMs(channels.getTimeoutMs())
-                        .vector(SearchSettings.Channel.builder()
-                                .enabled(channels.getVector().isEnabled())
-                                .weight(weights.getVector())
-                                .build())
-                        .webSearch(SearchSettings.WebSearchChannel.builder()
-                                .enabled(channels.getWebSearch().isEnabled())
-                                .weight(weights.getWebSearch())
-                                .count(channels.getWebSearch().getCount())
-                                .timeoutSeconds(channels.getWebSearch().getTimeoutSeconds())
-                                .apiKeyConfigured(StringUtils.hasText(channels.getWebSearch().getApiKey()))
-                                .build())
+                        .timeoutMs(props.getChannels().getTimeoutMs())
                         .build())
                 .fusion(SearchSettings.FusionSettings.builder()
-                        .strategy(props.getFusion().getStrategy())
-                        .rrfK(props.getFusion().getRrfK())
                         .rerankCandidateLimit(props.getFusion().getRerankCandidateLimit())
                         .build())
                 .build();

@@ -3316,44 +3316,12 @@ textarea {
     @apply text-[11px] leading-4 text-slate-400;
   }
 
-  .admin-layout .settings-pipeline {
-    @apply grid gap-6 xl:grid-cols-[340px,minmax(0,1fr)];
-  }
-
   .admin-layout .settings-subhead {
     @apply mb-2 flex items-baseline justify-between text-xs font-medium text-slate-500;
   }
 
   .admin-layout .settings-subhead-hint {
     @apply font-mono text-[11px] font-normal text-slate-400;
-  }
-
-  .admin-layout .settings-channel-list {
-    @apply space-y-2;
-  }
-
-  .admin-layout .settings-channel {
-    @apply flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2.5;
-  }
-
-  .admin-layout .settings-channel.is-off {
-    @apply border-dashed bg-slate-50/70;
-  }
-
-  .admin-layout .settings-channel-name {
-    @apply text-sm font-medium leading-5 text-slate-900;
-  }
-
-  .admin-layout .settings-channel.is-off .settings-channel-name {
-    @apply text-slate-400;
-  }
-
-  .admin-layout .settings-channel-meta {
-    @apply font-mono text-[11px] leading-4 text-slate-400;
-  }
-
-  .admin-layout .settings-channel-weight {
-    @apply ml-auto shrink-0 rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-500;
   }
 
   .admin-layout .settings-funnel {

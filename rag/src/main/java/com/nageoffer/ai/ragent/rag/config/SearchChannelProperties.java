@@ -46,15 +46,14 @@ public class SearchChannelProperties implements InitializingBean {
     private int defaultTopK = 10;
 
     /**
-     * 每通道召回条数（检索预算的 recallBudget 段）
-     * 各通道统一按此绝对值召回候选，交由下游 RRF+Rerank 收窄
+     * 向量召回条数（检索预算的 recallBudget 段），交由下游 Rerank 收窄
      * 须 ≥ defaultTopK（漏斗单调，启动校验）；<=0 时回退 defaultTopK 作兜底守卫
      */
     private int recallBudget = 20;
 
     /**
      * 检索作用域配置
-     * 决定「本次请求该看哪些知识库」，与用什么模态检索无关，故与 channels 平级、由各通道共读
+     * 决定「本次请求该看哪些知识库」
      */
     private Scope scope = new Scope();
 
@@ -181,122 +180,21 @@ public class SearchChannelProperties implements InitializingBean {
     public static class Channels {
 
         /**
-         * 单通道超时上限（毫秒）
-         * 超过此值的通道按空结果降级、其余通道照常融合；<=0 不限时，退回等最慢通道
+         * 单个子问题检索超时（毫秒），超过按没有结果处理
          */
         private long timeoutMs = 15_000;
-
-        /**
-         * 向量检索配置
-         */
-        private Vector vector = new Vector();
-
-        /**
-         * 联网检索配置（You.com Search）
-         */
-        private WebSearch webSearch = new WebSearch();
-    }
-
-    @Data
-    public static class Vector {
-
-        /**
-         * 是否启用
-         * 一条向量通道一个总开关；关闭即全站无向量召回
-         */
-        private boolean enabled = true;
-    }
-
-    @Data
-    public static class WebSearch {
-
-        /**
-         * 是否启用
-         * 默认关闭；开启后还需配置 api-key（或环境变量 YDC_API_KEY），两者缺一通道不生效
-         */
-        private boolean enabled = false;
-
-        /**
-         * 最多返回的结果条数（网页 + 新闻合计）
-         * 默认 5，上限 20；向 You.com 传的是「每 section」数量，合并后由通道统一截断到此值
-         */
-        private int count = 5;
-
-        /**
-         * 请求超时（秒）
-         */
-        private int timeoutSeconds = 10;
-
-        /**
-         * You.com Search API Key
-         * 建议留空，此时回退读取环境变量 YDC_API_KEY，避免密钥落入配置文件
-         */
-        private String apiKey = "";
-
-        /**
-         * You.com Search API 地址
-         * 一般无需修改，测试时可指向本地 stub
-         */
-        private String apiUrl = "https://ydc-index.io/v1/search";
     }
 
     @Data
     public static class Fusion {
 
         /**
-         * 融合策略
-         * rrf 倒数名次融合（当前唯一实现），off 关闭融合直接透传
-         */
-        private String strategy = "rrf";
-
-        /**
-         * RRF 平滑常数 k
-         * 值越大越弱化高名次的优势。经典取 60（面向上千候选的检索场景），
-         * 但本链路每通道候选通常仅约 20~40 条，k=60 会把名次差异过度抹平（头部与尾部分数几乎拉不开），
-         * 故按候选池量级取 20 让头部更有区分度
-         */
-        private int rrfK = 20;
-
-        /**
-         * Rerank 候选上限
-         * RRF 融合排序后仅保留前 N 个高分候选送入 Rerank 精排，
-         * 既控制 Rerank 的成本与延迟，又让多路命中的候选凭 RRF 分数优先入选
+         * Rerank 候选上限：按召回分数只保留前 N 条送去精排，控制成本与延迟
          * <=0 表示不截断（全量送入 Rerank），行业经验值 40~100
          */
         private int rerankCandidateLimit = 40;
-
-        /**
-         * 各通道 RRF 贡献权重
-         * 让不同可信度的通道在融合时话语权不同：RRF 只用名次、丢弃分数量纲，无权重时各通道等权，
-         * 一个新接入 / 噪声较多的通道会与最可信通道在每个名次上平起平坐。加权后 delta = 权重 / (k + rank)
-         */
-        private ChannelWeights channelWeights = new ChannelWeights();
     }
 
-    @Data
-    public static class ChannelWeights {
-
-        /**
-         * 向量权重
-         * 向量模态最可信；意图定向与全局同属这一条通道，共用一个权重
-         */
-        private double vector = 1.0;
-
-        /**
-         * 联网检索权重
-         */
-        private double webSearch = 0.5;
-
-        /**
-         * 未显式配置通道的兜底权重
-         */
-        private double defaultWeight = 1.0;
-    }
-
-    /**
-     * 证据相关性闸门
-     * 检索只保证返回最像的 N 条 库里没答案时照样满额返回 闸门补一道相关度下限
-     */
     @Data
     public static class Evidence {
 

@@ -6,7 +6,6 @@ import {
   ChevronDown,
   ChevronRight,
   Database,
-  Globe,
   HardDrive,
   Minus,
   RefreshCw
@@ -22,7 +21,7 @@ import {
   TableHeader,
   TableRow
 } from "@/components/ui/table";
-import type { AgentSettings, ModelGroup, RetrievalChannel, SystemSettings } from "@/services/settingsService";
+import type { AgentSettings, ModelGroup, SystemSettings } from "@/services/settingsService";
 import { getSystemSettings } from "@/services/settingsService";
 import { cn } from "@/lib/utils";
 import { getErrorMessage } from "@/utils/error";
@@ -167,42 +166,6 @@ function ArchCard({
         <div className="settings-arch-value">{value}</div>
         <div className="settings-arch-caption">{caption}</div>
       </div>
-    </div>
-  );
-}
-
-function ChannelRow({
-  icon: Icon,
-  tone,
-  name,
-  meta,
-  channel,
-  backendMissing
-}: {
-  icon: ComponentType<{ className?: string }>;
-  tone: Tone;
-  name: string;
-  meta: string;
-  channel: RetrievalChannel;
-  backendMissing?: boolean;
-}) {
-  return (
-    <div className={cn("settings-channel", !channel.enabled && "is-off")}>
-      <span className={cn("settings-icon h-8 w-8", channel.enabled ? `is-${tone}` : "is-slate")}>
-        <Icon className="h-4 w-4" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="settings-channel-name">{name}</div>
-        <div className="settings-channel-meta truncate" title={meta}>
-          {meta}
-        </div>
-      </div>
-      <span className="settings-channel-weight">权重 {channel.weight.toFixed(1)}</span>
-      {channel.enabled && backendMissing ? (
-        <span className="settings-tag shrink-0 bg-amber-50 text-amber-600">后端未接入</span>
-      ) : (
-        <StateTag on={channel.enabled} />
-      )}
     </div>
   );
 }
@@ -395,13 +358,6 @@ export function SystemSettingsPage() {
   const { search, features } = rag;
   const { channels, fusion, scope } = search;
 
-  const enabledChannelCount = [
-    channels.vector.enabled,
-    channels.webSearch.enabled
-  ].filter(Boolean).length;
-
-  // 漏斗条宽按「相对融合池总量」计算：池 = 启用通道数 × 每通道召回
-  const fusionPool = Math.max(1, enabledChannelCount) * search.recallBudget;
   const rerankLimit = fusion.rerankCandidateLimit;
 
   const providers = Object.entries(ai.providers ?? {});
@@ -444,90 +400,51 @@ export function SystemSettingsPage() {
 
       <AgentRuntimeSection settings={agent} />
 
-      <Section title="检索管线" hint={`${enabledChannelCount} / 2 通道启用 · 单通道超时 ${formatDurationMs(channels.timeoutMs)}`}>
+      <Section title="检索管线" hint={`pgvector 向量检索 · 超时 ${formatDurationMs(channels.timeoutMs)}`}>
         <div className="settings-card">
-          <div className="settings-pipeline">
-            <div>
-              <div className="settings-subhead">
-                检索通道
-                <span className="settings-subhead-hint">rag.search.channels</span>
-              </div>
-              <div className="settings-channel-list">
-                <ChannelRow
-                  icon={Database}
-                  tone="indigo"
-                  name="向量检索"
-                  meta="pgvector"
-                  channel={channels.vector}
-                />
-                <ChannelRow
-                  icon={Globe}
-                  tone="sky"
-                  name="联网检索"
-                  meta={
-                    channels.webSearch.apiKeyConfigured
-                      ? `You.com · 每次 ${channels.webSearch.count} 条`
-                      : "API Key 未配置"
-                  }
-                  channel={channels.webSearch}
-                />
-              </div>
+          <div>
+            <div className="settings-subhead">
+              收窄漏斗（召回 → 精排 → 上下文）
+              <span className="settings-subhead-hint">单调收窄，启动时校验</span>
             </div>
-            <div>
-              <div className="settings-subhead">
-                收窄漏斗（召回 → 融合 → 精排 → 上下文）
-                <span className="settings-subhead-hint">单调收窄，启动时校验</span>
-              </div>
-              <div className="settings-funnel">
-                <FunnelStage
-                  step="多路召回"
-                  value={String(search.recallBudget)}
-                  unit="条 / 通道"
-                  keyName="recall-budget"
-                  ratio={1}
-                />
-                <FunnelArrow />
-                <FunnelStage
-                  step={
-                    <span className="inline-flex items-center gap-1.5">
-                      {fusion.strategy.toUpperCase()} 融合
-                    </span>
-                  }
-                  value={`k=${fusion.rrfK}`}
-                  keyName="fusion.rrf-k"
-                  ratio={1}
-                />
-                <FunnelArrow />
-                <FunnelStage
-                  step={
-                    <span className="inline-flex items-center gap-1.5">
-                      Rerank 精排
-                      {!features.rerank ? <StateTag on={false} /> : null}
-                    </span>
-                  }
-                  value={rerankLimit > 0 ? `≤ ${rerankLimit}` : "全量"}
-                  unit={rerankLimit > 0 ? "条候选" : undefined}
-                  keyName="rerank-candidate-limit"
-                  ratio={rerankLimit > 0 ? rerankLimit / fusionPool : 1}
-                />
-                <FunnelArrow />
-                <FunnelStage
-                  step="进入上下文"
-                  value={String(search.defaultTopK)}
-                  unit="条"
-                  keyName="default-top-k"
-                  ratio={search.defaultTopK / fusionPool}
-                  final
-                />
-              </div>
-              <div className="settings-scope">
-                <KV label="意图分下限" value={scope.minIntentScore.toFixed(2)} mono />
-                <KV label="收窄置信阈值" value={scope.confidenceThreshold.toFixed(2)} mono />
-                <KV label="补充路配额" value={formatPercent(scope.supplementRatio)} mono />
-                <p className="settings-scope-note">
-                  检索作用域（rag.search.scope）：知识库意图最高分达到阈值时收窄到命中库，并按配额给未命中库留保底名额；低于阈值退化为全库检索
-                </p>
-              </div>
+            <div className="settings-funnel">
+              <FunnelStage
+                step="向量召回"
+                value={String(search.recallBudget)}
+                unit="条"
+                keyName="recall-budget"
+                ratio={1}
+              />
+              <FunnelArrow />
+              <FunnelStage
+                step={
+                  <span className="inline-flex items-center gap-1.5">
+                    Rerank 精排
+                    {!features.rerank ? <StateTag on={false} /> : null}
+                  </span>
+                }
+                value={rerankLimit > 0 ? `≤ ${rerankLimit}` : "全量"}
+                unit={rerankLimit > 0 ? "条候选" : undefined}
+                keyName="rerank-candidate-limit"
+                ratio={rerankLimit > 0 ? rerankLimit / search.recallBudget : 1}
+              />
+              <FunnelArrow />
+              <FunnelStage
+                step="进入上下文"
+                value={String(search.defaultTopK)}
+                unit="条"
+                keyName="default-top-k"
+                ratio={search.defaultTopK / search.recallBudget}
+                final
+              />
+            </div>
+            <div className="settings-scope">
+              <KV label="意图分下限" value={scope.minIntentScore.toFixed(2)} mono />
+              <KV label="收窄置信阈值" value={scope.confidenceThreshold.toFixed(2)} mono />
+              <KV label="补充路配额" value={formatPercent(scope.supplementRatio)} mono />
+              <p className="settings-scope-note">
+                检索作用域（rag.search.scope）：知识库意图最高分达到阈值时收窄到命中库，并按配额给未命中库留保底名额；低于阈值退化为全库检索
+              </p>
             </div>
           </div>
           <div className="settings-feature-row">

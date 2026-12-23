@@ -32,16 +32,8 @@ export interface SystemSettings {
       };
       channels: {
         timeoutMs: number;
-        vector: RetrievalChannel;
-        webSearch: RetrievalChannel & {
-          count: number;
-          timeoutSeconds: number;
-          apiKeyConfigured: boolean;
-        };
       };
       fusion: {
-        strategy: string;
-        rrfK: number;
         rerankCandidateLimit: number;
       };
     };
@@ -88,11 +80,6 @@ export interface AgentSettings {
     summaryTargetChars: number;
   };
   traceEnabled: boolean;
-}
-
-export interface RetrievalChannel {
-  enabled: boolean;
-  weight: number;
 }
 
 export interface ModelGroup {

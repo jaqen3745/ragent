@@ -137,35 +137,11 @@ public class SystemSettingsVO {
         @Builder
         public static class ChannelSettings {
             private Long timeoutMs;
-            private Channel vector;
-            private WebSearchChannel webSearch;
-        }
-
-        /**
-         * 权重在 yaml 里配置于 fusion.channel-weights 下，展示上归属各通道
-         */
-        @Data
-        @Builder
-        public static class Channel {
-            private Boolean enabled;
-            private Double weight;
-        }
-
-        @Data
-        @Builder
-        public static class WebSearchChannel {
-            private Boolean enabled;
-            private Double weight;
-            private Integer count;
-            private Integer timeoutSeconds;
-            private Boolean apiKeyConfigured;
         }
 
         @Data
         @Builder
         public static class FusionSettings {
-            private String strategy;
-            private Integer rrfK;
             private Integer rerankCandidateLimit;
         }
     }
