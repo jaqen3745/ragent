@@ -207,6 +207,64 @@ async def test_model_trouble_is_retried(kb):
     await kb.check_vectors(doc)
 
 
+async def save_pipeline(kb, name: str, *nodes: tuple, id: str = "") -> str:
+    body = {"name": f"{name}{uuid.uuid4().hex[:8]}", "nodes": [
+        {"nodeType": kind, "settings": settings, "condition": condition} for kind, settings, condition in nodes
+    ]}
+    return (await kb.call("PUT" if id else "POST", f"/ingestion/pipelines/{id}".rstrip("/"), json=body))["id"]
+
+
+async def test_pipeline_from_configuration_to_chunks(kb):
+    tasks = {"tasks": [{"type": kind} for kind in ("keywords", "summary", "questions", "metadata")]}
+    rewrite = {"tasks": [{"type": "context_enhance"}, {"type": "keywords"}]}
+    markdown = {"all": [{"field": "fileType", "operator": "eq", "value": "MARKDOWN"}]}
+    pipeline = await save_pipeline(kb, "售后", ("parser", {"allowedTypes": ["MARKDOWN", "TEXT"]}, None), ("enhancer", rewrite, markdown),
+                                   ("chunker", {"maxChars": 300, "overlapChars": 0}, None), ("enricher", tasks, None))
+    text = "# 规则\n\n需要整理的内容。" + "退款三天到账。" * 200
+    doc = await kb.upload("a.md", text, processMode="pipeline", pipelineId=pipeline)
+    assert await kb.chunk(doc) == "success"
+    chunks = await kb.chunks(doc)
+    assert len(chunks) > 1 and "整理好了" in chunks[0][1]
+    for _, content, embedded, _ in chunks:
+        assert "关键词" not in content and "\n摘要：" in embedded and "\n问题：" in embedded and "\n文档关键词：" in embedded
+    await kb.check_vectors(doc)
+    [[metadata]] = await kb.rows("SELECT metadata FROM t_knowledge_vector WHERE id = %s", chunks[0][0])
+    assert metadata["category"] == "测试" and metadata["source_file"] == "a.md" and metadata["doc_id"] == doc
+    log = (await kb.call("GET", f"/knowledge-base/docs/{doc}/chunk-logs"))["records"][0]
+    assert [step["name"] for step in log["steps"]] == ["parse", "enhance", "chunk", "enrich", "embed", "persist"]
+    assert log["steps"][3]["sample"]["keywords"][1] == "测试" and log["pipelineName"].startswith("售后")
+
+    # 停用再启用，加工过的向量文本不能丢
+    before = await kb.vectors(doc)
+    for value in ("false", "true"):
+        await kb.call("PATCH", f"/knowledge-base/docs/{doc}/enable", params={"value": value})
+    assert await kb.vectors(doc) == before
+
+    # 条件不满足就跳过；改了通道，重新分块就按新的来
+    pdf = {"all": [{"field": "fileType", "operator": "eq", "value": "PDF"}]}
+    await save_pipeline(kb, "改过", ("enhancer", rewrite, pdf), id=pipeline)
+    assert await kb.chunk(doc) == "success"
+    log = (await kb.call("GET", f"/knowledge-base/docs/{doc}/chunk-logs"))["records"][0]
+    assert [(step["name"], step["status"]) for step in log["steps"]][:3] == [("parse", "success"), ("enhance", "skipped"), ("chunk", "success")]
+    assert "需要整理" in (await kb.chunks(doc))[0][1]
+
+
+async def test_pipeline_problems_are_explained(kb):
+    with pytest.raises(AssertionError, match="分块加工至少要选一项"):
+        await save_pipeline(kb, "空", ("enricher", {"tasks": []}, None))
+    with pytest.raises(AssertionError, match="没有配置或已停用"):
+        await save_pipeline(kb, "错", ("enricher", {"modelId": "gone", "tasks": [{"type": "summary"}]}, None))
+    with pytest.raises(AssertionError, match="overlapChars"):
+        await save_pipeline(kb, "错", ("chunker", {"maxChars": 100, "overlapChars": 200}, None))
+    pipeline = await save_pipeline(kb, "只收PDF", ("parser", {"allowedTypes": ["PDF"]}, None))
+    doc = await kb.upload("a.md", "# 标题\n\n正文", processMode="pipeline", pipelineId=pipeline)
+    assert await kb.chunk(doc, 5) == "failed"
+    assert (await kb.last_log(doc))[2] == "数据通道只接受 PDF，这份文件是 MARKDOWN"
+    await kb.call("DELETE", f"/ingestion/pipelines/{pipeline}")
+    assert await kb.chunk(doc, 5) == "failed"
+    assert "已被删除" in (await kb.last_log(doc))[2]
+
+
 async def test_scheduled_refresh_replaces_the_content(kb):
     await kb.fake(remote="# 远程文档\n\n第一版。\n")
     doc = await kb.upload("", sourceType="url", sourceLocation=f"{FAKES}/remote/page.md", scheduleEnabled="true", scheduleCron="0 0 3 * * *")

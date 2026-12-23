@@ -17,72 +17,31 @@
 
 package com.nageoffer.ai.ragent.ingestion;
 
+import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 摄取节点类型枚举
- * 定义文档摄取流水线中支持的节点类型
- * 类型值使用小写 snake_case，如 fetcher、parser、chunker
+ * 数据通道里可以配置的步骤，按这里的顺序执行，每种最多一个
  */
 @Getter
 @RequiredArgsConstructor
 public enum IngestionNodeType {
 
-    /**
-     * 文档获取节点 - 从各种数据源获取文档
-     */
-    FETCHER("fetcher"),
+    PARSER("parser", "解析"),
+    ENHANCER("enhancer", "全文加工"),
+    CHUNKER("chunker", "分块"),
+    ENRICHER("enricher", "分块加工");
 
-    /**
-     * 文档解析节点 - 解析文档内容为文本
-     */
-    PARSER("parser"),
-
-    /**
-     * 文档增强节点 - 对整个文档进行AI增强处理
-     */
-    ENHANCER("enhancer"),
-
-    /**
-     * 文档分块节点 - 将文档切分为多个文本块
-     */
-    CHUNKER("chunker"),
-
-    /**
-     * 分块增强节点 - 对每个文本块进行AI增强处理
-     */
-    ENRICHER("enricher"),
-
-    /**
-     * 索引节点 - 将文本块向量化并存储到向量数据库
-     */
-    INDEXER("indexer");
-
-    /**
-     * 节点类型的字符串值（小写 snake_case）
-     */
     private final String value;
+    private final String label;
 
-    /**
-     * 根据字符串值获取枚举
-     */
     public static IngestionNodeType fromValue(String value) {
-        if (value == null) {
-            return null;
-        }
-        String normalized = normalize(value);
         for (IngestionNodeType type : values()) {
-            if (type.value.equalsIgnoreCase(normalized) || type.name().equalsIgnoreCase(normalized)) {
+            if (type.value.equalsIgnoreCase(value)) {
                 return type;
             }
         }
-        throw new IllegalArgumentException("Unknown node type: " + value);
-    }
-
-    private static String normalize(String value) {
-        String trimmed = value.trim();
-        String lower = trimmed.toLowerCase();
-        return lower.replace('-', '_');
+        throw new ClientException("数据通道没有这种步骤：" + value);
     }
 }

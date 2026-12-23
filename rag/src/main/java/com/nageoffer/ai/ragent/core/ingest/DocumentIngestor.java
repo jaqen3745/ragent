@@ -43,7 +43,7 @@ public class DocumentIngestor {
     /**
      * @param onStep 每做完一步回调一次，失败的那一步也会回调
      */
-    public IngestionOutcome run(DocumentRef doc, byte[] bytes, IngestionSpec spec, VectorTarget target,
+    public IngestionOutcome run(DocumentRef doc, byte[] bytes, IngestionPlan plan, VectorTarget target,
                                 Consumer<IngestionStep> onStep) {
         if (bytes == null || bytes.length == 0) {
             throw new ClientException("文件内容为空");
@@ -53,7 +53,7 @@ public class DocumentIngestor {
             throw new ClientException("无法识别文件类型：" + doc.filename());
         }
 
-        List<EmbeddedChunk> chunks = ingestServiceClient.process(doc, mimeType, bytes, spec, target,
+        List<EmbeddedChunk> chunks = ingestServiceClient.process(doc, mimeType, bytes, plan, target,
                 fileStorageService.assetBaseUrl(), new IngestServiceClient.Listener() {
                     @Override
                     public void onStep(IngestionStep step) {

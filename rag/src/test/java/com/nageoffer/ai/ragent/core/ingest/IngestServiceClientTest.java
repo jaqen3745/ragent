@@ -86,7 +86,7 @@ class IngestServiceClientTest {
         assertEquals("正文", chunks.get(0).content());
         assertEquals("说明.md", chunks.get(0).metadata().get("source_file"));
         assertArrayEquals(new float[]{1.5f, -2f}, chunks.get(0).embedding());
-        assertEquals(List.of(new IngestionStep("parse", "success", 12, "好")), steps);
+        assertEquals(List.of(new IngestionStep("parse", "success", 12, "好", null)), steps);
         assertEquals(List.of("a.png image/png 图"), assets);
 
         RecordedRequest request = server.takeRequest(1, TimeUnit.SECONDS);
@@ -104,6 +104,21 @@ class IngestServiceClientTest {
         reply(chunk(0, "正文", 1, 1) + "{\"type\":\"done\",\"chunkCount\":1}\n");
         process(IngestionSpec.of(ParseProfile.FAST, ChunkBudget.wholeDocument()));
         assertTrue(server.takeRequest().getBody().utf8().contains("\"maxChars\":-1"));
+    }
+
+    @Test
+    void passesThePipelineThroughUntouched() throws Exception {
+        String processing = "{\"allowedTypes\":[\"PDF\"],\"enricher\":{\"tasks\":[{\"type\":\"summary\"}]}}";
+        reply("{\"type\":\"step\",\"name\":\"enrich\",\"status\":\"success\",\"durationMs\":1,\"message\":\"\",\"sample\":{\"summary\":\"好\"}}\n"
+                + chunk(0, "正文", 1, 1) + "{\"type\":\"done\",\"chunkCount\":1}\n");
+        process(new IngestionPlan(IngestionSpec.defaults(), mapper.readTree(processing)));
+        assertTrue(server.takeRequest().getBody().utf8().contains("\"processing\":" + processing));
+        assertEquals("好", steps.get(0).sample().get("summary"));
+
+        reply("{\"code\":\"A000001\",\"message\":\"分块加工至少要选一项\"}");
+        ClientException e = assertThrows(ClientException.class, () -> client.validate(mapper.readTree(processing)));
+        assertEquals("分块加工至少要选一项", e.getMessage());
+        assertEquals(processing, server.takeRequest().getBody().utf8());
     }
 
     @Test
@@ -175,7 +190,11 @@ class IngestServiceClientTest {
     }
 
     private List<IngestServiceClient.ChunkResult> process(IngestionSpec spec) {
-        return client.process(DOC, "text/markdown", "文件内容".getBytes(), spec, TARGET, "http://assets/",
+        return process(IngestionPlan.direct(spec));
+    }
+
+    private List<IngestServiceClient.ChunkResult> process(IngestionPlan plan) {
+        return client.process(DOC, "text/markdown", "文件内容".getBytes(), plan, TARGET, "http://assets/",
                 new IngestServiceClient.Listener() {
                     @Override
                     public void onStep(IngestionStep step) {

@@ -19,15 +19,16 @@
 |---|---|---|
 | `POST /ingest/v1/documents` | 表单：`request` 是 JSON，`file` 是文件内容 | 逐行 JSON，见下 |
 | `POST /ingest/v1/embeddings` | `{vector, texts}` | `{vectors}`，顺序和 `texts` 一致 |
+| `POST /ingest/v1/pipelines/validate` | 数据通道的加工配置 | 不合法时说明原因，Java 保存前调用 |
 | `GET /healthz` | | |
 
-`request` 的字段见 `spec.py`：文档 ID、文件名、类型、图片地址前缀、解析档位、分块参数、向量模型和维度。分块参数的默认值在 Java 那边。
+`request` 的字段见 `spec.py`：文档 ID、文件名、类型、图片地址前缀、解析档位、分块参数、向量模型和维度，选了数据通道的再加 `processing`。分块参数的默认值在 Java 那边。
 
 `documents` 每行一个对象，按 `type` 区分：
 
 | type | 内容 |
 |---|---|
-| `step` | 做完一步：`name`（`parse`、`chunk`、`embed`）、`status`、`durationMs`、`message` |
+| `step` | 做完一步：`name`、`status`（`success`、`failed`、`skipped`）、`durationMs`、`message`，分块加工还有第一块的结果 `sample` |
 | `asset` | 一张图片：`key`、`mime`、`data`（base64） |
 | `chunk` | 一个分块：`index`、`content`、`embeddingText`、`metadata`、`vector` |
 | `done` | 全部成功，`parser` 是用的解析器 |
@@ -49,6 +50,24 @@
 | PDF、Word、PPT，选了“复杂表格”的 Excel | MinerU 云端解析，要配 `MINERU_API_KEY` |
 
 新增格式：在 `parsers/` 写一个“字节 → 块”的函数，登记到 `registry.py`，再把类型加进 Java 支持的清单。
+
+## 数据通道
+
+在直接分块的基础上，分块前后各多一步模型加工。步骤和顺序固定，配置由 Java 存，规则在 `spec.py`：
+
+| 步骤 | `name` | 可以做什么 |
+|---|---|---|
+| 解析 | `parse` | 限制文件类型 |
+| 全文加工 | `enhance` | 整理全文、关键词、元数据 |
+| 分块 | `chunk` | 和直接分块一样 |
+| 分块加工 | `enrich` | 关键词、摘要、问题、元数据 |
+| 向量化 | `embed` | |
+
+- 关键词、摘要、问题加进用来算向量的文本，正文不变；全文关键词加给每个分块。元数据只存不用。
+- 整理全文会替换正文。每次给模型 4000 字左右，表格、图片、代码不给。出错、被截断、少了四成以上的段落用原文；超过 20 万字不整理。
+- 两步加工都可以带条件，几条全部满足才执行。
+- 单次加工失败就跳过并计数，全部失败这一步才算失败。
+- 加一种加工项：在 `prompts.py` 写提示词，在 `enrich.py` 登记怎么读结果，在 `spec.py` 放行，前端在 `src/lib/ingestionPipeline.ts` 加选项。
 
 ## 和原来 Java 版的差异
 

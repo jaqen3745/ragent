@@ -19,7 +19,7 @@ from ragent_ingest.parsers.image import data_url
 from ragent_ingest.parsers.mineru import Mineru
 from ragent_ingest.parsers.registry import Parsers
 from ragent_ingest.pipeline import Pipeline
-from ragent_ingest.spec import DocumentRequest, EmbeddingRequest
+from ragent_ingest.spec import DocumentRequest, EmbeddingRequest, Processing
 from ragent_ingest.stream import LineResponse
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -84,11 +84,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def embeddings(body: EmbeddingRequest):
         return ok({"vectors": await embed(app.state.router, body.texts, body.vector)})
 
+    @app.post("/ingest/v1/pipelines/validate", dependencies=[Depends(authorize)])
+    async def validate(request: Request):
+        """保存数据通道前先检查，规则只在这里写一份。"""
+        try:
+            app.state.pipeline.check(Processing.model_validate_json(await request.body()))
+        except ValidationError as e:
+            raise ClientError(describe_errors(e)) from e
+        return ok()
+
     return app
 
 
 def describe_errors(e: ValidationError) -> str:
-    return "；".join(f"{'.'.join(map(str, error['loc']))} {error['msg']}" for error in e.errors(include_url=False))
+    """自己写的校验原样给用户看，框架的带上字段名。"""
+    return "；".join(
+        error["msg"].removeprefix("Value error, ") if error["type"] == "value_error" else f"{'.'.join(map(str, error['loc']))} {error['msg']}"
+        for error in e.errors(include_url=False)
+    )
 
 
 app = create_app()

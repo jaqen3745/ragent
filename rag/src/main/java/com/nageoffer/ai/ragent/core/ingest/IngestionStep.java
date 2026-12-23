@@ -17,14 +17,20 @@
 
 package com.nageoffer.ai.ragent.core.ingest;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
+import java.util.Map;
+
 /**
  * 入库的一步，写进分块日志给用户看
  *
- * @param name    parse 解析、chunk 分块、embed 向量化、persist 写库
+ * @param name    parse 解析、enhance 全文加工、chunk 分块、enrich 分块加工、embed 向量化、persist 写库
  * @param status  success / failed / skipped
- * @param message 做了什么，或者为什么失败
+ * @param message 做了什么，或者为什么失败、为什么跳过
+ * @param sample  加工结果的样例，没有就是 null
  */
-public record IngestionStep(String name, String status, long durationMs, String message) {
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public record IngestionStep(String name, String status, long durationMs, String message, Map<String, Object> sample) {
 
     public static final String PARSE = "parse";
     public static final String CHUNK = "chunk";
@@ -32,6 +38,6 @@ public record IngestionStep(String name, String status, long durationMs, String 
     public static final String PERSIST = "persist";
 
     public static IngestionStep persisted(long durationMs) {
-        return new IngestionStep(PERSIST, "success", durationMs, "");
+        return new IngestionStep(PERSIST, "success", durationMs, "", null);
     }
 }

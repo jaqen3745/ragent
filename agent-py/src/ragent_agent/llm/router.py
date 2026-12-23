@@ -24,7 +24,7 @@ _DEFAULT_TIMEOUT = 60.0
 # 一次最多算几段文本的向量。百炼超过 10 段会报错
 _EMBEDDING_BATCH = {"bailian": 10}
 _DEFAULT_EMBEDDING_BATCH = 64
-# 批量算向量失败后，隔几秒再试
+# 入库的批量调用失败后，隔几秒再试
 _RETRY_SECONDS = (1, 4, 10)
 # 供应商的内容审查拒绝了请求，模型本身没问题，不算失败
 _REJECTED_CODES = {"data_inspection_failed", "DataInspectionFailed"}
@@ -36,6 +36,13 @@ class ModelCallError(Exception):
         self.rejected = rejected
         # 限流、超时、服务端出错，过一会儿可能就好了
         self.transient = transient
+
+
+@dataclass(frozen=True)
+class Completion:
+    text: str
+    # 到了长度上限被截断，内容不完整
+    truncated: bool
 
 
 @dataclass(frozen=True)
@@ -72,21 +79,55 @@ class ModelRouter:
         max_tokens: int | None = None,
         response_format: dict[str, Any] | None = None,
     ) -> str:
+        options = {"temperature": temperature, "top_p": top_p, "max_tokens": max_tokens}
+
         async def call(target: _Target) -> str:
-            candidate = target.candidate
-            body: dict[str, Any] = {"model": candidate.model, "messages": messages}
-            options = {"temperature": temperature, "top_p": top_p, "max_tokens": max_tokens}
-            body |= {key: value for key, value in options.items() if value is not None}
-            if response_format and candidate.supports_json_schema:
+            body = {key: value for key, value in options.items() if value is not None}
+            if response_format and target.candidate.supports_json_schema:
                 body["response_format"] = response_format
-            _disable_thinking(body, candidate.provider)
-            data = await self._post(target, "chat", body, purpose)
-            try:
-                return data["choices"][0]["message"]["content"] or ""
-            except (KeyError, IndexError, TypeError):
-                raise ModelCallError("响应缺少 choices") from None
+            return (await self._complete(target, messages, purpose, body)).text
 
         return await self._first_success("对话", self._chat_targets(tier), call)
+
+    async def complete(self, messages: list[dict[str, str]], *, purpose: str, model_id: str | None = None) -> Completion:
+        """入库加工用，一篇文档可能要调几百次。不走熔断，遇到抖动就等一等再试。model_id 为空时用 standard 档。"""
+        targets = [self._chat_target(model_id)] if model_id else self._chat_targets(STANDARD)
+        last = ModelCallError("没有可用的对话模型")
+        for wait in (*_RETRY_SECONDS, None):
+            for target in targets:
+                try:
+                    async with asyncio.timeout(target.timeout):
+                        return await self._complete(target, messages, purpose, {})
+                except TimeoutError:
+                    last = ModelCallError(f"超过 {target.timeout:.0f} 秒没有返回", transient=True)
+                except ModelCallError as e:
+                    last = e
+            if wait is None or not last.transient:
+                break
+            log.warning("对话调用失败, %s 秒后重试, 用途: %s, 原因: %s", wait, purpose, last)
+            await asyncio.sleep(wait)
+        raise last
+
+    def has_chat_model(self, model_id: str) -> bool:
+        candidate = self._chat_candidates.get(model_id)
+        return bool(candidate and candidate.enabled and candidate.provider in self._settings.providers)
+
+    def _chat_target(self, model_id: str) -> _Target:
+        if not self.has_chat_model(model_id):
+            raise ModelCallError(f"对话模型没有配置或已停用: {model_id}")
+        return self._target(self._chat_candidates[model_id], self._settings.chat.tiers[STANDARD].timeout_ms / 1000)
+
+    async def _complete(self, target: _Target, messages: list[dict[str, str]], purpose: str, options: dict[str, Any]) -> Completion:
+        if target.provider is None:
+            raise ModelCallError(f"供应商没有配置: {target.candidate.provider}")
+        body: dict[str, Any] = {"model": target.candidate.model, "messages": messages} | options
+        _disable_thinking(body, target.candidate.provider)
+        data = await self._post(target, "chat", body, purpose)
+        try:
+            choice = data["choices"][0]
+            return Completion(choice["message"]["content"] or "", choice.get("finish_reason") == "length")
+        except (KeyError, IndexError, TypeError):
+            raise ModelCallError("响应缺少 choices") from None
 
     def _chat_targets(self, tier: str) -> list[_Target]:
         config = self._settings.chat.tiers.get(tier)

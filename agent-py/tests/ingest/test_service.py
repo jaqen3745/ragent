@@ -35,7 +35,9 @@ class Models:
             data = [{"index": i, "embedding": [float(len(text)), 0, 0, 1]} for i, text in enumerate(body["input"])]
             # 供应商不保证顺序
             return httpx.Response(200, json={"data": data[::-1]})
-        return httpx.Response(200, json={"choices": [{"message": {"content": "图里写着退款流程"}}]})
+        system = body["messages"][0]["content"]
+        answer = '["关键词甲"]' if isinstance(system, str) and "关键词" in system else "图里写着退款流程"
+        return httpx.Response(200, json={"choices": [{"message": {"content": answer}}]})
 
 
 @pytest.fixture
@@ -146,6 +148,39 @@ async def test_bad_key_is_not_retried(client, models):
 async def test_wrong_dimension_names_the_model(client):
     lines = await ingest(client, "syntax.md", "text/markdown", vector={"model": "qwen-emb-8b", "dimension": 8})
     assert "输出 4 维，但数据库要求 8 维" in lines[-1]["message"]
+
+
+async def test_pipeline_steps_run_in_order_and_can_be_skipped(client, models):
+    keywords = {"tasks": [{"type": "keywords"}]}
+    big_only = {"all": [{"field": "chunkCount", "operator": "gt", "value": 100}]}
+    lines = await ingest(client, "crlf.md", "text/markdown", processing={
+        "allowedTypes": ["MARKDOWN"], "enhancer": keywords, "enricher": keywords | {"condition": big_only},
+    })
+    steps = [(line["name"], line["status"], line["message"]) for line in lines if line["type"] == "step"]
+    assert [step[:2] for step in steps] == [
+        ("parse", "success"), ("enhance", "success"), ("chunk", "success"), ("enrich", "skipped"), ("embed", "success"),
+    ]
+    assert steps[1][2] == "关键词：关键词甲" and steps[3][2] == "不满足条件：分块数大于 100"
+    chunk = next(line for line in lines if line["type"] == "chunk")
+    # 向量是按加了关键词的文本算的
+    assert chunk["embeddingText"].endswith("文档关键词：关键词甲") and vector_of(chunk["vector"])[0] == len(chunk["embeddingText"])
+
+
+async def test_pipeline_refuses_other_file_types_and_unknown_models(client):
+    lines = await ingest(client, "crlf.md", "text/markdown", processing={"allowedTypes": ["PDF", "WORD"]})
+    assert lines[-1]["code"] == "A000001" and lines[-1]["message"] == "数据通道只接受 PDF、WORD，这份文件是 MARKDOWN"
+    lines = await ingest(client, "crlf.md", "text/markdown", processing={"enricher": {"modelId": "gone", "tasks": [{"type": "summary"}]}})
+    assert lines[-1]["code"] == "A000001" and "gone" in lines[-1]["message"]
+
+
+async def test_validates_a_pipeline_before_it_is_saved(client):
+    async def validate(value) -> dict:
+        return (await client.post("/ingest/v1/pipelines/validate", json=value)).json()
+
+    assert (await validate({"allowedTypes": [], "enricher": {"modelId": "qwen-flash", "tasks": [{"type": "summary"}]}}))["code"] == "0"
+    result = await validate({"enhancer": {"tasks": [{"type": "questions"}]}})
+    assert (result["code"], result["message"]) == ("A000001", "“问题”已经改到分块加工里，请重新编辑数据通道")
+    assert "没有配置或已停用" in (await validate({"enricher": {"modelId": "x", "tasks": [{"type": "summary"}]}}))["message"]
 
 
 async def test_embeds_plain_texts(client):

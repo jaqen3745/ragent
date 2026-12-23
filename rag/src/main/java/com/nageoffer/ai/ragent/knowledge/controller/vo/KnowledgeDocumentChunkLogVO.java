@@ -17,9 +17,11 @@
 
 package com.nageoffer.ai.ragent.knowledge.controller.vo;
 
+import com.nageoffer.ai.ragent.core.ingest.IngestionStep;
 import lombok.Data;
 
 import java.util.Date;
+import java.util.List;
 
 /**
  * 知识库文档分块日志 VO
@@ -95,6 +97,11 @@ public class KnowledgeDocumentChunkLogVO {
      * 错误信息
      */
     private String errorMessage;
+
+    /**
+     * 每一步的状态、耗时和说明。早期的日志没有
+     */
+    private List<IngestionStep> steps;
 
     /**
      * 开始时间

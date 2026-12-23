@@ -167,6 +167,7 @@ CREATE TABLE t_knowledge_document_chunk_log (
     total_duration     BIGINT,
     chunk_count        INTEGER,
     error_message      TEXT,
+    steps              JSONB,
     start_time         TIMESTAMP,
     end_time           TIMESTAMP,
     create_time        TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -465,7 +466,6 @@ CREATE TABLE t_ingestion_pipeline_node (
     pipeline_id    VARCHAR(20)      NOT NULL,
     node_id        VARCHAR(20) NOT NULL,
     node_type      VARCHAR(16) NOT NULL,
-    next_node_id   VARCHAR(20),
     settings_json  JSONB,
     condition_json JSONB,
     created_by     VARCHAR(20) DEFAULT '',
@@ -477,50 +477,6 @@ CREATE TABLE t_ingestion_pipeline_node (
 );
 CREATE INDEX idx_ingestion_pipeline_node_pipeline ON t_ingestion_pipeline_node (pipeline_id);
 COMMENT ON TABLE t_ingestion_pipeline_node IS '摄取流水线节点表';
-
-CREATE TABLE t_ingestion_task (
-    id               VARCHAR(20)      NOT NULL PRIMARY KEY,
-    pipeline_id      VARCHAR(20)      NOT NULL,
-    source_type      VARCHAR(20) NOT NULL,
-    source_location  TEXT,
-    source_file_name VARCHAR(255),
-    status           VARCHAR(16) NOT NULL,
-    chunk_count      INTEGER     DEFAULT 0,
-    error_message    TEXT,
-    logs_json        JSONB,
-    metadata_json    JSONB,
-    started_at       TIMESTAMP,
-    completed_at     TIMESTAMP,
-    created_by       VARCHAR(20) DEFAULT '',
-    updated_by       VARCHAR(20) DEFAULT '',
-    create_time      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    update_time      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    deleted          SMALLINT    NOT NULL DEFAULT 0
-);
-CREATE INDEX idx_ingestion_task_pipeline ON t_ingestion_task (pipeline_id);
-CREATE INDEX idx_ingestion_task_status ON t_ingestion_task (status);
-COMMENT ON TABLE t_ingestion_task IS '摄取任务表';
-
-CREATE TABLE t_ingestion_task_node (
-    id            VARCHAR(20)      NOT NULL PRIMARY KEY,
-    task_id       VARCHAR(20)      NOT NULL,
-    pipeline_id   VARCHAR(20)      NOT NULL,
-    node_id       VARCHAR(20) NOT NULL,
-    node_type     VARCHAR(16) NOT NULL,
-    node_order    INTEGER     NOT NULL DEFAULT 0,
-    status        VARCHAR(16) NOT NULL,
-    duration_ms   BIGINT      NOT NULL DEFAULT 0,
-    message       TEXT,
-    error_message TEXT,
-    output_json   TEXT,
-    create_time   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    update_time   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    deleted       SMALLINT    NOT NULL DEFAULT 0
-);
-CREATE INDEX idx_ingestion_task_node_task ON t_ingestion_task_node (task_id);
-CREATE INDEX idx_ingestion_task_node_pipeline ON t_ingestion_task_node (pipeline_id);
-CREATE INDEX idx_ingestion_task_node_status ON t_ingestion_task_node (status);
-COMMENT ON TABLE t_ingestion_task_node IS '摄取任务节点表';
 
 -- ============================================
 -- Vector Storage Table (pgvector)
@@ -623,6 +579,7 @@ COMMENT ON COLUMN t_knowledge_document_chunk_log.persist_duration IS 'DB持久�
 COMMENT ON COLUMN t_knowledge_document_chunk_log.total_duration IS '总耗时（毫秒）';
 COMMENT ON COLUMN t_knowledge_document_chunk_log.chunk_count IS '分块数量';
 COMMENT ON COLUMN t_knowledge_document_chunk_log.error_message IS '错误信息';
+COMMENT ON COLUMN t_knowledge_document_chunk_log.steps IS '每一步的状态、耗时和说明';
 COMMENT ON COLUMN t_knowledge_document_chunk_log.start_time IS '开始时间';
 COMMENT ON COLUMN t_knowledge_document_chunk_log.end_time IS '结束时间';
 COMMENT ON COLUMN t_knowledge_document_chunk_log.create_time IS '创建时间';
@@ -718,50 +675,14 @@ COMMENT ON COLUMN t_ingestion_pipeline.deleted IS '是否删除 0：正常 1：�
 COMMENT ON COLUMN t_ingestion_pipeline_node.id IS 'ID';
 COMMENT ON COLUMN t_ingestion_pipeline_node.pipeline_id IS '流水线ID';
 COMMENT ON COLUMN t_ingestion_pipeline_node.node_id IS '节点标识(同一流水线内唯一)';
-COMMENT ON COLUMN t_ingestion_pipeline_node.node_type IS '节点类型';
-COMMENT ON COLUMN t_ingestion_pipeline_node.next_node_id IS '下一个节点ID';
+COMMENT ON COLUMN t_ingestion_pipeline_node.node_type IS '步骤：parser 解析、enhancer 全文加工、chunker 分块、enricher 分块加工，每种最多一个';
 COMMENT ON COLUMN t_ingestion_pipeline_node.settings_json IS '节点配置JSON';
-COMMENT ON COLUMN t_ingestion_pipeline_node.condition_json IS '条件JSON';
+COMMENT ON COLUMN t_ingestion_pipeline_node.condition_json IS '执行条件，只有两个加工步骤有';
 COMMENT ON COLUMN t_ingestion_pipeline_node.created_by IS '创建人';
 COMMENT ON COLUMN t_ingestion_pipeline_node.updated_by IS '更新人';
 COMMENT ON COLUMN t_ingestion_pipeline_node.create_time IS '创建时间';
 COMMENT ON COLUMN t_ingestion_pipeline_node.update_time IS '更新时间';
 COMMENT ON COLUMN t_ingestion_pipeline_node.deleted IS '是否删除 0：正常 1：删除';
-
--- t_ingestion_task
-COMMENT ON COLUMN t_ingestion_task.id IS 'ID';
-COMMENT ON COLUMN t_ingestion_task.pipeline_id IS '流水线ID';
-COMMENT ON COLUMN t_ingestion_task.source_type IS '来源类型';
-COMMENT ON COLUMN t_ingestion_task.source_location IS '来源地址或URL';
-COMMENT ON COLUMN t_ingestion_task.source_file_name IS '原始文件名';
-COMMENT ON COLUMN t_ingestion_task.status IS '任务状态';
-COMMENT ON COLUMN t_ingestion_task.chunk_count IS '分块数量';
-COMMENT ON COLUMN t_ingestion_task.error_message IS '错误信息';
-COMMENT ON COLUMN t_ingestion_task.logs_json IS '节点日志JSON';
-COMMENT ON COLUMN t_ingestion_task.metadata_json IS '扩展元数据JSON';
-COMMENT ON COLUMN t_ingestion_task.started_at IS '开始时间';
-COMMENT ON COLUMN t_ingestion_task.completed_at IS '完成时间';
-COMMENT ON COLUMN t_ingestion_task.created_by IS '创建人';
-COMMENT ON COLUMN t_ingestion_task.updated_by IS '更新人';
-COMMENT ON COLUMN t_ingestion_task.create_time IS '创建时间';
-COMMENT ON COLUMN t_ingestion_task.update_time IS '更新时间';
-COMMENT ON COLUMN t_ingestion_task.deleted IS '是否删除 0：正常 1：删除';
-
--- t_ingestion_task_node
-COMMENT ON COLUMN t_ingestion_task_node.id IS 'ID';
-COMMENT ON COLUMN t_ingestion_task_node.task_id IS '任务ID';
-COMMENT ON COLUMN t_ingestion_task_node.pipeline_id IS '流水线ID';
-COMMENT ON COLUMN t_ingestion_task_node.node_id IS '节点标识';
-COMMENT ON COLUMN t_ingestion_task_node.node_type IS '节点类型';
-COMMENT ON COLUMN t_ingestion_task_node.node_order IS '节点顺序';
-COMMENT ON COLUMN t_ingestion_task_node.status IS '节点状态';
-COMMENT ON COLUMN t_ingestion_task_node.duration_ms IS '执行耗时(毫秒)';
-COMMENT ON COLUMN t_ingestion_task_node.message IS '节点消息';
-COMMENT ON COLUMN t_ingestion_task_node.error_message IS '错误信息';
-COMMENT ON COLUMN t_ingestion_task_node.output_json IS '节点输出JSON(全量)';
-COMMENT ON COLUMN t_ingestion_task_node.create_time IS '创建时间';
-COMMENT ON COLUMN t_ingestion_task_node.update_time IS '更新时间';
-COMMENT ON COLUMN t_ingestion_task_node.deleted IS '是否删除 0：正常 1：删除';
 
 -- t_agent_profile
 COMMENT ON COLUMN t_agent_profile.id IS '主键ID';

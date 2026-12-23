@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { Check, ChevronDown, ChevronRight, FileUp, FileImage, Info, PlayCircle, RefreshCw, Trash2, Pencil, FileBarChart, X, Eye, MoreHorizontal, FileText, FileSpreadsheet, Link as LinkIcon, Download } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, FileUp, FileImage, PlayCircle, RefreshCw, Trash2, Pencil, FileBarChart, X, Eye, MoreHorizontal, FileText, FileSpreadsheet, Link as LinkIcon, Download } from "lucide-react";
 import { toast } from "sonner";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -19,9 +19,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { RelativeTime } from "@/components/RelativeTime";
+import { BudgetLabelRow } from "@/components/ingestion/BudgetLabelRow";
+import { IngestionSteps } from "@/components/ingestion/IngestionSteps";
 import { formatFullDateTime } from "@/utils/time";
 
-import type { BudgetFieldSchema, KnowledgeBase, KnowledgeDocument, KnowledgeDocumentUploadPayload, KnowledgeDocumentChunkLog, PageResult, IngestionSpecSchema } from "@/services/knowledgeService";
+import type { KnowledgeBase, KnowledgeDocument, KnowledgeDocumentUploadPayload, KnowledgeDocumentChunkLog, PageResult, IngestionSpecSchema } from "@/services/knowledgeService";
 import {
   deleteDocument,
   enableDocument,
@@ -76,42 +78,6 @@ const noChunkValueOf = (schema: IngestionSpecSchema | null) =>
  * 非表格文档是三个字段、恰好铺满一行；表格多一个「每块行数」，四个排三列就剩一个孤零零挂在第二行
  */
 const budgetGridCols = (count: number) => (count % 3 === 0 ? "md:grid-cols-3" : "md:grid-cols-2");
-
-/**
- * 预算字段的标签行：字段名 + 悬浮详解 + 建议区间
- *
- * 四个字段并排，长说明各占三行就是一堵墙，"调大调小会怎样"因此收进悬浮层；区间不另写一句话，
- * 直接排在标签右侧。展示的是建议值而非合法值——1 或 8192 合法但没人该这么填，摆出来只会误导，
- * 真正越界仍由后端 ChunkBudget 构造期拦下。标签本体由调用方传入：上传弹窗要 FormLabel
- * 关联输入框与错误态，详情弹窗只需一段静态文字
- */
-const BudgetLabelRow = ({ field, children }: { field: BudgetFieldSchema; children: ReactNode }) => (
-  <div className="flex items-center gap-1">
-    {children}
-    {field.detail ? (
-      <TooltipProvider delayDuration={200}>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label={`${field.label}说明`}
-              className="text-muted-foreground/50 transition-colors hover:text-foreground"
-            >
-              <Info className="h-3.5 w-3.5" />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="top" className="max-w-64">
-            <p className="leading-relaxed">{field.detail}</p>
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-    ) : null}
-    <span className="ml-auto whitespace-nowrap text-xs tabular-nums text-muted-foreground/60">
-      建议 {field.recommendedMin} ~ {field.recommendedMax}
-    </span>
-  </div>
-);
 
 /**
  * 「高级设置」折叠头：块预算三个数字对绝大多数上传者是噪音，默认收起来
@@ -693,12 +659,6 @@ export function KnowledgeDocumentsPage() {
     }
   };
 
-  const formatDuration = (ms?: number | null) => {
-    if (!ms && ms !== 0) return "-";
-    if (ms < 1000) return `${ms}ms`;
-    return `${(ms / 1000).toFixed(2)}s`;
-  };
-
   const formatLogStatus = (status?: string) => {
     if (status === "success") return "成功";
     if (status === "failed") return "失败";
@@ -1144,12 +1104,12 @@ export function KnowledgeDocumentsPage() {
                 <Select value={detailProcessMode} onValueChange={setDetailProcessMode}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="chunk">分块策略</SelectItem>
+                    <SelectItem value="chunk">直接分块</SelectItem>
                     <SelectItem value="pipeline">数据通道</SelectItem>
                   </SelectContent>
                 </Select>
                 <div className="text-sm text-muted-foreground mt-1">
-                  分块策略：直接分块；数据通道：使用Pipeline清洗
+                  直接分块：按文档结构切分；数据通道：切分前后再让模型加工
                 </div>
               </div>
 
@@ -1288,8 +1248,6 @@ export function KnowledgeDocumentsPage() {
           ) : logData && logData.records.length > 0 ? (
             <div className="space-y-4">
               {logData.records.slice(0, 1).map((log) => {
-                const isPipelineLog = log.processMode?.toLowerCase() === "pipeline";
-                const chunkLabel = isPipelineLog ? "数据通道耗时" : "分块耗时";
                 return (
                 <div key={log.id} className="space-y-4">
                   {/* 状态 + 基本信息 */}
@@ -1312,37 +1270,7 @@ export function KnowledgeDocumentsPage() {
                     <span className="text-2xl font-semibold tabular-nums">{log.chunkCount ?? 0} <span className="text-sm font-normal text-muted-foreground">块</span></span>
                   </div>
 
-                  {/* 耗时指标卡片 */}
-                  <div className={cn("grid gap-3", isPipelineLog ? "grid-cols-2 md:grid-cols-3" : "grid-cols-2 md:grid-cols-3 lg:grid-cols-4")}>
-                    {!isPipelineLog && (
-                      <div className="rounded-lg border bg-slate-50/50 p-3">
-                        <div className="text-xs text-muted-foreground mb-1">文本提取</div>
-                        <div className="text-lg font-semibold tabular-nums">{formatDuration(log.extractDuration)}</div>
-                      </div>
-                    )}
-                    <div className="rounded-lg border bg-slate-50/50 p-3">
-                      <div className="text-xs text-muted-foreground mb-1">{chunkLabel}</div>
-                      <div className="text-lg font-semibold tabular-nums">{formatDuration(log.chunkDuration)}</div>
-                    </div>
-                    {!isPipelineLog && (
-                      <div className="rounded-lg border bg-slate-50/50 p-3">
-                        <div className="text-xs text-muted-foreground mb-1">向量化</div>
-                        <div className="text-lg font-semibold tabular-nums">{formatDuration(log.embedDuration)}</div>
-                      </div>
-                    )}
-                    <div className="rounded-lg border bg-slate-50/50 p-3">
-                      <div className="text-xs text-muted-foreground mb-1">持久化</div>
-                      <div className="text-lg font-semibold tabular-nums">{formatDuration(log.persistDuration)}</div>
-                    </div>
-                    <div className="rounded-lg border bg-slate-50/50 p-3">
-                      <div className="text-xs text-muted-foreground mb-1">其他</div>
-                      <div className="text-lg font-semibold tabular-nums">{formatDuration(log.otherDuration)}</div>
-                    </div>
-                    <div className="rounded-lg border bg-blue-50 p-3">
-                      <div className="text-xs text-blue-600 mb-1">总耗时</div>
-                      <div className="text-lg font-bold tabular-nums text-blue-600">{formatDuration(log.totalDuration)}</div>
-                    </div>
-                  </div>
+                  <IngestionSteps log={log} />
 
                   {/* 执行时间 */}
                   <div className="flex items-center gap-2 text-sm text-slate-500">
@@ -1557,8 +1485,8 @@ function UploadDialog({ open, onOpenChange, onSubmit }: UploadDialogProps) {
       const result = await getIngestionPipelines(1, 100);
       setPipelines(result.records || []);
     } catch (error) {
-      console.error("加载Pipeline失败", error);
-      toast.error("加载Pipeline失败");
+      console.error("加载数据通道失败", error);
+      toast.error("加载数据通道失败");
     } finally {
       setLoadingPipelines(false);
     }

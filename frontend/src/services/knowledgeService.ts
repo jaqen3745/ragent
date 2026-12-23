@@ -56,6 +56,15 @@ export interface KnowledgeDocumentSearchItem {
   kbName?: string | null;
 }
 
+/** 入库的一步。sample 是加工结果的样例，只有分块加工有 */
+export interface IngestionStep {
+  name: string;
+  status: "success" | "failed" | "skipped";
+  durationMs: number;
+  message: string;
+  sample?: Record<string, unknown> | null;
+}
+
 export interface KnowledgeDocumentChunkLog {
   id: string;
   docId: string;
@@ -71,6 +80,8 @@ export interface KnowledgeDocumentChunkLog {
   otherDuration?: number | null;
   totalDuration?: number | null;
   chunkCount?: number | null;
+  /** 早期的日志没有步骤，只有几个耗时 */
+  steps?: IngestionStep[] | null;
   errorMessage?: string | null;
   startTime?: string | null;
   endTime?: string | null;
@@ -145,7 +156,7 @@ export interface IngestionSpecSchema {
   parseProfileLabel: string;
   parseProfiles: ParseProfileOption[];
   /**
-   * 档位真正有区别的文件扩展名（后端从解析器注册表推导）：不在清单里的格式，
+   * 档位真正有区别的文件扩展名：不在清单里的格式，
    * 两档命中同一个解析器，选项必须藏起来。前端不得自己维护一份格式清单
    */
   parseProfileExtensions: string[];

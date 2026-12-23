@@ -17,21 +17,19 @@
 
 package com.nageoffer.ai.ragent.ingestion.controller.vo;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import lombok.Data;
 
+import java.util.Map;
+
+/**
+ * 数据通道里一个步骤的配置，字段含义见 {@code IngestionPipelineNodeRequest}
+ */
 @Data
 public class IngestionPipelineNodeVO {
 
-    private String id;
-
-    private String nodeId;
-
     private String nodeType;
 
-    private JsonNode settings;
+    private Map<String, Object> settings;
 
-    private JsonNode condition;
-
-    private String nextNodeId;
+    private Object condition;
 }

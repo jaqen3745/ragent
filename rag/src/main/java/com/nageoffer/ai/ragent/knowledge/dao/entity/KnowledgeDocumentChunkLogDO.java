@@ -22,6 +22,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.nageoffer.ai.ragent.framework.database.JsonbTypeHandler;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -101,6 +102,12 @@ public class KnowledgeDocumentChunkLogDO {
      * 错误信息
      */
     private String errorMessage;
+
+    /**
+     * 每一步的状态、耗时和说明，{@code IngestionStep} 的 JSON 数组
+     */
+    @TableField(typeHandler = JsonbTypeHandler.class)
+    private String steps;
 
     /**
      * 开始时间

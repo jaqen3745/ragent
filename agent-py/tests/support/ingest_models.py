@@ -115,6 +115,8 @@ def create_app(port: int) -> FastAPI:
 
 def reply(system: str, text: str) -> str:
     """加工用的提示词各有特点，按要求的格式回一个能认出来的结果。"""
+    if "整理专家" in system:
+        return text.replace("需要整理", "整理好了")
     if "关键词" in system:
         return f'```json\n["关键词{len(text)}", "测试"]\n```'
     if "问题" in system:
@@ -123,7 +125,7 @@ def reply(system: str, text: str) -> str:
         return f"摘要：{text[:20].strip()}"
     if "JSON 对象" in system:
         return f'{{"length": {len(text)}, "category": "测试"}}'
-    return text.replace("需要整理", "整理好了")
+    return text
 
 
 if __name__ == "__main__":

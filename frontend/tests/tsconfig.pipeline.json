@@ -1,0 +1,10 @@
+// 只把数据通道的表单转换编出来给 node 断言用
+{
+  "extends": "../tsconfig.app.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "types": ["vite/client"],
+    "outDir": "../.output/ingestion-pipeline"
+  },
+  "include": ["../src/lib/ingestionPipeline.ts"]
+}

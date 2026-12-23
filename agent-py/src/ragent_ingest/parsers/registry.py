@@ -26,6 +26,8 @@ _LAYOUT = {
 }
 _SPREADSHEET = {f"{_OFFICE}.spreadsheetml.sheet", "application/vnd.ms-excel"}
 _IMAGES = {"image/png", "image/jpeg", "image/jpg", "image/svg+xml"}
+# 数据通道里按大类限制文件、写条件
+FILE_TYPES = ("PDF", "WORD", "PPT", "EXCEL", "CSV", "MARKDOWN", "HTML", "TEXT", "IMAGE")
 
 # 文件类型 → 解析器的名字和实现，都是同步的，放到线程里跑
 _LOCAL: dict[str, tuple[str, Callable[[bytes], list[Block] | tuple[list[Block], str]]]] = {
@@ -95,6 +97,19 @@ def route(mime: str, profile: str) -> str:
     if mime.startswith("text/"):
         return _TEXT[0]
     raise ClientError(f"不支持的文件类型：{mime}")
+
+
+def file_type(mime: str) -> str:
+    mime = _normalize(mime)
+    if mime in _IMAGES:
+        return "IMAGE"
+    if mime in _SPREADSHEET or mime.startswith("application/x-tika"):
+        return "EXCEL"
+    for part, name in (("pdf", "PDF"), ("word", "WORD"), ("powerpoint", "PPT"), ("presentation", "PPT"), ("csv", "CSV"),
+                       ("comma-separated", "CSV"), ("markdown", "MARKDOWN"), ("html", "HTML")):
+        if part in mime:
+            return name
+    return "TEXT"
 
 
 def _normalize(mime: str) -> str:

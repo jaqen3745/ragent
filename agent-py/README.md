@@ -5,7 +5,7 @@
 | 进程 | 做什么 | 说明 |
 |---|---|---|
 | `ragent_agent`，9091 端口 | 对话、检索、业务工具 | 下面这些，接口见 `docs/contract.md` |
-| `ragent_ingest`，9092 端口 | 知识库文档的解析、分块、向量化 | 见 `docs/ingest.md` |
+| `ragent_ingest`，9092 端口 | 知识库文档的解析、分块、模型加工、向量化 | 见 `docs/ingest.md` |
 
 两个都只给 Java 调用，前端不直接访问。
 

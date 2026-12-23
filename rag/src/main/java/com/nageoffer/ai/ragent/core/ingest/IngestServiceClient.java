@@ -42,6 +42,7 @@ import java.nio.ByteOrder;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -93,20 +94,23 @@ public class IngestServiceClient {
      *
      * @param assetBaseUrl 图片存好后的公开地址前缀，分块里的图片链接要用
      */
-    public List<ChunkResult> process(DocumentRef doc, String mimeType, byte[] bytes, IngestionSpec spec,
+    public List<ChunkResult> process(DocumentRef doc, String mimeType, byte[] bytes, IngestionPlan plan,
                                      VectorTarget target, String assetBaseUrl, Listener listener) {
-        ChunkBudget budget = spec.budget();
-        Map<String, Object> request = Map.of(
+        ChunkBudget budget = plan.spec().budget();
+        Map<String, Object> request = new HashMap<>(Map.of(
                 "documentId", doc.docId(),
                 "fileName", doc.filename() == null ? "" : doc.filename(),
                 "mimeType", mimeType,
                 "assetBaseUrl", assetBaseUrl,
-                "parseProfile", spec.parseProfile().getCode(),
+                "parseProfile", plan.spec().parseProfile().getCode(),
                 "budget", budget.isWholeDocument()
                         ? Map.of("maxChars", -1, "overlapChars", 0, "rowsPerChunk", -1)
                         : Map.of("maxChars", budget.maxChars(), "overlapChars", budget.overlapChars(),
                         "rowsPerChunk", budget.rowsPerChunk(), "toleranceFactor", budget.toleranceFactor()),
-                "vector", vector(target));
+                "vector", vector(target)));
+        if (plan.processing() != null) {
+            request.put("processing", plan.processing());
+        }
         RequestBody body = new MultipartBody.Builder().setType(MultipartBody.FORM)
                 .addFormDataPart("request", write(request))
                 // 真正的文件名在 request 里，这里只是表单要求有一个
@@ -126,13 +130,13 @@ public class IngestServiceClient {
             JsonNode line = objectMapper.readTree(text);
             switch (line.path("type").asText()) {
                 case "step" -> listener.onStep(new IngestionStep(line.path("name").asText(), line.path("status").asText(),
-                        line.path("durationMs").asLong(), line.path("message").asText()));
+                        line.path("durationMs").asLong(), line.path("message").asText(),
+                        line.has("sample") ? toMap(line.get("sample")) : null));
                 case "asset" -> listener.onAsset(line.path("key").asText(), line.path("mime").asText(),
                         line.path("data").binaryValue());
                 case "chunk" -> chunks.add(new ChunkResult(line.path("index").asInt(), line.path("content").asText(),
                         line.path("embeddingText").asText(),
-                        objectMapper.convertValue(line.path("metadata"), new TypeReference<>() {
-                        }),
+                        toMap(line.path("metadata")),
                         decode(line.path("vector").asText(), target)));
                 case "done" -> {
                     if (line.path("chunkCount").asInt() != chunks.size()) {
@@ -157,21 +161,32 @@ public class IngestServiceClient {
         for (int from = 0; from < texts.size(); from += TEXTS_PER_CALL) {
             List<String> batch = texts.subList(from, Math.min(from + TEXTS_PER_CALL, texts.size()));
             RequestBody body = RequestBody.create(write(Map.of("vector", vector(target), "texts", batch)), JSON);
-            JsonNode result;
-            try (Response response = client.newCall(request("/ingest/v1/embeddings", body)).execute()) {
-                result = objectMapper.readTree(response.body().bytes());
-            } catch (IOException e) {
-                throw unavailable(e);
-            }
-            if (!"0".equals(result.path("code").asText())) {
-                throw failure(result);
-            }
-            result.path("data").path("vectors").forEach(each -> vectors.add(decode(each.asText(), target)));
+            call("/ingest/v1/embeddings", body).path("vectors").forEach(each -> vectors.add(decode(each.asText(), target)));
         }
         if (vectors.size() != texts.size()) {
             throw new ServiceException("向量条数不对，要 " + texts.size() + " 条，返回 " + vectors.size() + " 条");
         }
         return vectors;
+    }
+
+    /**
+     * 保存数据通道前检查配置，不合法时抛出说明原因的 {@link ClientException}
+     */
+    public void validate(JsonNode processing) {
+        call("/ingest/v1/pipelines/validate", RequestBody.create(write(processing), JSON));
+    }
+
+    private JsonNode call(String path, RequestBody body) {
+        JsonNode result;
+        try (Response response = client.newCall(request(path, body)).execute()) {
+            result = objectMapper.readTree(response.body().bytes());
+        } catch (IOException e) {
+            throw unavailable(e);
+        }
+        if (!"0".equals(result.path("code").asText())) {
+            throw failure(result);
+        }
+        return result.path("data");
     }
 
     private static Map<String, Object> vector(VectorTarget target) {
@@ -194,6 +209,11 @@ public class IngestServiceClient {
     private Request request(String path, RequestBody body) {
         return new Request.Builder().url(properties.getServiceUrl() + path)
                 .header("Authorization", "Bearer " + properties.getServiceToken()).post(body).build();
+    }
+
+    private Map<String, Object> toMap(JsonNode node) {
+        return objectMapper.convertValue(node, new TypeReference<>() {
+        });
     }
 
     private String write(Object value) {

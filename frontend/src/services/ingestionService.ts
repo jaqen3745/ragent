@@ -8,13 +8,13 @@ export interface PageResult<T> {
   pages: number;
 }
 
+/** 步骤的顺序固定：解析 → 全文加工 → 分块 → 分块加工，每种最多一个 */
+export type PipelineNodeType = "parser" | "enhancer" | "chunker" | "enricher";
+
 export interface IngestionPipelineNode {
-  id: number;
-  nodeId: string;
-  nodeType: string;
+  nodeType: PipelineNodeType;
   settings?: Record<string, unknown> | null;
   condition?: unknown;
-  nextNodeId?: string | null;
 }
 
 export interface IngestionPipeline {
@@ -30,13 +30,7 @@ export interface IngestionPipeline {
 export interface IngestionPipelinePayload {
   name: string;
   description?: string | null;
-  nodes?: Array<{
-    nodeId: string;
-    nodeType: string;
-    settings?: Record<string, unknown> | null;
-    condition?: unknown;
-    nextNodeId?: string | null;
-  }>;
+  nodes?: IngestionPipelineNode[];
 }
 
 export async function getIngestionPipelines(pageNo = 1, pageSize = 10, keyword?: string) {
@@ -46,10 +40,6 @@ export async function getIngestionPipelines(pageNo = 1, pageSize = 10, keyword?:
       params: { pageNo, pageSize, keyword: keyword || undefined }
     }
   );
-}
-
-export async function getIngestionPipeline(id: string) {
-  return api.get<IngestionPipeline, IngestionPipeline>(`/ingestion/pipelines/${id}`);
 }
 
 export async function createIngestionPipeline(payload: IngestionPipelinePayload) {

@@ -63,11 +63,6 @@ public class IngestionPipelineNodeDO {
     private String nodeType;
 
     /**
-     * 下一个节点ID
-     */
-    private String nextNodeId;
-
-    /**
      * 设置详情JSON
      */
     @TableField(typeHandler = JsonbTypeHandler.class)

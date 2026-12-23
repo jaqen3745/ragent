@@ -19,6 +19,7 @@ package com.nageoffer.ai.ragent.ingestion.service;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.nageoffer.ai.ragent.core.ingest.IngestionPlan;
 import com.nageoffer.ai.ragent.ingestion.controller.request.IngestionPipelineCreateRequest;
 import com.nageoffer.ai.ragent.ingestion.controller.request.IngestionPipelineUpdateRequest;
 import com.nageoffer.ai.ragent.ingestion.controller.vo.IngestionPipelineVO;
@@ -68,4 +69,9 @@ public interface IngestionPipelineService {
      * @param pipelineId 流水线ID
      */
     void delete(String pipelineId);
+
+    /**
+     * 按这个数据通道处理文档的方案，配置有问题时抛出说明原因的 ClientException
+     */
+    IngestionPlan plan(String pipelineId);
 }

@@ -18,6 +18,7 @@
 package com.nageoffer.ai.ragent.knowledge.service.impl;
 
 import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.bean.copier.CopyOptions;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.lang.Assert;
 import cn.hutool.core.util.StrUtil;
@@ -27,6 +28,8 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mzt.logapi.starter.annotation.LogRecord;
 import com.nageoffer.ai.ragent.audit.constant.BizChangeBizType;
@@ -36,7 +39,7 @@ import com.nageoffer.ai.ragent.core.ingest.EmbeddedChunk;
 import com.nageoffer.ai.ragent.core.ingest.DocumentIngestor;
 import com.nageoffer.ai.ragent.core.ingest.DocumentRef;
 import com.nageoffer.ai.ragent.core.ingest.IngestionOutcome;
-import com.nageoffer.ai.ragent.core.ingest.IngestionSpec;
+import com.nageoffer.ai.ragent.core.ingest.IngestionPlan;
 import com.nageoffer.ai.ragent.core.ingest.IngestionStep;
 import com.nageoffer.ai.ragent.core.ingest.SupportedFileTypes;
 import com.nageoffer.ai.ragent.core.ingest.VectorTarget;
@@ -94,8 +97,10 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Slf4j
 @Service
@@ -243,14 +248,12 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         ProcessMode processMode = ProcessMode.normalize(documentDO.getProcessMode());
         KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(documentDO.getKbId());
         VectorTarget target = vectorTargetResolver.resolve(kbDO);
-        IngestionSpec spec = ingestionSpecCodec.read(documentDO.getIngestionSpec());
         DocumentRef doc = documentRef(documentDO);
 
         KnowledgeDocumentChunkLogDO chunkLog = KnowledgeDocumentChunkLogDO.builder()
                 .docId(docId)
                 .status(DocumentStatus.RUNNING.getCode())
                 .processMode(processMode.getValue())
-                .parseProfile(spec.parseProfile().getCode())
                 .pipelineId(documentDO.getPipelineId())
                 .startTime(new Date())
                 .build();
@@ -259,11 +262,12 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         long startTime = System.currentTimeMillis();
         List<IngestionStep> steps = new ArrayList<>();
         try {
-            // 数据通道正在重做，先明确报错，不悄悄改用默认参数
-            if (ProcessMode.PIPELINE == processMode) {
-                throw new ClientException("数据通道暂不可用，请改用直接分块");
-            }
-            IngestionOutcome outcome = documentIngestor.run(doc, readFileBytes(documentDO), spec, target, steps::add);
+            IngestionPlan plan = ProcessMode.PIPELINE == processMode
+                    ? ingestionPipelineService.plan(documentDO.getPipelineId())
+                    : IngestionPlan.direct(ingestionSpecCodec.read(documentDO.getIngestionSpec()));
+            chunkLogMapper.updateById(KnowledgeDocumentChunkLogDO.builder()
+                    .id(chunkLog.getId()).parseProfile(plan.spec().parseProfile().getCode()).build());
+            IngestionOutcome outcome = documentIngestor.run(doc, readFileBytes(documentDO), plan, target, steps::add);
             // 回填字节探测出的真实 MIME；展示用的 file_type 仍由扩展名决定，两者互不导出
             refreshMimeType(docId, outcome.mimeType());
             markChunkSucceeded(docId, outcome.chunkCount());
@@ -314,8 +318,27 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
                 .persistDuration(durationOf(steps, IngestionStep.PERSIST))
                 .totalDuration(System.currentTimeMillis() - startTime)
                 .errorMessage(errorMessage)
+                .steps(writeSteps(steps))
                 .endTime(new Date())
                 .build());
+    }
+
+    private String writeSteps(List<IngestionStep> steps) {
+        try {
+            return objectMapper.writeValueAsString(steps);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private List<IngestionStep> readSteps(String json) {
+        try {
+            return StringUtils.hasText(json) ? objectMapper.readValue(json, new TypeReference<>() {
+            }) : List.of();
+        } catch (JsonProcessingException e) {
+            log.warn("分块日志里的步骤读不出来: {}", json, e);
+            return List.of();
+        }
     }
 
     private static long durationOf(List<IngestionStep> steps, String name) {
@@ -687,30 +710,30 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
 
         Page<KnowledgeDocumentChunkLogVO> voPage = new Page<>(result.getCurrent(), result.getSize(), result.getTotal());
         voPage.setRecords(records.stream().map(each -> {
-            KnowledgeDocumentChunkLogVO vo = BeanUtil.toBean(each, KnowledgeDocumentChunkLogVO.class);
+            KnowledgeDocumentChunkLogVO vo = BeanUtil.toBean(each, KnowledgeDocumentChunkLogVO.class,
+                    CopyOptions.create().setIgnoreProperties("steps"));
+            vo.setSteps(readSteps(each.getSteps()));
             if (each.getPipelineId() != null) {
                 vo.setPipelineName(pipelineNameMap.get(each.getPipelineId()));
             }
             Long totalDuration = each.getTotalDuration();
             if (totalDuration != null) {
-                long other = getOther(each, totalDuration);
-                vo.setOtherDuration(Math.max(0, other));
+                vo.setOtherDuration(getOther(vo, totalDuration));
             }
             return vo;
         }).toList());
         return voPage;
     }
 
-    private static long getOther(KnowledgeDocumentChunkLogDO each, Long totalDuration) {
-        String mode = each.getProcessMode();
-        boolean pipelineMode = ProcessMode.PIPELINE.getValue().equalsIgnoreCase(mode);
-        long extract = each.getExtractDuration() == null ? 0 : each.getExtractDuration();
-        long chunk = each.getChunkDuration() == null ? 0 : each.getChunkDuration();
-        long embed = each.getEmbedDuration() == null ? 0 : each.getEmbedDuration();
-        long persist = each.getPersistDuration() == null ? 0 : each.getPersistDuration();
-        return pipelineMode
-                ? totalDuration - chunk - persist
-                : totalDuration - extract - chunk - embed - persist;
+    /**
+     * 没有归到任何一步的时间，比如读文件、改状态
+     */
+    private static long getOther(KnowledgeDocumentChunkLogVO log, long totalDuration) {
+        long known = log.getSteps().isEmpty()
+                ? Stream.of(log.getExtractDuration(), log.getChunkDuration(), log.getEmbedDuration(), log.getPersistDuration())
+                .filter(Objects::nonNull).mapToLong(Long::longValue).sum()
+                : log.getSteps().stream().mapToLong(IngestionStep::durationMs).sum();
+        return Math.max(0, totalDuration - known);
     }
 
     private boolean isScheduleEnabled(SourceType sourceType, KnowledgeDocumentUploadRequest request) {
