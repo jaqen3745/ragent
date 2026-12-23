@@ -7,6 +7,7 @@
 #   infra.sh model [--record]   测试用模型服务；--record 时未命中的请求转发给百炼并存进缓存
 #   infra.sh mcp                Java mcp-server
 #   infra.sh java               Java 后端（含 RocketMQ、RustFS），模型指向测试用模型服务
+#   infra.sh agent [端口]       Python 服务，默认 9091，模型指向测试用模型服务
 #   infra.sh seed               灌业务数据、技能、人设、知识库，要求 java 已启动
 #   infra.sh snapshot           把种子状态的两个库导出成 tests/fixtures/*.dump
 #   infra.sh restore            用快照重建两个库，之后不需要 Java 入库
@@ -112,6 +113,12 @@ java_backend() {
   service java 9090 3G "$JAVA" -Xmx1g -Duser.timezone=Asia/Shanghai -jar "$(ls "$ROOT"/bootstrap/target/*.jar | head -1)"
 }
 
+agent() {
+  local port="${1:-9091}"
+  export AI_PROVIDERS_BAILIAN_URL="${AGENT_MODEL_URL:-http://127.0.0.1:$MODEL_PORT}"
+  service "agent-$port" "$port" 2G "$ROOT/agent-py/.venv/bin/uvicorn" ragent_agent.main:app --host 127.0.0.1 --port "$port"
+}
+
 seed() {
   # 种子脚本要用 psql，测试机没装，借容器里的
   mkdir -p "$WORK/bin"
@@ -147,8 +154,8 @@ restore() {
 
 command="${1:-}"; [ $# -gt 0 ] && shift
 case "$command" in
-  up | reset | stop | build | model | mcp | seed | snapshot | restore) "$command" "$@" ;;
+  up | reset | stop | build | model | mcp | agent | seed | snapshot | restore) "$command" "$@" ;;
   java) java_backend ;;
   psql) psql_in "$@" ;;
-  *) sed -n '4,14p' "$0"; exit 2 ;;
+  *) sed -n '4,15p' "$0"; exit 2 ;;
 esac

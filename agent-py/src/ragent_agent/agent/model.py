@@ -1,5 +1,6 @@
 """主对话模型。对应 Java 的 AgentEngineConfiguration：单一供应商，没有降级。"""
 
+from openai import AsyncOpenAI
 from pydantic_ai.models.openai import OpenAIChatModel, OpenAIChatModelSettings
 from pydantic_ai.profiles import merge_profile
 from pydantic_ai.profiles.openai import OpenAIModelProfile
@@ -27,9 +28,13 @@ def build_chat_model(settings: Settings) -> OpenAIChatModel:
     if not endpoint.endswith(_CHAT_SUFFIX):
         raise ValueError(f"{chat.provider} 的对话接口不是 OpenAI 兼容格式: {endpoint}")
 
-    provider = _PROVIDERS.get(chat.provider, OpenAIProvider)(
-        api_key=config.api_key or "none", base_url=endpoint.removesuffix(_CHAT_SUFFIX)
+    client = AsyncOpenAI(
+        api_key=config.api_key or "none",
+        base_url=endpoint.removesuffix(_CHAT_SUFFIX),
+        # 配置里是总次数，1 表示不重试；SDK 默认会悄悄重试两次
+        max_retries=max(settings.agent.max_retries - 1, 0),
     )
+    provider = _PROVIDERS.get(chat.provider, OpenAIProvider)(openai_client=client)
     profile = merge_profile(
         provider.model_profile(chat.model),
         # 思考内容按 reasoning_content 原样带回。缺了它，DeepSeek 会拒绝带工具调用的历史
