@@ -38,7 +38,7 @@ class InputGuard:
     def is_enabled(settings: Settings) -> bool:
         kind = str(settings.get("ragent.input-guard.type", "llm")).lower()
         if kind not in ("llm", "none"):
-            raise ValueError(f"ragent.input-guard.type={kind} 没有迁移到 Python，只支持 llm 和 none")
+            raise ValueError(f"ragent.input-guard.type={kind} 不认识，只支持 llm 和 none")
         return kind == "llm"
 
     async def check(self, user_id: str, conversation_id: str | None, task_id: str, question: str) -> None:

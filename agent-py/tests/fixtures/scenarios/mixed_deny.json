@@ -1,0 +1,384 @@
+{
+ "chat": {
+  "status": 200,
+  "contentType": "text/event-stream",
+  "events": [
+   [
+    "meta",
+    {
+     "conversationId": "<id1>",
+     "taskId": "<id2>"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "pending",
+     "toolCallId": "call_0_0",
+     "callIndex": 0
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "submit_ticket",
+     "displayName": "转人工工单",
+     "status": "pending",
+     "toolCallId": "call_0_1",
+     "callIndex": 1
+    }
+   ],
+   [
+    "confirm",
+    {
+     "messageId": "<id3>",
+     "title": "看看我的 iPad 订单，同时转人工",
+     "durationMs": "<ms>",
+     "calls": [
+      {
+       "toolCallId": "call_0_1",
+       "name": "submit_ticket",
+       "displayName": "转人工工单",
+       "fields": [
+        {
+         "name": "category",
+         "label": "问题分类",
+         "value": "其他"
+        },
+        {
+         "name": "content",
+         "label": "问题描述",
+         "value": "收到的手机壳颜色不对"
+        }
+       ],
+       "arguments": "{\n    \"category\": \"其他\",\n    \"content\": \"收到的手机壳颜色不对\"\n}"
+      }
+     ]
+    }
+   ],
+   [
+    "done",
+    "[DONE]"
+   ]
+  ]
+ },
+ "waiting": [
+  {
+   "id": "<id4>",
+   "role": "user",
+   "content": "看看我的 iPad 订单，同时转人工",
+   "blocks": null,
+   "messageStatus": "NORMAL",
+   "durationMs": null,
+   "createTime": "0000-00-00T00:00:00.000Z"
+  },
+  {
+   "id": "<id3>",
+   "role": "assistant",
+   "content": "",
+   "blocks": [
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "awaiting",
+     "toolCallId": "call_0_0",
+     "callIndex": 0
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "submit_ticket",
+     "displayName": "转人工工单",
+     "status": "awaiting",
+     "toolCallId": "call_0_1",
+     "callIndex": 1
+    },
+    {
+     "kind": "confirm",
+     "at": "0000-00-00T00:00:00",
+     "status": "pending",
+     "calls": [
+      {
+       "toolCallId": "call_0_1",
+       "name": "submit_ticket",
+       "displayName": "转人工工单",
+       "fields": [
+        {
+         "name": "category",
+         "label": "问题分类",
+         "value": "其他"
+        },
+        {
+         "name": "content",
+         "label": "问题描述",
+         "value": "收到的手机壳颜色不对"
+        }
+       ],
+       "arguments": "{\n    \"category\": \"其他\",\n    \"content\": \"收到的手机壳颜色不对\"\n}"
+      }
+     ]
+    }
+   ],
+   "messageStatus": "AWAITING_CONFIRM",
+   "durationMs": "<ms>",
+   "createTime": "0000-00-00T00:00:00.000Z"
+  }
+ ],
+ "confirm": {
+  "status": 200,
+  "contentType": "text/event-stream",
+  "events": [
+   [
+    "meta",
+    {
+     "conversationId": "<id1>",
+     "taskId": "<id5>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "running",
+     "toolCallId": "call_0_0",
+     "callIndex": 0,
+     "batchId": "<task>-0"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "done",
+     "toolCallId": "call_0_0",
+     "callIndex": 0,
+     "batchId": "<task>-0",
+     "result": "【订单 1990000000000000103】已发货\n\n下单时间: 0000-00-00 00:00\n支付时间: 0000-00-00 00:00\n发货时间: 0000-00-00 00:00\n\n商品:\n1. iPad Air 11 英寸 128GB 蓝色（BIT-IPADAIR11-128-BL）| 单价 4799.00 | ×1\n2. Apple 20W USB-C 电源适配器（BIT-ACC-20W）| 单价 149.00 | ×1\n\n商品总额: 4948.00\n优惠券: 本单未使用\n实付: 4948.00\n\n收货信息: 林小北 | 138****8000 | 上海市浦东新区\n运单号: SEEDSF0000000103",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "订单查到了，"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "工单没有提交。"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "finish",
+    {
+     "messageId": "<id6>",
+     "title": "看看我的 iPad 订单，同时转人工",
+     "durationMs": "<ms>",
+     "messageStatus": "NORMAL"
+    }
+   ],
+   [
+    "done",
+    "[DONE]"
+   ]
+  ]
+ },
+ "messages": [
+  {
+   "id": "<id4>",
+   "role": "user",
+   "content": "看看我的 iPad 订单，同时转人工",
+   "blocks": null,
+   "messageStatus": "NORMAL",
+   "durationMs": null,
+   "createTime": "0000-00-00T00:00:00.000Z"
+  },
+  {
+   "id": "<id3>",
+   "role": "assistant",
+   "content": "",
+   "blocks": [
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "awaiting",
+     "toolCallId": "call_0_0",
+     "callIndex": 0
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "submit_ticket",
+     "displayName": "转人工工单",
+     "status": "denied",
+     "toolCallId": "call_0_1",
+     "callIndex": 1
+    },
+    {
+     "kind": "confirm",
+     "at": "0000-00-00T00:00:00",
+     "status": "denied",
+     "calls": [
+      {
+       "toolCallId": "call_0_1",
+       "name": "submit_ticket",
+       "displayName": "转人工工单",
+       "fields": [
+        {
+         "name": "category",
+         "label": "问题分类",
+         "value": "其他"
+        },
+        {
+         "name": "content",
+         "label": "问题描述",
+         "value": "收到的手机壳颜色不对"
+        }
+       ],
+       "arguments": "{\n    \"category\": \"其他\",\n    \"content\": \"收到的手机壳颜色不对\"\n}"
+      }
+     ]
+    }
+   ],
+   "messageStatus": "NORMAL",
+   "durationMs": "<ms>",
+   "createTime": "0000-00-00T00:00:00.000Z"
+  },
+  {
+   "id": "<id6>",
+   "role": "assistant",
+   "content": "订单查到了，工单没有提交。",
+   "blocks": [
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "done",
+     "result": "【订单 1990000000000000103】已发货\n\n下单时间: 0000-00-00 00:00\n支付时间: 0000-00-00 00:00\n发货时间: 0000-00-00 00:00\n\n商品:\n1. iPad Air 11 英寸 128GB 蓝色（BIT-IPADAIR11-128-BL）| 单价 4799.00 | ×1\n2. Apple 20W USB-C 电源适配器（BIT-ACC-20W）| 单价 149.00 | ×1\n\n商品总额: 4948.00\n优惠券: 本单未使用\n实付: 4948.00\n\n收货信息: 林小北 | 138****8000 | 上海市浦东新区\n运单号: SEEDSF0000000103",
+     "toolCallId": "call_0_0",
+     "batchId": "<task>-0",
+     "callIndex": 0,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "text": "订单查到了，工单没有提交。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   "messageStatus": "NORMAL",
+   "durationMs": "<ms>",
+   "createTime": "0000-00-00T00:00:00.000Z"
+  }
+ ]
+}

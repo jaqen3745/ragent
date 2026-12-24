@@ -147,7 +147,7 @@ restore() {
   # 订单时间是相对灌数时刻算的，重灌一次对齐到今天；待支付那笔 5 分钟后会被自动取消，直接定成取消后的样子
   seed bit >/dev/null
   psql_in -d ragent_bit -c "UPDATE t_order SET status = '已取消', cancel_time = now() WHERE order_no = '1990000000000000101'"
-  # Java 的缓存（意图树、技能、人设）和旧登录态一起清掉
+  # 缓存（意图树、技能、人设）和登录态一起清掉
   podman exec $PREFIX-redis redis-cli -p $REDIS_PORT -a $REDIS_PASSWORD --no-auth-warning flushall >/dev/null
 }
 

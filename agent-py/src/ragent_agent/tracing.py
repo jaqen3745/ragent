@@ -27,7 +27,6 @@ from ragent_agent.config import Trace
 
 log = logging.getLogger(__name__)
 
-CONTRACT_VERSION = "3"
 # generation 的用途，下游按它归类成本
 MAIN = "main"
 FINAL_ANSWER = "final_answer"
@@ -85,7 +84,6 @@ class Tracing:
             "langfuse.trace.name": name,
             "langfuse.observation.type": "agent",
             "ragent.run.kind": kind,
-            "ragent.contract.version": CONTRACT_VERSION,
         }
         try:
             # 后台学习在运行结束后才开始，不能挂到别的节点下面

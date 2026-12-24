@@ -155,7 +155,7 @@ async def test_intent_parents_are_checked(intents):
 
 
 async def test_lost_intent_nodes_show_up_as_top_level(kb, intents):
-    """旧版本留下的：父节点没了，或者互为父子。"""
+    """直接改库造出来的：父节点没了，或者互为父子。"""
     top = await intents.add("上")
     await intents.add("甲", "上")
     a = await intents.add("乙")

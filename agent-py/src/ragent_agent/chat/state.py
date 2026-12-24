@@ -8,7 +8,6 @@ from dataclasses import dataclass, field
 from psycopg_pool import AsyncConnectionPool
 from pydantic_ai.messages import ModelMessage, ModelMessagesTypeAdapter, ModelRequest
 
-_VERSION = 1
 # jsonb 存不了 NUL 字符。前面有奇数个反斜杠的 \u0000 才是真正的转义
 _NUL_ESCAPE = re.compile(r"(?<!\\)((?:\\\\)*)\\u0000")
 
@@ -27,7 +26,6 @@ def dump_state(state: SessionState) -> str:
     ]
     text = json.dumps(
         {
-            "version": _VERSION,
             "messages": ModelMessagesTypeAdapter.dump_python(messages, mode="json"),
             "pending": state.pending,
         },
@@ -37,8 +35,6 @@ def dump_state(state: SessionState) -> str:
 
 
 def parse_state(payload: dict) -> SessionState:
-    if payload.get("version") != _VERSION:
-        raise ValueError(f"不支持的会话状态版本: {payload.get('version')}")
     return SessionState(
         messages=ModelMessagesTypeAdapter.validate_python(payload["messages"]),
         pending=payload["pending"],

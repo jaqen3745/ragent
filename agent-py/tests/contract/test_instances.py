@@ -8,7 +8,7 @@ import pytest
 from redis.asyncio import Redis
 
 from ragent_agent.config import load_settings
-from tests.contract.test_parity import ADMIN, TESTER, login
+from tests.contract.test_scenarios import ADMIN, TESTER, login
 from tests.support.client import AgentClient
 from tests.support.scenarios import SCENARIOS, start_long
 

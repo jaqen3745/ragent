@@ -1,9 +1,9 @@
-"""测试用的模型服务，Java 和 Python 都指向它。
+"""测试用的模型服务。
 
 - 主对话模型：按 scripts.py 的固定脚本回复。
 - 输入审核：按脚本放行或拦截。
 - 改写、意图、向量、精排：首次转发给真实供应商并存进缓存，之后按请求内容回放。
-  Python 发出的请求和 Java 有任何不同都会命中不了，等于顺带校验了提示词和参数。
+  发出的请求和录制时有任何不同都会命中不了，等于顺带校验了提示词和参数。
 
 用法：python -m tests.support.model_server 端口 [--record]
 """
@@ -128,7 +128,7 @@ _INTENT_BLOCKS = re.compile(r"(?:- id=.+(?:\n  .+)*(?:\n\n)?)+")
 
 
 def cache_key(path: str, body: dict) -> str:
-    """意图节点在提示词里的先后，Java 取决于 HashMap，Python 按配置的顺序。内容一样就算同一个请求。"""
+    """意图节点在提示词里的先后不影响结果，只是顺序不同的算同一个请求。"""
     text = json.dumps([path, body], sort_keys=True, ensure_ascii=False)
     if body.get("messages") and body["messages"][0]["role"] == "system":
         first = body["messages"][0] | {"content": _INTENT_BLOCKS.sub(_sort_blocks, body["messages"][0]["content"])}

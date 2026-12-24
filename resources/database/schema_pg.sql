@@ -334,7 +334,6 @@ CREATE TABLE t_agent_message (
     user_id             VARCHAR(20) NOT NULL,
     role                VARCHAR(16) NOT NULL,
     content             TEXT,
-    thinking_content    TEXT,
     blocks              JSONB,
     reply_to_message_id VARCHAR(20),
     message_status      VARCHAR(32) NOT NULL DEFAULT 'NORMAL',
@@ -380,8 +379,8 @@ CREATE TABLE t_agent_memory (
     content           VARCHAR(500) NOT NULL,
     source_type       VARCHAR(16)  NOT NULL,
     invalid_at        TIMESTAMP,
-    source_message_id VARCHAR(20),
-    expressed_at      TIMESTAMP,
+    source_message_id VARCHAR(20)  NOT NULL,
+    expressed_at      TIMESTAMP    NOT NULL,
     create_time       TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time       TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -643,7 +642,6 @@ COMMENT ON COLUMN t_agent_message.conversation_id IS '会话ID';
 COMMENT ON COLUMN t_agent_message.user_id IS '用户ID';
 COMMENT ON COLUMN t_agent_message.role IS '角色 user：用户 assistant：助手';
 COMMENT ON COLUMN t_agent_message.content IS '消息正文';
-COMMENT ON COLUMN t_agent_message.thinking_content IS '思考内容';
 COMMENT ON COLUMN t_agent_message.blocks IS '运行轨迹块（reasoning/answer/tool 有序序列），回放还原时间线';
 COMMENT ON COLUMN t_agent_message.reply_to_message_id IS '回复的用户消息ID';
 COMMENT ON COLUMN t_agent_message.message_status IS '消息终态 NORMAL：正常 INTERRUPTED：用户中断';
@@ -678,8 +676,8 @@ COMMENT ON COLUMN t_agent_memory.user_id IS '用户ID';
 COMMENT ON COLUMN t_agent_memory.content IS '记忆正文';
 COMMENT ON COLUMN t_agent_memory.source_type IS '当前正文的写入入口：FLUSH/BACKGROUND';
 COMMENT ON COLUMN t_agent_memory.invalid_at IS '失效时刻，NULL 即有效；删除与容量移除时写入';
-COMMENT ON COLUMN t_agent_memory.source_message_id IS '当前正文依据的用户消息ID，即用户最近一次明确表达或确认它的发言；早期数据为空';
-COMMENT ON COLUMN t_agent_memory.expressed_at IS '那条用户消息的入库时间，即用户表达时间，不是本行写入时间；早期数据为空';
+COMMENT ON COLUMN t_agent_memory.source_message_id IS '当前正文依据的用户消息ID，即用户最近一次明确表达或确认它的发言';
+COMMENT ON COLUMN t_agent_memory.expressed_at IS '那条用户消息的入库时间，即用户表达时间，不是本行写入时间';
 COMMENT ON COLUMN t_agent_memory.create_time IS '本行写入时间';
 COMMENT ON COLUMN t_agent_memory.update_time IS '本行最近一次修改（改写、失效）的时间';
 

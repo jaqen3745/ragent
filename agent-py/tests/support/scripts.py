@@ -1,6 +1,6 @@
 """主对话模型的固定脚本：提问原文 → 每一轮回复什么。
 
-Java 和 Python 用同一份脚本，模型输出就固定了，两边的事件流和落库结果才能逐条比对。
+模型输出固定了，事件流和落库结果才能逐条比对。
 """
 
 from dataclasses import dataclass, field
@@ -67,6 +67,10 @@ SCENARIOS: dict[str, Scenario] = {
     "stop_text": Scenario(
         "详细讲讲退换货政策",
         (Reply(tuple(f"第{i}句。" for i in range(1, 101)), delay=0.1),),
+    ),
+    "stop_thinking": Scenario(
+        "想清楚再说退换货政策",
+        (Reply(("想好了。",), thinking=tuple(f"第{i}句。" for i in range(1, 101)), delay=0.1),),
     ),
     "stop_tool": Scenario(
         "慢慢查一下保修政策",

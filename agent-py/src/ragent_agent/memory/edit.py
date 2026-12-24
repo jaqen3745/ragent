@@ -25,8 +25,8 @@ class InvalidDecision(Exception):
 class MemoryItem:
     id: str | None
     content: str
-    source_message_id: str | None = None
-    expressed_at: datetime | None = None
+    source_message_id: str
+    expressed_at: datetime
 
 
 @dataclass(frozen=True)
@@ -100,9 +100,7 @@ def plan_edit(active: Sequence[MemoryItem], decisions: Sequence[Decision], max_c
 
 def _same_fact(a: MemoryItem, b: MemoryItem) -> bool:
     """内容、来源、时间都一样，说明是同一次表达被重复处理了。"""
-    return (a.content, a.source_message_id, a.expressed_at) == (b.content, b.source_message_id, b.expressed_at) and (
-        a.expressed_at is not None
-    )
+    return (a.content, a.source_message_id, a.expressed_at) == (b.content, b.source_message_id, b.expressed_at)
 
 
 def _size(untouched: dict, written: list[str]) -> int:

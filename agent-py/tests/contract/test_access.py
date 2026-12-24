@@ -128,7 +128,7 @@ async def test_password_changes_end_other_logins(http, admin):
 
 
 async def test_users_deleted_behind_our_back_are_not_logged_in(http, admin):
-    """旧版本删用户时没有清掉登录态。"""
+    """用户没了，登录态还在。"""
     name, id = await create_user(admin, "pass")
     user = await Account(http).login(name, "pass")
     async with database() as db:

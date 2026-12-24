@@ -12,7 +12,6 @@ export interface AgentMessageVO {
   id: number | string;
   role: string;
   content: string;
-  thinkingContent?: string | null;
   // 模型什么都没输出时为 null
   blocks?: AgentBlock[] | null;
   messageStatus?: AgentPersistedMessageStatus | null;

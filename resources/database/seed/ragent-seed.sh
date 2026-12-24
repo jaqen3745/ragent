@@ -3,8 +3,6 @@
 # ragent-seed.sh —— Ragent 演示种子数据（比特严选：知识库问答 + Agent 办事）
 # =============================================================================
 #
-# 对应代码版本：nageoffer/ragent main @ 8d089e10（比特严选库结构版本 SCHEMA_VERSION = 7）
-#
 # 灌入内容
 #   1. bit    比特严选业务库 ragent_bit：22 款商品 / 38 个配置、7 张优惠券、8 笔订单、
 #             物流轨迹、2 张售后单、购物车 2 件。全部挂在 admin 名下
@@ -75,8 +73,6 @@ REDIS_PORT="${REDIS_PORT:-6379}"
 REDIS_PASSWORD="${REDIS_PASSWORD-123456}"
 SKIP_REDIS="${SKIP_REDIS:-0}"
 
-EXPECTED_BIT_SCHEMA=7
-
 log()  { printf '\033[1;34m[seed]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[warn]\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31m[fail]\033[0m %s\n' "$*" >&2; exit 1; }
@@ -110,12 +106,8 @@ step_check() {
 
   log "检查比特严选业务库 ${BIT_PGHOST}:${BIT_PGPORT}/${BIT_DB}"
   q_bit "SELECT 1" >/dev/null || die "连不上 ${BIT_DB}。它由 agent-py 启动时自动创建，请先启动一次 agent-py"
-  [ "$(q_bit "SELECT to_regclass('public.t_schema_version') IS NOT NULL")" = "t" ] \
+  [ "$(q_bit "SELECT to_regclass('public.t_product') IS NOT NULL")" = "t" ] \
     || die "${BIT_DB} 里还没有表，请先启动一次 agent-py"
-  local ver; ver="$(q_bit "SELECT max(version) FROM t_schema_version")"
-  if [ "$ver" != "$EXPECTED_BIT_SCHEMA" ]; then
-    warn "${BIT_DB} 结构版本是 ${ver:-空}，本脚本按 ${EXPECTED_BIT_SCHEMA} 编写，字段不一致时 bit 步骤会报错"
-  fi
   log "前提检查通过"
 }
 

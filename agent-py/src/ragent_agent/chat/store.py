@@ -66,7 +66,6 @@ class ConversationStore:
         user_id: str,
         *,
         content: str,
-        thinking: str,
         blocks: list[dict[str, Any]],
         reply_to: str,
         status: str,
@@ -74,20 +73,19 @@ class ConversationStore:
     ) -> str:
         return await self._insert(
             conversation_id, user_id, "assistant", content,
-            thinking=thinking if thinking.strip() else None,
             blocks=Jsonb(blocks) if blocks else None,
             reply_to=reply_to, status=status, duration_ms=duration_ms,
         )
 
-    async def _insert(self, conversation_id: str, user_id: str, role: str, content: str, *, thinking=None,
+    async def _insert(self, conversation_id: str, user_id: str, role: str, content: str, *,
                       blocks=None, reply_to=None, status=NORMAL, duration_ms=None) -> str:
         message_id, now = self._ids.next_id(), now_local()
         async with self._pool.connection() as conn:
             await conn.execute(
-                "INSERT INTO t_agent_message (id, conversation_id, user_id, role, content, thinking_content, blocks,"
+                "INSERT INTO t_agent_message (id, conversation_id, user_id, role, content, blocks,"
                 "  reply_to_message_id, message_status, duration_ms, create_time, update_time, deleted)"
-                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 0)",
-                (message_id, conversation_id, user_id, role, content, thinking, blocks,
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 0)",
+                (message_id, conversation_id, user_id, role, content, blocks,
                  reply_to, status, duration_ms, now, now),
             )
         return message_id

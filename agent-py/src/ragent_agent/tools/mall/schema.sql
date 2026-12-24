@@ -1,7 +1,5 @@
--- 比特严选演示商城 ragent_bit 的表结构，agent-py 启动时自动建库建表
---
--- 这个库不放需要跨版本保留的数据：改了本文件就把 store.py 的 SCHEMA_VERSION 加一，
--- 旧库 dropdb 后重启重建，再跑 resources/database/seed/ragent-seed.sh bit 灌数据
+-- 比特严选演示商城 ragent_bit 的表结构，agent-py 启动时自动建库建表，
+-- 数据用 resources/database/seed/ragent-seed.sh bit 灌
 --
 -- 建表约定：
 --   每张表一律 id BIGINT    代理主键，业务编码走 UNIQUE 约束——业务编码当主键在改编码规则时
@@ -21,7 +19,7 @@
 -- 商品
 -- ============================================
 
-CREATE TABLE IF NOT EXISTS t_product
+CREATE TABLE t_product
 (
     id            BIGINT         NOT NULL PRIMARY KEY,
     spu_code      VARCHAR(40)    NOT NULL,
@@ -37,7 +35,7 @@ CREATE TABLE IF NOT EXISTS t_product
     create_time   TIMESTAMPTZ    NOT NULL,
     update_time   TIMESTAMPTZ    NOT NULL
 );
-CREATE UNIQUE INDEX IF NOT EXISTS uk_product_spu_code ON t_product (spu_code);
+CREATE UNIQUE INDEX uk_product_spu_code ON t_product (spu_code);
 COMMENT ON TABLE t_product IS '商品款（SPU），一款对应知识库里的一篇商品详情';
 COMMENT ON COLUMN t_product.id IS '代理主键';
 COMMENT ON COLUMN t_product.spu_code IS '款编码，与知识库商品详情文档同源命名';
@@ -53,7 +51,7 @@ COMMENT ON COLUMN t_product.selling_point IS '一句话卖点。配件不写，�
 COMMENT ON COLUMN t_product.create_time IS '创建时间';
 COMMENT ON COLUMN t_product.update_time IS '更新时间';
 
-CREATE TABLE IF NOT EXISTS t_product_sku
+CREATE TABLE t_product_sku
 (
     id          BIGINT         NOT NULL PRIMARY KEY,
     sku_code    VARCHAR(32)    NOT NULL,
@@ -66,7 +64,7 @@ CREATE TABLE IF NOT EXISTS t_product_sku
     create_time TIMESTAMPTZ    NOT NULL,
     update_time TIMESTAMPTZ    NOT NULL
 );
-CREATE UNIQUE INDEX IF NOT EXISTS uk_sku_code ON t_product_sku (sku_code);
+CREATE UNIQUE INDEX uk_sku_code ON t_product_sku (sku_code);
 COMMENT ON TABLE t_product_sku IS '可下单配置（SKU），下单、加购、扣库存都落在这一层';
 COMMENT ON COLUMN t_product_sku.id IS '代理主键';
 COMMENT ON COLUMN t_product_sku.sku_code IS '下单编码，取商品的 partNumber';
@@ -83,7 +81,7 @@ COMMENT ON COLUMN t_product_sku.update_time IS '更新时间';
 -- 订单
 -- ============================================
 
-CREATE TABLE IF NOT EXISTS t_order
+CREATE TABLE t_order
 (
     id               BIGINT         NOT NULL PRIMARY KEY,
     order_no         VARCHAR(32)    NOT NULL,
@@ -104,7 +102,7 @@ CREATE TABLE IF NOT EXISTS t_order
     receive_time     TIMESTAMPTZ,
     cancel_time      TIMESTAMPTZ
 );
-CREATE UNIQUE INDEX IF NOT EXISTS uk_order_no ON t_order (order_no);
+CREATE UNIQUE INDEX uk_order_no ON t_order (order_no);
 COMMENT ON TABLE t_order IS '订单头';
 COMMENT ON COLUMN t_order.id IS '代理主键';
 COMMENT ON COLUMN t_order.order_no IS '订单号，对用户可见，也是订单行与售后单的关联键';
@@ -125,7 +123,7 @@ COMMENT ON COLUMN t_order.ship_time IS '发货时间';
 COMMENT ON COLUMN t_order.receive_time IS '签收时间，七天无理由窗口按它现算';
 COMMENT ON COLUMN t_order.cancel_time IS '取消时间，主动取消与超时释放都落这里';
 
-CREATE TABLE IF NOT EXISTS t_order_item
+CREATE TABLE t_order_item
 (
     id          BIGINT         NOT NULL PRIMARY KEY,
     order_no    VARCHAR(32)    NOT NULL,
@@ -150,7 +148,7 @@ COMMENT ON COLUMN t_order_item.update_time IS '更新时间';
 -- 物流与售后
 -- ============================================
 
-CREATE TABLE IF NOT EXISTS t_logistics_trace
+CREATE TABLE t_logistics_trace
 (
     id          BIGINT       NOT NULL PRIMARY KEY,
     tracking_no VARCHAR(32)  NOT NULL,
@@ -169,7 +167,7 @@ COMMENT ON COLUMN t_logistics_trace.description IS '轨迹描述，原样给用�
 COMMENT ON COLUMN t_logistics_trace.create_time IS '创建时间';
 COMMENT ON COLUMN t_logistics_trace.update_time IS '更新时间';
 
-CREATE TABLE IF NOT EXISTS t_after_sale
+CREATE TABLE t_after_sale
 (
     id            BIGINT       NOT NULL PRIMARY KEY,
     after_sale_no VARCHAR(32)  NOT NULL,
@@ -182,8 +180,8 @@ CREATE TABLE IF NOT EXISTS t_after_sale
     update_time   TIMESTAMPTZ  NOT NULL,
     finish_time   TIMESTAMPTZ
 );
-CREATE UNIQUE INDEX IF NOT EXISTS uk_after_sale_no ON t_after_sale (after_sale_no);
-CREATE UNIQUE INDEX IF NOT EXISTS uk_after_sale_open ON t_after_sale (order_no, sku_code)
+CREATE UNIQUE INDEX uk_after_sale_no ON t_after_sale (after_sale_no);
+CREATE UNIQUE INDEX uk_after_sale_open ON t_after_sale (order_no, sku_code)
     WHERE status IN ('待处理', '处理中');
 COMMENT ON TABLE t_after_sale IS '售后单，不回写订单状态：一单多件只退一件时整单置退款中是错的';
 COMMENT ON COLUMN t_after_sale.id IS '代理主键';
@@ -202,7 +200,7 @@ COMMENT ON INDEX uk_after_sale_open IS '同一单同一件只能有一张未结�
 -- 购物车与券
 -- ============================================
 
-CREATE TABLE IF NOT EXISTS t_cart
+CREATE TABLE t_cart
 (
     id          BIGINT         NOT NULL PRIMARY KEY,
     user_id     VARCHAR(20)    NOT NULL,
@@ -223,7 +221,7 @@ COMMENT ON COLUMN t_cart.create_time IS '加购时间，设置数量时不刷新
 COMMENT ON COLUMN t_cart.update_time IS '更新时间';
 COMMENT ON CONSTRAINT uk_cart_user_sku ON t_cart IS '设置目标数量走 upsert，这条让重发多少次结果都一样';
 
-CREATE TABLE IF NOT EXISTS t_coupon
+CREATE TABLE t_coupon
 (
     id             BIGINT         NOT NULL PRIMARY KEY,
     coupon_code    VARCHAR(32)    NOT NULL,
@@ -237,7 +235,7 @@ CREATE TABLE IF NOT EXISTS t_coupon
     create_time    TIMESTAMPTZ    NOT NULL,
     update_time    TIMESTAMPTZ    NOT NULL
 );
-CREATE UNIQUE INDEX IF NOT EXISTS uk_coupon_code ON t_coupon (coupon_code);
+CREATE UNIQUE INDEX uk_coupon_code ON t_coupon (coupon_code);
 COMMENT ON TABLE t_coupon IS '券模板';
 COMMENT ON COLUMN t_coupon.id IS '代理主键';
 COMMENT ON COLUMN t_coupon.coupon_code IS '券码，用户持券关系按它关联';
@@ -251,7 +249,7 @@ COMMENT ON COLUMN t_coupon.valid_to IS '失效时间，过没过期按当前时�
 COMMENT ON COLUMN t_coupon.create_time IS '创建时间';
 COMMENT ON COLUMN t_coupon.update_time IS '更新时间';
 
-CREATE TABLE IF NOT EXISTS t_user_coupon
+CREATE TABLE t_user_coupon
 (
     id          BIGINT      NOT NULL PRIMARY KEY,
     user_id     VARCHAR(20) NOT NULL,
@@ -277,7 +275,7 @@ COMMENT ON COLUMN t_user_coupon.use_time IS '核销时间，退回时清空';
 -- 人工工单
 -- ============================================
 
-CREATE TABLE IF NOT EXISTS t_ticket
+CREATE TABLE t_ticket
 (
     id          BIGINT      NOT NULL PRIMARY KEY,
     ticket_no   VARCHAR(32) NOT NULL,
@@ -288,7 +286,7 @@ CREATE TABLE IF NOT EXISTS t_ticket
     create_time TIMESTAMPTZ NOT NULL,
     update_time TIMESTAMPTZ NOT NULL
 );
-CREATE UNIQUE INDEX IF NOT EXISTS uk_ticket_no ON t_ticket (ticket_no);
+CREATE UNIQUE INDEX uk_ticket_no ON t_ticket (ticket_no);
 COMMENT ON TABLE t_ticket IS '转人工工单，是办不下去时的逃生门，不算一项业务任务';
 COMMENT ON COLUMN t_ticket.id IS '代理主键';
 COMMENT ON COLUMN t_ticket.ticket_no IS '工单号，按天累计流水，提交后要告知用户';

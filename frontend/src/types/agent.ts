@@ -98,7 +98,6 @@ export interface AgentMessage {
   id: string;
   role: AgentRole;
   content: string;
-  thinking?: string;
   blocks?: AgentBlockUI[];
   status?: AgentMessageUiStatus;
   // 服务端给出的失败原因 时间线优先展示它 不在服务端落库

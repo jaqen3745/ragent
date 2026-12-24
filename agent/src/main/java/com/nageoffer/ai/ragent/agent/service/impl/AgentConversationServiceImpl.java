@@ -120,7 +120,6 @@ public class AgentConversationServiceImpl implements AgentConversationService {
                         .id(item.getId())
                         .role(item.getRole())
                         .content(item.getContent())
-                        .thinkingContent(item.getThinkingContent())
                         .blocks(item.getBlocks())
                         .messageStatus(item.getMessageStatus())
                         .durationMs(item.getDurationMs())

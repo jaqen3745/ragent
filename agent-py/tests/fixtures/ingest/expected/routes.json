@@ -1,0 +1,138 @@
+{
+ "Text/HTML; charset=utf-8": [
+  "Html",
+  "Html"
+ ],
+ "application/csv": [
+  "Csv",
+  "Csv"
+ ],
+ "application/json": [
+  "Text",
+  "Text"
+ ],
+ "application/msword": [
+  "MinerU",
+  "MinerU"
+ ],
+ "application/octet-stream": [
+  null,
+  null
+ ],
+ "application/pdf": [
+  "MinerU",
+  "MinerU"
+ ],
+ "application/rtf": [
+  "Rtf",
+  "Rtf"
+ ],
+ "application/vnd.ms-excel": [
+  "Excel",
+  "MinerU"
+ ],
+ "application/vnd.ms-powerpoint": [
+  "MinerU",
+  "MinerU"
+ ],
+ "application/vnd.ms-word": [
+  "MinerU",
+  "MinerU"
+ ],
+ "application/vnd.openxmlformats-officedocument.presentationml.presentation": [
+  "MinerU",
+  "MinerU"
+ ],
+ "application/vnd.openxmlformats-officedocument.presentationml.slideshow": [
+  "MinerU",
+  "MinerU"
+ ],
+ "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [
+  "Excel",
+  "MinerU"
+ ],
+ "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [
+  "MinerU",
+  "MinerU"
+ ],
+ "application/x-pdf": [
+  "MinerU",
+  "MinerU"
+ ],
+ "application/x-tika-msoffice": [
+  "Excel",
+  "Excel"
+ ],
+ "application/x-tika-ooxml": [
+  "Excel",
+  "Excel"
+ ],
+ "application/xhtml+xml": [
+  "Html",
+  "Html"
+ ],
+ "application/xml": [
+  "Xml",
+  "Xml"
+ ],
+ "application/zip": [
+  null,
+  null
+ ],
+ "image/jpeg": [
+  "Image",
+  "Image"
+ ],
+ "image/jpg": [
+  "Image",
+  "Image"
+ ],
+ "image/png": [
+  "Image",
+  "Image"
+ ],
+ "image/svg+xml": [
+  "Image",
+  "Image"
+ ],
+ "image/webp": [
+  null,
+  null
+ ],
+ "text/comma-separated-values": [
+  "Csv",
+  "Csv"
+ ],
+ "text/csv": [
+  "Csv",
+  "Csv"
+ ],
+ "text/html": [
+  "Html",
+  "Html"
+ ],
+ "text/markdown": [
+  "Markdown",
+  "Markdown"
+ ],
+ "text/plain": [
+  "Markdown",
+  "Markdown"
+ ],
+ "text/x-markdown": [
+  "Markdown",
+  "Markdown"
+ ],
+ "text/x-python": [
+  "Text",
+  "Text"
+ ],
+ "text/x-web-markdown": [
+  "Markdown",
+  "Markdown"
+ ],
+ "video/mp4": [
+  null,
+  null
+ ]
+}

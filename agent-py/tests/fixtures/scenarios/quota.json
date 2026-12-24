@@ -1,0 +1,175 @@
+{
+ "sixth": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "A000001",
+   "data": null,
+   "message": "并发会话已达上限，请稍后重试",
+   "requestId": null,
+   "success": false
+  }
+ },
+ "other_user": {
+  "status": 200,
+  "contentType": "text/event-stream",
+  "events": [
+   [
+    "meta",
+    {
+     "conversationId": "<id1>",
+     "taskId": "<id2>"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "我是"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "比特严选"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "的助手。"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "finish",
+    {
+     "messageId": "<id3>",
+     "title": "你好，你能做什么？",
+     "durationMs": "<ms>",
+     "messageStatus": "NORMAL"
+    }
+   ],
+   [
+    "done",
+    "[DONE]"
+   ]
+  ]
+ },
+ "after_release": {
+  "status": 200,
+  "contentType": "text/event-stream",
+  "events": [
+   [
+    "meta",
+    {
+     "conversationId": "<id4>",
+     "taskId": "<id5>"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "我是"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "比特严选"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "的助手。"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "finish",
+    {
+     "messageId": "<id6>",
+     "title": "你好，你能做什么？",
+     "durationMs": "<ms>",
+     "messageStatus": "NORMAL"
+    }
+   ],
+   [
+    "done",
+    "[DONE]"
+   ]
+  ]
+ }
+}

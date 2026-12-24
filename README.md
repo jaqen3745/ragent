@@ -193,8 +193,6 @@ RAG / Agent 项目的效果既取决于模型，也取决于工程化能力。�
 - `ragent_agent`：Agent 对话（Pydantic AI），包括输入审核、知识检索、业务工具、技能、记忆和人工确认。地址是 `agent.service-url`。
 - `ragent_ingest`：文档的解析、分块和向量化，见[入库服务](agent-py/docs/ingest.md)。地址是 `rag.ingestion.service-url`。
 
-> 早期的 Workflow 问答链路（`/rag/v3/chat`）和 Java 版检索已经从本分支删除，需要参考时看 `main`。
-
 这个分层不是为了炫技，而是把业务编排、AI 供应商差异和通用基础设施隔离开。切换模型时，核心问答流程不需要跟着重写。
 
 ![](assets/ragent-module-layering-v3.png)

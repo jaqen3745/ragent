@@ -15,7 +15,7 @@ import psycopg
 from redis.asyncio import Redis
 
 from ragent_agent.config import load_settings
-from tests.contract.test_parity import login
+from tests.contract.test_scenarios import login
 from tests.support.client import AgentClient
 from tests.support.scenarios import start_long
 from tests.support.scripts import SCENARIOS

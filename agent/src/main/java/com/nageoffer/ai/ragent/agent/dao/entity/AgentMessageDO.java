@@ -57,18 +57,13 @@ public class AgentMessageDO {
 
     /**
      * 用户消息存原话，助手消息存终答正文，与用户所见逐字一致，不截断
-     * 读者：消息列表接口（前端无 blocks 时兜底展示）、长期记忆抽取；回放时间线不读它
+     * 读者：长期记忆抽取、上一轮问答；回放时间线不读它
      */
     private String content;
 
     /**
-     * 思考正文，同 content 只做无 blocks 时的兜底
-     */
-    private String thinkingContent;
-
-    /**
      * 运行轨迹块（reasoning / answer / tool / confirm / error 有序序列），回放时间线的唯一来源
-     * 与上面两个字段有意不等价：剔空块、工具结果截 20k，用作正文会丢字
+     * 与 content 有意不等价：剔空块、工具结果截短，用作正文会丢字
      */
     @TableField(typeHandler = AgentBlockListTypeHandler.class)
     private List<AgentBlock> blocks;

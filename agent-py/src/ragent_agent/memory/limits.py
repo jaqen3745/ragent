@@ -1,4 +1,4 @@
-"""各种长度上限，都从上下文窗口的字符数推出来。对应 Java 的 AgentMemoryProperties。"""
+"""各种长度上限，都从上下文窗口的字符数推出来。算法和 Java 的 AgentMemoryProperties 一致，设置页按那边的显示。"""
 
 from dataclasses import dataclass
 

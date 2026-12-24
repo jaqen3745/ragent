@@ -1,4 +1,4 @@
-"""主对话模型。对应 Java 的 AgentEngineConfiguration：单一供应商，没有降级。"""
+"""主对话模型。单一供应商，没有降级。"""
 
 from openai import AsyncOpenAI
 from pydantic_ai.models.openai import OpenAIChatModel, OpenAIChatModelSettings

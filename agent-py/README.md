@@ -76,17 +76,15 @@ scripts/remote.sh run bash -c 'export AGENT_MODEL_URL=http://127.0.0.1:18081 JAV
 | `scripts/ingest_check.py` | 真实模型、真实 MinerU 解析文件的效果 |
 | `scripts/soak.py` | 20 路并发，锁、连接、内存有没有泄漏 |
 | `scripts/check_shutdown.py` | 停机时在途对话有没有落库 |
-| `gate/` | 换框架版本后的回归 |
 
 测试机地址（`RAGENT_TEST_HOST`）和模型 key（`BAILIAN_API_KEY`）放在仓库外的
 `/root/.config/ragent-agent-py/env`，不要提交。
 
-## 契约和基线
+## 契约和样本
 
 - `docs/contract.md`：前端依赖的接口行为。
-- `tests/fixtures/java/`：原来全 Java 版录下的真实行为，现在的 Java + Python 按它验收。
-- `tests/fixtures/ingest/`：入库的样本和 Java 版的结果。样本由 `scripts/ingest_samples.py` 生成；录制程序 `IngestBaselineRecorder` 和
-  那版解析代码在提交 `b833792c`。
+- `tests/fixtures/scenarios/`、`retrieval.json`：对话和检索的完整结果，用例逐条比对。
+- `tests/fixtures/ingest/`：入库的样本文件，`expected/` 是解析和分块的结果。样本由 `scripts/ingest_samples.py` 生成。
 - `tests/fixtures/*.dump`：测试库快照，`infra.sh restore` 还原。
 
-基线录自全 Java 版。那版代码和录制脚本 `scripts/record_java.py` 都在提交 `bbe2d1d7`，要重录就切回那里。
+有意改了行为，就设 `RAGENT_RECORD=1` 再跑一遍用例，结果会重新录下来，用 `git diff` 看是不是只变了该变的。

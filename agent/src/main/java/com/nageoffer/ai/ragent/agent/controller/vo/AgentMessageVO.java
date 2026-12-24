@@ -51,11 +51,6 @@ public class AgentMessageVO {
     private String content;
 
     /**
-     * 思考内容
-     */
-    private String thinkingContent;
-
-    /**
      * 运行轨迹块，回放还原时间线；模型什么都没输出时为 null
      */
     private List<AgentBlock> blocks;

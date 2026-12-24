@@ -11,7 +11,7 @@ from ragent_agent.retrieval.types import IntentNode, ScoredIntent, SubQuestion
 
 log = logging.getLogger(__name__)
 
-# 对应 Java 正则的 \p{Punct}：ASCII 标点
+# 标点和空白
 _NOISE = re.compile(r"[!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~\s]+")
 _MIN_NAME = 2
 

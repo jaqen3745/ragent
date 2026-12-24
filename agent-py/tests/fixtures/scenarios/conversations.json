@@ -1,0 +1,160 @@
+{
+ "meta": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "0",
+   "data": {
+    "framework": "Pydantic AI",
+    "model": "qwen4-35b-a3b"
+   },
+   "message": null,
+   "requestId": null,
+   "success": true
+  }
+ },
+ "list": [
+  {
+   "conversationId": "<id1>",
+   "title": "你好，你能做什么？",
+   "lastTime": "0000-00-00T00:00:00.000Z",
+   "turns": 1
+  },
+  {
+   "conversationId": "<id2>",
+   "title": "你好，你能做什么？",
+   "lastTime": "0000-00-00T00:00:00.000Z",
+   "turns": 1
+  },
+  {
+   "conversationId": "<id3>",
+   "title": "你好，你能做什么？",
+   "lastTime": "0000-00-00T00:00:00.000Z",
+   "turns": 1
+  }
+ ],
+ "newest_first": true,
+ "rename": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "0",
+   "data": null,
+   "message": null,
+   "requestId": null,
+   "success": true
+  }
+ },
+ "rename_long": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "0",
+   "data": null,
+   "message": null,
+   "requestId": null,
+   "success": true
+  }
+ },
+ "rename_blank": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "A000001",
+   "data": null,
+   "message": "会话标题不能为空",
+   "requestId": null,
+   "success": false
+  }
+ },
+ "rename_by_stranger": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "A000001",
+   "data": null,
+   "message": "会话不存在",
+   "requestId": null,
+   "success": false
+  }
+ },
+ "messages_by_stranger": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "0",
+   "data": [],
+   "message": null,
+   "requestId": null,
+   "success": true
+  }
+ },
+ "delete_by_stranger": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "0",
+   "data": null,
+   "message": null,
+   "requestId": null,
+   "success": true
+  }
+ },
+ "still_there": 2,
+ "delete": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "0",
+   "data": null,
+   "message": null,
+   "requestId": null,
+   "success": true
+  }
+ },
+ "messages_after_delete": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "0",
+   "data": [],
+   "message": null,
+   "requestId": null,
+   "success": true
+  }
+ },
+ "ask_deleted": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "A000001",
+   "data": null,
+   "message": "会话不存在",
+   "requestId": null,
+   "success": false
+  }
+ },
+ "batch_delete": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "0",
+   "data": null,
+   "message": null,
+   "requestId": null,
+   "success": true
+  }
+ },
+ "batch_delete_empty": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "0",
+   "data": null,
+   "message": null,
+   "requestId": null,
+   "success": true
+  }
+ },
+ "left": []
+}

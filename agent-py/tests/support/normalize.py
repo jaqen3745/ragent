@@ -7,7 +7,7 @@ _ID_FIELDS = {"conversationId", "taskId", "messageId", "id"}
 _MILLIS_FIELDS = {"startedAt", "endedAt", "durationMs"}
 _TIME_FIELDS = {"at", "lastTime", "createTime"}
 _TICKET = re.compile(r"TK\d{12}")
-# 停止的时机每次差一两片，长回答只保留“有输出”这件事
+# 停止的时机每次差一两片，长的思考和回答只保留“有输出”这件事
 _LONG_TEXT = re.compile(r"(?:第\d+句。)+")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?")
 
@@ -54,7 +54,7 @@ class Normalizer:
 
 
 def _repeats(item: Any, previous: Any) -> bool:
-    return item == previous and item == ["message", {"type": "answer", "delta": "<长回答>"}]
+    return item == previous and item[0] == "message" and item[1].get("delta") == "<长回答>"
 
 
 def normalize(node: Any) -> Any:

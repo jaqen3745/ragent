@@ -134,18 +134,12 @@ const buildIngestionSpec = (
   return JSON.stringify(spec);
 };
 
-const parseIngestionSpec = (raw?: string | null): Record<string, unknown> => {
-  if (!raw) return {};
-  try {
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === "object") {
-      return parsed as Record<string, unknown>;
-    }
-    return {};
-  } catch {
-    return {};
-  }
-};
+/**
+ * 文档的摄取配置，后端存的就是这个形状；没单独配过的为空，按默认处理
+ */
+type IngestionSpec = { parseProfile?: string; budget?: Record<string, number> };
+
+const parseIngestionSpec = (raw?: string | null): IngestionSpec => (raw ? (JSON.parse(raw) as IngestionSpec) : {});
 
 const statusDotClass = (status?: string | null) => {
   if (!status) return "bg-muted-foreground/40";
@@ -182,7 +176,7 @@ const ProcessModeCell = ({ doc, pipelineMap, specSchema }: {
     // 档位对该格式没区别时不提这一句：控件都藏了，这里再显示"复杂表格"只是同一个谎言换个出口
     // 落库的配置总带着档位，没得选的格式也有，按同一份门控挡掉
     const detail = hasParseProfileChoice(specSchema, docExtOf(doc))
-      ? parseProfileLabelOf(specSchema, readSpecValue(doc.ingestionSpec, "parseProfile"))
+      ? parseProfileLabelOf(specSchema, parseIngestionSpec(doc.ingestionSpec).parseProfile)
       : null;
     const trigger = <span className="cursor-default text-sm">Chunk</span>;
     if (!detail) return trigger;
@@ -224,29 +218,6 @@ const parseProfileLabelOf = (schema: IngestionSpecSchema | null, profile?: strin
   const normalized = profile?.toLowerCase();
   if (!normalized) return null;
   return schema?.parseProfiles.find(option => option.value === normalized)?.label ?? null;
-};
-
-/**
- * 把摄取配置里的预算字段拍平成表单值：兼容后端 {budget:{...}} 与扁平两种形状
- */
-const flattenBudget = (raw?: string | null): Record<string, unknown> => {
-  const spec = parseIngestionSpec(raw);
-  const nested = spec["budget"];
-  return nested && typeof nested === "object"
-    ? { ...spec, ...(nested as Record<string, unknown>) }
-    : spec;
-};
-
-/**
- * 从摄取配置 JSON 里读一个键：配置是后端归一化后的规整 JSON，读取不需要探测多个键名
- */
-const readSpecValue = (raw: string | null | undefined, key: string): string | null => {
-  const spec = parseIngestionSpec(raw);
-  const nested = spec["budget"];
-  const value = spec[key] ?? (nested && typeof nested === "object"
-    ? (nested as Record<string, unknown>)[key]
-    : undefined);
-  return value === undefined || value === null ? null : String(value);
 };
 
 // 表格类文件：按行切分 + key-val 嵌入，预算面板额外暴露"每块行数"
@@ -464,14 +435,14 @@ export function KnowledgeDocumentsPage() {
       setDetailName(detailTarget.docName || "");
       const mode = (detailTarget.processMode || "chunk").toLowerCase();
       setDetailProcessMode(mode);
-      setDetailParseProfile((readSpecValue(detailTarget.ingestionSpec, "parseProfile") || "fast").toLowerCase());
+      setDetailParseProfile((parseIngestionSpec(detailTarget.ingestionSpec).parseProfile || "fast").toLowerCase());
       setDetailPipelineId(detailTarget.pipelineId ? String(detailTarget.pipelineId) : "");
       setDetailSourceLocation(detailTarget.sourceLocation || "");
       setDetailScheduleEnabled(Boolean(detailTarget.scheduleEnabled));
       setDetailScheduleCron(detailTarget.scheduleCron || "");
 
       // 从文档的摄取配置 JSON 解析预算值
-      const config = flattenBudget(detailTarget.ingestionSpec);
+      const config = parseIngestionSpec(detailTarget.ingestionSpec).budget ?? {};
       const values: Record<string, string> = {};
       for (const [k, v] of Object.entries(config)) {
         values[k] = String(v);

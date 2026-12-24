@@ -1,4 +1,4 @@
-"""装配 Agent。对应 Java 的 ReActAgentProvider。
+"""装配 Agent。
 
 构造很轻，每次运行现做一个，人设、工具、技能的改动下一轮就生效，不用维护缓存。
 """

@@ -1,6 +1,6 @@
 """契约场景。每个场景返回一份可序列化的记录：发了什么、收到什么、库里留下什么。
 
-Java 录一份作为基线，Python 跑同样的场景后逐条比对。
+结果录在 fixtures/scenarios，每次跑完逐条比对。
 """
 
 import asyncio
@@ -125,6 +125,16 @@ async def stop_text(users: Users) -> Record:
     out: Record = {}
     on_event = stopper(users.me, lambda name, data: name == "message" and data["delta"] == "第5句。", out)
     reply = await users.me.chat(SCENARIOS["stop_text"].question, on_event=on_event)
+    conversation = conversation_of(reply)
+    after = await users.me.chat(SCENARIOS["plain"].question, conversation)
+    return out | {"chat": view(reply), "after": view(after), "messages": await users.me.messages(conversation)}
+
+
+@scenario
+async def stop_thinking(users: Users) -> Record:
+    out: Record = {}
+    on_event = stopper(users.me, lambda name, data: name == "message" and data["delta"] == "第5句。", out)
+    reply = await users.me.chat(SCENARIOS["stop_thinking"].question, on_event=on_event)
     conversation = conversation_of(reply)
     after = await users.me.chat(SCENARIOS["plain"].question, conversation)
     return out | {"chat": view(reply), "after": view(after), "messages": await users.me.messages(conversation)}

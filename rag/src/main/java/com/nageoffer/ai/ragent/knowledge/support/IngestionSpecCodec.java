@@ -169,15 +169,14 @@ public class IngestionSpecCodec {
      * 线路上进出必须是同一个值：直接序列化领域对象的话，前端提交 {@code -1}、库里躺着
      * {@code 2147483647}、出参再原样送回，重新打开编辑弹窗就会在"块大小"里看见一个天文数字
      *
-     * @param version      结构版本，缺失按当前版本
      * @param parseProfile 解析档位
      * @param budget       分块预算
      */
-    private record SpecWire(int version, ParseProfile parseProfile, BudgetWire budget) {
+    private record SpecWire(ParseProfile parseProfile, BudgetWire budget) {
 
         static SpecWire of(IngestionSpec spec) {
             ChunkBudget budget = spec.budget();
-            return new SpecWire(spec.version(), spec.parseProfile(), budget.isWholeDocument()
+            return new SpecWire(spec.parseProfile(), budget.isWholeDocument()
                     ? new BudgetWire(WHOLE_DOCUMENT_SENTINEL, 0, WHOLE_DOCUMENT_SENTINEL, budget.toleranceFactor())
                     : new BudgetWire(budget.maxChars(), budget.overlapChars(),
                     budget.rowsPerChunk(), budget.toleranceFactor()));
@@ -185,7 +184,6 @@ public class IngestionSpecCodec {
 
         IngestionSpec toDomain() {
             return new IngestionSpec(
-                    version > 0 ? version : IngestionSpec.CURRENT_VERSION,
                     parseProfile,
                     budget == null
                             ? ChunkBudget.defaults()

@@ -1,6 +1,5 @@
 import json
 
-import pytest
 from pydantic_ai.messages import (
     ModelRequest,
     ModelResponse,
@@ -35,11 +34,6 @@ def test_nul_is_dropped_but_escaped_text_survives():
     text = "a\x00b 字面量 \\u0000 c"
     dumped = dump_state(SessionState(messages=[ModelResponse(parts=[TextPart(text)])]))
     assert parse_state(json.loads(dumped)).messages[0].text == "ab 字面量 \\u0000 c"
-
-
-def test_unknown_version_is_rejected():
-    with pytest.raises(ValueError):
-        parse_state({"version": 2, "messages": [], "pending": {}})
 
 
 def test_persona_is_not_stored():

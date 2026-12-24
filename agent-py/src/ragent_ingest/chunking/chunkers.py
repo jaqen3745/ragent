@@ -86,7 +86,7 @@ def _list(block: ListBlock, budget: Budget) -> list[str]:
             cost = 0
         groups[-1].append(line)
         cost += len(line) + 1
-    # 空项渲染出来是 "- "，和 Java 一样照留
+    # 空项渲染出来是 "- "，照留
     return ["\n".join(group) for group in groups]
 
 

@@ -58,8 +58,8 @@ public class AgentDashboardReader {
             """;
 
     /*
-     * 工具调用数分档的分母是「有轨迹的回复」而非全部回复：没有 blocks 的回复只说明轨迹没落库，
-     * 并不能推断它没调用工具，把它算进直接回答会虚高；三档相加等于 with_blocks
+     * 工具调用数分档的分母是「有轨迹的回复」而非全部回复：没有 blocks 的回复什么都没输出，
+     * 算进直接回答会虚高；三档相加等于 with_blocks
      *
      * 上周期总数走独立子查询而不是把外层窗口拉宽：拉宽会让 jsonb 展开也跟着翻倍，
      * 而这一个数只要计数，不需要轨迹
@@ -78,10 +78,8 @@ public class AgentDashboardReader {
                        AND create_time >= :previousStart AND create_time < :start) AS previous_total
             FROM (
                 SELECT message_status,
-                       CASE WHEN jsonb_typeof(blocks) = 'array' THEN jsonb_array_length(blocks) ELSE 0 END AS block_count,
-                       CASE WHEN jsonb_typeof(blocks) = 'array'
-                            THEN (SELECT count(*) FROM jsonb_array_elements(blocks) b WHERE b ->> 'kind' = 'tool')
-                            ELSE 0 END AS tool_calls
+                       jsonb_array_length(blocks) AS block_count,
+                       (SELECT count(*) FROM jsonb_array_elements(blocks) b WHERE b ->> 'kind' = 'tool') AS tool_calls
                 FROM t_agent_message
                 WHERE deleted = 0 AND role = 'assistant' AND create_time >= :start AND create_time < :end
             ) reply
@@ -102,8 +100,7 @@ public class AgentDashboardReader {
                             THEN b ->> 'status' ELSE 'other' END AS status,
                        b -> 'calls' AS calls
                 FROM t_agent_message m
-                CROSS JOIN LATERAL jsonb_array_elements(
-                    CASE WHEN jsonb_typeof(m.blocks) = 'array' THEN m.blocks ELSE '[]'::jsonb END) b
+                CROSS JOIN LATERAL jsonb_array_elements(m.blocks) b
                 WHERE m.deleted = 0 AND m.role = 'assistant'
                   AND m.create_time >= :start AND m.create_time < :end
                   AND b ->> 'kind' IN ('tool', 'confirm')
@@ -120,8 +117,7 @@ public class AgentDashboardReader {
                        count(*) AS count,
                        count(*) FILTER (WHERE status = 'approved') AS approved,
                        count(*) FILTER (WHERE status = 'denied') AS denied
-                FROM blocks CROSS JOIN LATERAL jsonb_array_elements(
-                    CASE WHEN jsonb_typeof(calls) = 'array' THEN calls ELSE '[]'::jsonb END) c
+                FROM blocks CROSS JOIN LATERAL jsonb_array_elements(calls) c
                 WHERE kind = 'confirm' GROUP BY 1 ORDER BY count DESC, name LIMIT 20
             )
             SELECT 'status' AS category, kind, status, NULL::text AS name, NULL::text AS display_name,

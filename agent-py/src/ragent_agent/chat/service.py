@@ -260,7 +260,7 @@ class ChatService:
             return None
         try:
             return await self._store.add_assistant_message(
-                run.conversation_id, run.user_id, content=transcript.content, thinking=transcript.thinking,
+                run.conversation_id, run.user_id, content=transcript.content,
                 blocks=transcript.blocks, reply_to=run.reply_to, status=status, duration_ms=run.facts.settle(),
             )
         except Exception:

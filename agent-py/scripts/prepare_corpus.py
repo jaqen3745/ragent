@@ -1,4 +1,4 @@
-"""给检索基线准备语料：用 Java 的真实入库流程建三个知识库，再写入意图节点和术语。
+"""给检索样本准备语料：用真实入库流程建三个知识库，再写入意图节点和术语。
 
 要求 infra.sh java 和 infra.sh seed 已经跑过。用法：python scripts/prepare_corpus.py
 """

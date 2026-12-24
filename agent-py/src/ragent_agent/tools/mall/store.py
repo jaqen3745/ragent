@@ -15,15 +15,9 @@ from ragent_agent.ids import Snowflake
 
 log = logging.getLogger(__name__)
 
-# 改了 schema.sql 就加一
-SCHEMA_VERSION = 7
 _CONNECT_SECONDS = 5
 # 建库建表时用，避免几个进程同时启动撞在一起
 _SCHEMA_LOCK = 0x72616765
-_VERSION_TABLE = (
-    "CREATE TABLE IF NOT EXISTS t_schema_version"
-    " (version INT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())"
-)
 
 PENDING, PAID, SHIPPED, SIGNED, CANCELLED = "待支付", "已支付待发货", "已发货", "已签收", "已取消"
 
@@ -123,19 +117,12 @@ class Mall:
 
 
 async def _ensure_schema(conn: AsyncConnection) -> None:
-    """建表和写版本号在同一个事务里，不会留下半套表。"""
+    """没有表就建。全部表在一个事务里建好，所以看一张就够。"""
     await conn.execute("SELECT pg_advisory_xact_lock(%s)", (_SCHEMA_LOCK,))
-    await conn.execute(_VERSION_TABLE)
-    [current] = await (await conn.execute("SELECT max(version) FROM t_schema_version")).fetchone()
-    if current == SCHEMA_VERSION:
-        return
-    if current is not None:
-        raise RuntimeError(
-            f"表结构是版本 {current}，代码要求 {SCHEMA_VERSION}。请 dropdb 后重启，再用 ragent-seed.sh bit 灌数据"
-        )
-    await conn.execute(resources.files(__package__).joinpath("schema.sql").read_text(encoding="utf-8"))
-    await conn.execute("INSERT INTO t_schema_version (version) VALUES (%s)", (SCHEMA_VERSION,))
-    log.info("商城表结构已建, 版本: %s", SCHEMA_VERSION)
+    [exists] = await (await conn.execute("SELECT to_regclass('t_product') IS NOT NULL")).fetchone()
+    if not exists:
+        await conn.execute(resources.files(__package__).joinpath("schema.sql").read_text(encoding="utf-8"))
+        log.info("商城的表已建好")
 
 
 async def release(conn: AsyncConnection, order_no: str, expected: str) -> bool:

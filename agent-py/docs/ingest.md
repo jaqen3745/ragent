@@ -49,6 +49,15 @@
 | 图片、SVG | 视觉模型写成一段文字 |
 | PDF、Word、PPT，选了“复杂表格”的 Excel | MinerU 云端解析，要配 `MINERU_API_KEY` |
 
+- TXT、Markdown 能认出 GBK 编码，会去掉文件开头的 BOM。
+- Excel 的长整数完整显示。公式读存好的结果，不重新计算；没存结果的格子是空的，步骤说明里会提醒。
+- 网页按标签分段；RTF 保留列表符号和表格分隔符。
+- 算字数时，一个表情符号算 1 个字。
+- 文件损坏直接报错，不重试。
+- MinerU 任务多时排队等，并发数 `mineru.concurrency-limit` 是每个进程的。
+
+`tests/ingest/test_samples.py` 把每种格式的解析和分块结果都录了下来，改代码时逐条比对。
+
 新增格式：在 `parsers/` 写一个“字节 → 块”的函数，登记到 `registry.py`，再把类型加进 Java 支持的清单。
 
 ## 数据通道
@@ -68,19 +77,6 @@
 - 两步加工都可以带条件，几条全部满足才执行。
 - 单次加工失败就跳过并计数，全部失败这一步才算失败。
 - 加一种加工项：在 `prompts.py` 写提示词，在 `enrich.py` 登记怎么读结果，在 `spec.py` 放行，前端在 `src/lib/ingestionPipeline.ts` 加选项。
-
-## 和原来 Java 版的差异
-
-`tests/fixtures/ingest/java/` 是 Java 版录下的结果，`tests/ingest/test_parity.py` 逐条对比。除了下面这些，分块逐字一致：
-
-- GBK 的 TXT、Markdown 能正常读，原来是乱码；带 BOM 的 Markdown 第一行标题能认出来。
-- 紧跟在段落后面的 Markdown 表格能认出来。
-- Excel 里 12 位以上的整数完整显示，原来是 `1.23457E+11`；中文日期里没有多余的反斜杠。
-- Excel 公式读存好的结果，不重新计算。没存结果的格子是空的，步骤说明里会提醒。
-- 网页按标签分段更细；RTF 保留列表符号和表格分隔符。
-- 表情符号按 1 个字算，原来算 2 个。
-- 文件损坏直接报错，不再重试 3 次。
-- MinerU 任务多时排队等，原来等 30 秒就失败。并发数 `mineru.concurrency-limit` 是每个进程的。
 
 ## 上限
 

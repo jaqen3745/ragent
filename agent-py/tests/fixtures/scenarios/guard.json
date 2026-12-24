@@ -1,0 +1,61 @@
+{
+ "blocked": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "A000001",
+   "data": null,
+   "message": "抱歉，这个请求我无法处理。",
+   "requestId": null,
+   "success": false
+  }
+ },
+ "broken": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "B000001",
+   "data": null,
+   "message": "本次未能完成安全检查，请稍后重试。",
+   "requestId": null,
+   "success": false
+  }
+ },
+ "messages": [
+  {
+   "id": "<id1>",
+   "role": "user",
+   "content": "你好，你能做什么？",
+   "blocks": null,
+   "messageStatus": "NORMAL",
+   "durationMs": null,
+   "createTime": "0000-00-00T00:00:00.000Z"
+  },
+  {
+   "id": "<id2>",
+   "role": "assistant",
+   "content": "我是比特严选的助手。",
+   "blocks": [
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "text": "我是比特严选的助手。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   "messageStatus": "NORMAL",
+   "durationMs": "<ms>",
+   "createTime": "0000-00-00T00:00:00.000Z"
+  }
+ ]
+}

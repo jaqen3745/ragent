@@ -1,9 +1,6 @@
-"""Java 版的录制结果，和把 Python 结果转成同样形状的工具。"""
+"""样本文件，和把解析、分块结果写成 JSON 的办法。"""
 
-import gzip
 import hashlib
-import json
-from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -22,9 +19,6 @@ from ragent_ingest.parsers.blocks import (
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = ROOT / "agent-py/tests/fixtures/ingest"
 FILES = FIXTURES / "files"
-# Java 录制时的路径 → 现在的位置
-MOVED = {"rag/src/test/resources/fixtures/chunking/images/": "agent-py/tests/fixtures/ingest/documents/",
-         "rag/src/test/resources/fixtures/chunking/": "agent-py/tests/fixtures/ingest/documents/"}
 
 BUDGETS = {
     "default": Budget(max_chars=1024, overlap_chars=128, rows_per_chunk=50),
@@ -33,18 +27,6 @@ BUDGETS = {
     "strict": Budget(max_chars=512, overlap_chars=64, rows_per_chunk=20, tolerance_factor=1),
     "whole": Budget(max_chars=-1, overlap_chars=0, rows_per_chunk=-1),
 }
-
-
-@cache
-def load(name: str) -> Any:
-    path = FIXTURES / name
-    return json.loads(gzip.decompress(path.read_bytes()) if name.endswith(".gz") else path.read_bytes())
-
-
-def sample(path: str) -> bytes:
-    for old, new in MOVED.items():
-        path = path.replace(old, new)
-    return (ROOT / path).read_bytes()
 
 
 def block_dict(block: Block) -> dict[str, Any]:

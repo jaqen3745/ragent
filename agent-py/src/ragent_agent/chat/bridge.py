@@ -1,4 +1,4 @@
-"""把 Pydantic AI 的事件变成前端事件和落库的块。对应 Java 的 AgentStreamEventBridge。
+"""把 Pydantic AI 的事件变成前端事件和落库的块。
 
 发出去的和存下来的必须是同一份，否则用户刷新页面前后看到的不一样。
 """
@@ -45,7 +45,6 @@ class Transcript:
     """一次运行落库的内容。"""
 
     content: str
-    thinking: str
     blocks: list[Block]
 
 
@@ -159,7 +158,7 @@ class EventBridge:
         kept = [b for b in self.blocks if b["kind"] in ("tool", "confirm") or b["text"].strip()]
         answer, error = self._text_of("answer"), self._text_of("error")
         content = "\n\n".join(text for text in (answer, error) if text.strip()) if error else answer
-        return Transcript(content, self._text_of("reasoning"), kept)
+        return Transcript(content, kept)
 
     # ---------------------------------------------------------------- 文本块
     def _append_text(self, kind: str, text: str, *, streamed: bool) -> None:

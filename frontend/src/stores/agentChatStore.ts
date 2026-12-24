@@ -253,8 +253,7 @@ export const useAgentChatStore = create<AgentChatState>((set, get) => {
         return {
           ...message,
           blocks,
-          content: kind === "answer" ? message.content + delta : message.content,
-          thinking: kind === "reasoning" ? `${message.thinking ?? ""}${delta}` : message.thinking
+          content: kind === "answer" ? message.content + delta : message.content
         };
       });
       return { messages, streamOpenBlockId: nextOpenId };
@@ -634,7 +633,6 @@ export const useAgentChatStore = create<AgentChatState>((set, get) => {
             id: String(item.id),
             role: isAssistant ? ("assistant" as const) : ("user" as const),
             content: item.content,
-            thinking: item.thinkingContent || undefined,
             // 与流式同一组字段；模型什么都没输出时没有块
             blocks: isAssistant ? (item.blocks ?? []).map((block) => replayBlock(block, nextBlockId())) : undefined,
             createdAt: item.createTime,

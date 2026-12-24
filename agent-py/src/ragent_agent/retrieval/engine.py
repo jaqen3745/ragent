@@ -173,7 +173,7 @@ def split_quota(scope: Scope, settings: RetrievalSettings) -> tuple[int, int]:
         budget = min(budget, settings.candidate_limit)
     if not scope.supplement or settings.supplement_ratio <= 0:
         return budget, 0
-    # Java 的 Math.round 是四舍五入，Python 的 round 是取偶
+    # 四舍五入。round 遇到 0.5 是取偶数
     extra = min(budget - 1, max(1, math.floor(budget * settings.supplement_ratio + 0.5)))
     return budget - extra, extra
 

@@ -1,7 +1,7 @@
 """模型回复的完整性校验。
 
 流断在半截时，框架会把已经收到的部分当成完整回复，可能拿不完整的参数去执行工具。
-规则照 Java 的 OpenAIStreamCompletionTransport：有工具调用只认 tool_calls，纯文字只认 stop。
+有工具调用只认 tool_calls，纯文字只认 stop。
 """
 
 import json
