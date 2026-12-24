@@ -155,9 +155,6 @@ class AgentDashboardServiceTest {
         assertThat(trend.getSeries().get(1).getData().get(0).getTs())
                 .isEqualTo(trend.getSeries().get(0).getData().get(0).getTs());
         assertThat(trend.getSeries().get(1).getData().get(1).getValue()).isZero();
-        assertThat(service.loadTrends("replies", "24h", "hour").getSeries())
-                .extracting("name").containsExactly("正常", "中断", "待确认", "其他状态");
-        assertThat(service.loadTrends("tools", "24h", "hour").getSeries()).hasSize(1);
     }
 
     @Test
@@ -166,7 +163,9 @@ class AgentDashboardServiceTest {
             assertThatThrownBy(() -> service.loadOverview(window)).isInstanceOf(ClientException.class);
         }
         assertThatThrownBy(() -> service.loadTrends("messages", "24h", "minute")).isInstanceOf(ClientException.class);
-        assertThatThrownBy(() -> service.loadTrends("avgLatency", "24h", "hour")).isInstanceOf(ClientException.class);
+        for (String metric : List.of("avgLatency", "tools", "replies")) {
+            assertThatThrownBy(() -> service.loadTrends(metric, "24h", "hour")).isInstanceOf(ClientException.class);
+        }
         verifyNoInteractions(reader);
     }
 

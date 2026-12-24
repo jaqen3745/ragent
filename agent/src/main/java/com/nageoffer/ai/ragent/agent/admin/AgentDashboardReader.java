@@ -86,7 +86,7 @@ public class AgentDashboardReader {
             """;
 
     /*
-     * 同一批展开结果同时用于状态汇总、Top 工具、确认工具与调用趋势；未知 JSON/状态显式归入 other
+     * 同一批展开结果同时用于状态汇总、Top 工具与确认工具；未知 JSON/状态显式归入 other
      *
      * last_call_at 取的是所在回复的创建时间而不是块里的 at：at 是 JSON 里的字符串，用它要逐条转换，
      * 而两者相差的只是一次回复内部的间隔，够支撑「最近一次调用」这种相对时间读数
@@ -121,22 +121,18 @@ public class AgentDashboardReader {
                 WHERE kind = 'confirm' GROUP BY 1 ORDER BY count DESC, name LIMIT 20
             )
             SELECT 'status' AS category, kind, status, NULL::text AS name, NULL::text AS display_name,
-                   NULL::timestamp AS bucket, count(*) AS count,
+                   count(*) AS count,
                    count(*) FILTER (WHERE kind = 'tool' AND name = 'search_knowledge') AS knowledge_calls,
                    0::bigint AS done, 0::bigint AS failed, 0::bigint AS approved, 0::bigint AS denied,
                    NULL::timestamp AS last_call_at
             FROM blocks GROUP BY kind, status
             UNION ALL
-            SELECT 'tool', 'tool', NULL, name, display_name, NULL::timestamp, count, 0, done, failed, 0, 0, last_call_at
+            SELECT 'tool', 'tool', NULL, name, display_name, count, 0, done, failed, 0, 0, last_call_at
             FROM top_tools
             UNION ALL
-            SELECT 'confirmTool', 'confirm', NULL, name, display_name, NULL::timestamp, count, 0, 0, 0,
+            SELECT 'confirmTool', 'confirm', NULL, name, display_name, count, 0, 0, 0,
                    approved, denied, NULL::timestamp
             FROM confirm_tools
-            UNION ALL
-            SELECT 'trend', 'tool', NULL, NULL, NULL, date_trunc(:granularity, create_time), count(*), 0, 0, 0, 0, 0,
-                   NULL::timestamp
-            FROM blocks WHERE kind = 'tool' GROUP BY 6
             """;
 
     /*
@@ -186,12 +182,6 @@ public class AgentDashboardReader {
             UNION ALL
             SELECT date_trunc(:granularity, create_time), 'sessions_prev', count(*)
             FROM t_agent_conversation WHERE deleted = 0 AND create_time >= :previousStart AND create_time < :start GROUP BY 1
-            UNION ALL
-            SELECT date_trunc(:granularity, create_time),
-                   CASE message_status WHEN 'NORMAL' THEN 'normal' WHEN 'INTERRUPTED' THEN 'interrupted'
-                       WHEN 'AWAITING_CONFIRM' THEN 'awaitingConfirm' ELSE 'unknown' END, count(*)
-            FROM t_agent_message WHERE deleted = 0 AND role = 'assistant'
-                AND create_time >= :start AND create_time < :end GROUP BY 1, 2
             """;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = 10)

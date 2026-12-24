@@ -91,9 +91,8 @@ export function AdminSearch() {
         autoComplete="off"
         spellCheck={false}
         placeholder="筛选知识库..."
-        className="pl-10 pr-16"
+        className="pl-10"
       />
-      <span className="admin-topbar-kbd">Ctrl K</span>
       {focused && keyword ? (
         // 按下时不让输入框失焦，否则提示框先关掉，点不到
         <div className="admin-topbar-suggest" onMouseDown={(event) => event.preventDefault()}>

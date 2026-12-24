@@ -200,13 +200,6 @@ api.defaults.adapter = async (config) => {
       activeusers: [
         ["当前周期", n(72)],
         ["上周期", n(66)]
-      ],
-      tools: [["已记录工具调用", agentData.tools.total]],
-      replies: [
-        ["正常", agentData.replies.normal],
-        ["待确认", agentData.replies.awaitingConfirm],
-        ["中断", agentData.replies.interrupted],
-        ["其他状态", 0]
       ]
     };
     const length = windowValue === "24h" ? 25 : windowValue === "7d" ? 8 : 31;

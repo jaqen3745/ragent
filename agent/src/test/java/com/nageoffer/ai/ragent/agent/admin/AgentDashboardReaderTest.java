@@ -116,9 +116,6 @@ class AgentDashboardReaderTest {
                 assertThat(messageTrend.getSeries().get(1).getData().get(23).getValue()).isEqualTo(1.0);
                 assertThat(messageTrend.getSeries().get(1).getData().stream()
                         .mapToDouble(point -> point.getValue()).sum()).isEqualTo(1.0);
-                double toolTrendTotal = service.loadTrends("tools", "24h", "hour").getSeries().get(0).getData()
-                        .stream().mapToDouble(point -> point.getValue()).sum();
-                assertThat(toolTrendTotal).isEqualTo(3.0);
                 assertThat(service.loadTrends("messages", "7d", "day").getSeries().get(0).getData()).hasSize(8);
             } finally {
                 connection.rollback();
