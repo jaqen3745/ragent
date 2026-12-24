@@ -76,8 +76,7 @@ agent:
     environment:
 
 rag:
-  storage:
-    type: s3
+  storage:  # RustFS，走 S3 协议
     kb-bucket: ragent-sources
     asset-bucket: ragent-assets
     s3:
@@ -86,12 +85,6 @@ rag:
       secret-key: rustfsadmin
       region: us-east-1
       path-style: true
-      public-url:
-    oss:
-      endpoint: https://oss-cn-hangzhou.aliyuncs.com
-      access-key: ${OSS_ACCESS_KEY:}
-      secret-key: ${OSS_SECRET_KEY:}
-      region: cn-hangzhou
       public-url:
 
   default:

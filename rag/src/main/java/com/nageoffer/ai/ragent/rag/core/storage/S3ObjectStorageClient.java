@@ -20,7 +20,6 @@ package com.nageoffer.ai.ragent.rag.core.storage;
 import com.nageoffer.ai.ragent.rag.config.RagStorageProperties;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -45,14 +44,10 @@ import java.time.Duration;
 import java.util.List;
 
 /**
- * S3 兼容存储（rustfs / minio）的 {@link ObjectStorageClient} 实现
- * <p>
- * {@code rag.storage.type=s3}（默认）时注册。承接原 S3FileStorageService 的裸 S3 逻辑，
- * 不含 namespace/key 组装与 DTO 装配
+ * 用 S3 协议读写 RustFS，不含 namespace/key 组装与 DTO 装配
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(name = "rag.storage.type", havingValue = "s3", matchIfMissing = true)
 public class S3ObjectStorageClient implements ObjectStorageClient {
 
     private static final Duration PRESIGN_DURATION = Duration.ofMinutes(10);

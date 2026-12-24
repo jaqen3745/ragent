@@ -34,11 +34,10 @@ import java.io.InputStream;
 import java.util.UUID;
 
 /**
- * 后端无关的文件存储实现
+ * 文件存储实现
  * <p>
  * 负责 namespace/key 组装、桶的语义归属（私有文档 → kbBucket，公共资产 → assetBucket）、Tika 类型探测
- * 与 {@link StoredFileDTO} 装配，底层裸操作委托给 {@link ObjectStorageClient}（S3 或 OSS，由
- * {@code rag.storage.type} 决定）；存储引用只保留裸 key，桶是部署级配置常量、不写进数据，改桶名不会令
+ * 与 {@link StoredFileDTO} 装配，底层裸操作委托给 {@link ObjectStorageClient}；存储引用只保留裸 key，桶是部署级配置常量、不写进数据，改桶名不会令
  * 历史引用失联
  */
 @Service

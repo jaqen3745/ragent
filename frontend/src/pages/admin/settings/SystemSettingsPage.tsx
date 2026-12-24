@@ -28,12 +28,6 @@ import { getErrorMessage } from "@/utils/error";
 
 type Tone = "cyan" | "emerald" | "indigo" | "amber" | "sky" | "slate";
 
-// 选型值到展示文案的映射，未知取值原样透出
-const STORAGE_CAPTIONS: Record<string, string> = {
-  s3: "S3 兼容（rustfs / minio）",
-  oss: "阿里云 OSS"
-};
-
 function formatBytes(bytes: number): string {
   const mb = bytes / 1024 / 1024;
   if (mb >= 1024) {
@@ -379,7 +373,7 @@ export function SystemSettingsPage() {
         </div>
       </div>
 
-      <Section title="架构选型" hint="向量库固定用 pgvector；对象存储改 yaml 后重启生效">
+      <Section title="架构选型" hint="固定用 pgvector 和 RustFS；连接地址改 yaml 后重启生效">
         <div className="settings-arch-grid">
           <ArchCard
             icon={Database}
@@ -392,8 +386,8 @@ export function SystemSettingsPage() {
             icon={HardDrive}
             tone="sky"
             label="对象存储"
-            value={backends.storage.type}
-            caption={STORAGE_CAPTIONS[backends.storage.type] ?? backends.storage.type}
+            value="RustFS"
+            caption="S3 协议"
           />
         </div>
       </Section>

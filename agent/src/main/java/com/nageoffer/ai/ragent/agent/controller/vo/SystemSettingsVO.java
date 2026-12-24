@@ -62,7 +62,7 @@ public class SystemSettingsVO {
     }
 
     /**
-     * 可切换的后端组件，对应 yaml 里 rag.storage.type
+     * 对象存储（RustFS），对应 yaml 里 rag.storage
      */
     @Data
     @Builder
@@ -72,11 +72,6 @@ public class SystemSettingsVO {
         @Data
         @Builder
         public static class StorageBackend {
-
-            /**
-             * s3（rustfs / minio）/ oss（阿里云），连接信息取当前生效后端的值
-             */
-            private String type;
             private String kbBucket;
             private String assetBucket;
             private String endpoint;

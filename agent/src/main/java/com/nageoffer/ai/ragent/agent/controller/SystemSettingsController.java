@@ -107,14 +107,12 @@ public class SystemSettingsController {
     }
 
     private BackendSettings.StorageBackend toStorageBackend(RagStorageProperties props) {
-        boolean oss = "oss".equalsIgnoreCase(props.getType());
         return BackendSettings.StorageBackend.builder()
-                .type(props.getType())
                 .kbBucket(props.getKbBucket())
                 .assetBucket(props.getAssetBucket())
-                .endpoint(oss ? props.getOss().getEndpoint() : props.getS3().getEndpoint())
-                .publicUrl(oss ? props.getOss().getPublicUrl() : props.getS3().resolvePublicUrl())
-                .region(oss ? props.getOss().getRegion() : props.getS3().getRegion())
+                .endpoint(props.getS3().getEndpoint())
+                .publicUrl(props.getS3().resolvePublicUrl())
+                .region(props.getS3().getRegion())
                 .build();
     }
 

@@ -73,7 +73,7 @@ class SystemSettingsControllerTest {
             var mvc = MockMvcBuilders.standaloneSetup(controller).build();
             mvc.perform(get("/system/settings"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.backends.storage.type").value("s3"))
+                    .andExpect(jsonPath("$.data.backends.storage.kbBucket").value("ragent-sources"))
                     .andExpect(jsonPath("$.data.upload.maxFileSize").value(20 * 1024 * 1024))
                     .andExpect(jsonPath("$.data.rag.search").isMap());
         });

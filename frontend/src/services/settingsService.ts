@@ -4,7 +4,6 @@ export interface SystemSettings {
   agent: AgentSettings;
   backends: {
     storage: {
-      type: string;
       kbBucket: string;
       assetBucket: string;
       endpoint?: string | null;
