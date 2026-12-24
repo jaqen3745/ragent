@@ -41,6 +41,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
+      # SVG 里的中文要有字体才画得出来，和镜像里装的一样
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends fonts-wqy-microhei
       - run: uv sync --frozen
       - run: uv run ruff check .
       - run: uv run pytest -q
