@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import type { User } from "@/types";
 import { getCurrentUser, login as loginRequest, logout as logoutRequest } from "@/services/authService";
 import { useAgentChatStore } from "@/stores/agentChatStore";
+import { showError } from "@/utils/error";
 import { storage } from "@/utils/storage";
 
 interface AuthState {
@@ -31,7 +32,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       void get().fetchCurrentUser();
       toast.success("登录成功");
     } catch (error) {
-      toast.error((error as Error).message || "登录失败");
+      showError(error, "登录失败");
       throw error;
     } finally {
       set({ isLoading: false });

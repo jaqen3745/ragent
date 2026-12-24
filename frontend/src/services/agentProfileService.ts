@@ -46,11 +46,11 @@ export interface AgentProfilePayload {
 }
 
 export async function getAgentProfiles(): Promise<AgentProfileList> {
-  return api.get<AgentProfileList, AgentProfileList>("/agents");
+  return api.get<AgentProfileList>("/agents");
 }
 
 export async function createAgentProfile(payload: AgentProfilePayload): Promise<string> {
-  return api.post<string, string>("/agents", payload);
+  return api.post<string>("/agents", payload);
 }
 
 export async function updateAgentProfile(id: string, payload: AgentProfilePayload): Promise<void> {
@@ -66,7 +66,7 @@ export async function activateAgentProfile(id: string): Promise<void> {
 }
 
 export async function getAgentPrompts(id: string): Promise<AgentPromptConfig> {
-  return api.get<AgentPromptConfig, AgentPromptConfig>(`/agents/${id}/prompts`);
+  return api.get<AgentPromptConfig>(`/agents/${id}/prompts`);
 }
 
 export async function saveAgentPrompt(id: string, slotKey: string, content: string): Promise<void> {
@@ -75,5 +75,5 @@ export async function saveAgentPrompt(id: string, slotKey: string, content: stri
 
 /** 内置智能体的槽位内容，供「从默认复制」 */
 export async function getDefaultPrompt(slotKey: string): Promise<string> {
-  return api.get<string, string>(`/agents/prompt-slots/${slotKey}/default`);
+  return api.get<string>(`/agents/prompt-slots/${slotKey}/default`);
 }

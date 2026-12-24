@@ -2,12 +2,13 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { BudgetLabelRow } from "@/components/ingestion/BudgetLabelRow";
+import { Field } from "@/components/common/Field";
+import { OptionSelect } from "@/components/common/OptionSelect";
+import { BudgetInputs } from "@/components/ingestion/BudgetInputs";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
   CONDITION_FIELDS,
@@ -24,10 +25,7 @@ import {
 import type { IngestionPipeline, IngestionPipelinePayload } from "@/services/ingestionService";
 import { getIngestionSpecSchema, type IngestionSpecSchema } from "@/services/knowledgeService";
 import { getSystemSettings } from "@/services/settingsService";
-import { getErrorMessage } from "@/utils/error";
-
-// Select 不接受空字符串当选项值
-const DEFAULT_MODEL = "__default__";
+import { showError } from "@/utils/error";
 
 const StepCard = ({ number, title, hint, children }: { number: number; title: string; hint: string; children: ReactNode }) => (
   <section className="rounded-lg border">
@@ -40,13 +38,6 @@ const StepCard = ({ number, title, hint, children }: { number: number; title: st
   </section>
 );
 
-const Field = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className="space-y-2">
-    <div className="text-sm font-medium">{label}</div>
-    {children}
-  </div>
-);
-
 const RuleRow = ({ step, rule, onChange, onRemove }: {
   step: ProcessStep;
   rule: RuleForm;
@@ -56,28 +47,28 @@ const RuleRow = ({ step, rule, onChange, onRemove }: {
   const field = CONDITION_FIELDS[step].find((item) => item.value === rule.field);
   return (
     <div className="flex items-center gap-2">
-      <Select
+      <OptionSelect
+        aria-label="条件字段"
+        className="w-40"
         value={rule.field}
-        onValueChange={(value) => onChange({ field: value, operator: operatorsOf(value)[0].value, value: value === "fileType" ? FILE_TYPES[0].value : "" })}
-      >
-        <SelectTrigger className="w-40" aria-label="条件字段"><SelectValue /></SelectTrigger>
-        <SelectContent>
-          {CONDITION_FIELDS[step].map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
-        </SelectContent>
-      </Select>
-      <Select value={rule.operator} onValueChange={(operator) => onChange({ ...rule, operator })}>
-        <SelectTrigger className="w-28" aria-label="比较方式"><SelectValue /></SelectTrigger>
-        <SelectContent>
-          {operatorsOf(rule.field).map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
-        </SelectContent>
-      </Select>
+        options={CONDITION_FIELDS[step]}
+        onChange={(value) => onChange({ field: value, operator: operatorsOf(value)[0].value, value: value === "fileType" ? FILE_TYPES[0].value : "" })}
+      />
+      <OptionSelect
+        aria-label="比较方式"
+        className="w-28"
+        value={rule.operator}
+        options={operatorsOf(rule.field)}
+        onChange={(operator) => onChange({ ...rule, operator })}
+      />
       {rule.field === "fileType" ? (
-        <Select value={rule.value} onValueChange={(value) => onChange({ ...rule, value })}>
-          <SelectTrigger className="flex-1" aria-label="条件的值"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {FILE_TYPES.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
-          </SelectContent>
-        </Select>
+        <OptionSelect
+          aria-label="条件的值"
+          className="flex-1"
+          value={rule.value}
+          options={FILE_TYPES}
+          onChange={(value) => onChange({ ...rule, value })}
+        />
       ) : (
         <Input
           className="flex-1"
@@ -153,13 +144,12 @@ const ProcessFields = ({ step, form, models, onChange }: {
       {enabled ? (
         <>
           <Field label="模型">
-            <Select value={form.modelId || DEFAULT_MODEL} onValueChange={(value) => onChange({ ...form, modelId: value === DEFAULT_MODEL ? "" : value })}>
-              <SelectTrigger aria-label="模型"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value={DEFAULT_MODEL}>默认（standard 档）</SelectItem>
-                {options.map((id) => <SelectItem key={id} value={id}>{id}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <OptionSelect
+              aria-label="模型"
+              value={form.modelId}
+              options={[{ value: "", label: "默认（standard 档）" }, ...options.map((id) => ({ value: id, label: id }))]}
+              onChange={(modelId) => onChange({ ...form, modelId })}
+            />
           </Field>
           <Field label="执行条件">
             <p className="text-xs text-muted-foreground">
@@ -216,7 +206,7 @@ export function PipelineDialog({ open, pipeline, onClose, onSubmit }: PipelineDi
         setSchema(spec);
         setModels(settings.ai.chat.candidates.filter((item) => item.enabled !== false).map((item) => item.id));
       })
-      .catch((error) => toast.error(getErrorMessage(error, "加载可选项失败")));
+      .catch((error) => showError(error, "加载可选项失败"));
   }, [open, schema]);
 
   const toggleType = (type: string) =>
@@ -231,7 +221,7 @@ export function PipelineDialog({ open, pipeline, onClose, onSubmit }: PipelineDi
     try {
       await onSubmit({ name: form.name.trim(), description: form.description.trim(), nodes: toPipelineNodes(form) });
     } catch (error) {
-      toast.error(getErrorMessage(error, "保存失败"));
+      showError(error, "保存失败");
     } finally {
       setSaving(false);
     }
@@ -270,12 +260,12 @@ export function PipelineDialog({ open, pipeline, onClose, onSubmit }: PipelineDi
             </Field>
             {excelAllowed && schema ? (
               <Field label={`Excel 的${schema.parseProfileLabel}`}>
-                <Select value={form.parseProfile} onValueChange={(parseProfile) => patch({ parseProfile })}>
-                  <SelectTrigger aria-label="表格结构"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {schema.parseProfiles.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <OptionSelect
+                  aria-label="表格结构"
+                  value={form.parseProfile}
+                  options={schema.parseProfiles}
+                  onChange={(parseProfile) => patch({ parseProfile })}
+                />
                 <p className="text-xs text-muted-foreground">{schema.parseProfiles.find((item) => item.value === form.parseProfile)?.hint}</p>
               </Field>
             ) : null}
@@ -291,22 +281,7 @@ export function PipelineDialog({ open, pipeline, onClose, onSubmit }: PipelineDi
               整篇不分块
             </label>
             {!form.wholeDocument && schema ? (
-              <div className="grid gap-4 md:grid-cols-2">
-                {schema.budgetFields.map((field) => (
-                  <div key={field.key} className="space-y-2">
-                    <BudgetLabelRow field={field}><span className="text-sm font-medium">{field.label}</span></BudgetLabelRow>
-                    <Input
-                      type="number"
-                      aria-label={field.label}
-                      min={field.min}
-                      max={field.max}
-                      placeholder={`默认 ${field.defaultValue}`}
-                      value={form.budget[field.key] ?? ""}
-                      onChange={(event) => patch({ budget: { ...form.budget, [field.key]: event.target.value } })}
-                    />
-                  </div>
-                ))}
-              </div>
+              <BudgetInputs fields={schema.budgetFields} values={form.budget} onChange={(budget) => patch({ budget })} />
             ) : null}
           </StepCard>
 

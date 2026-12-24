@@ -1,4 +1,4 @@
-import { api } from "@/services/api";
+import { api, type PageResult } from "@/services/api";
 
 export interface AgentSkill {
   id: string;
@@ -24,14 +24,6 @@ export interface AgentSkillToolOption {
   referencedBySkillName?: string | null;
 }
 
-export interface PageResult<T> {
-  records: T[];
-  total: number;
-  size: number;
-  current: number;
-  pages: number;
-}
-
 export interface AgentSkillPayload {
   skillCode?: string | null;
   name?: string | null;
@@ -47,17 +39,17 @@ export async function getAgentSkillsPage(
   size = 10,
   keyword?: string
 ): Promise<PageResult<AgentSkill>> {
-  return api.get<PageResult<AgentSkill>, PageResult<AgentSkill>>("/agent-skills", {
+  return api.get<PageResult<AgentSkill>>("/agent-skills", {
     params: { current, size, keyword: keyword || undefined }
   });
 }
 
 export async function getAgentSkill(id: string): Promise<AgentSkill> {
-  return api.get<AgentSkill, AgentSkill>(`/agent-skills/${id}`);
+  return api.get<AgentSkill>(`/agent-skills/${id}`);
 }
 
 export async function createAgentSkill(payload: AgentSkillPayload): Promise<string> {
-  return api.post<string, string>("/agent-skills", payload);
+  return api.post<string>("/agent-skills", payload);
 }
 
 export async function updateAgentSkill(id: string, payload: AgentSkillPayload): Promise<void> {
@@ -73,5 +65,5 @@ export async function toggleAgentSkillEnabled(id: string, enabled: boolean): Pro
 }
 
 export async function getAgentSkillToolOptions(): Promise<AgentSkillToolOption[]> {
-  return api.get<AgentSkillToolOption[], AgentSkillToolOption[]>("/agent-skills/tool-options");
+  return api.get<AgentSkillToolOption[]>("/agent-skills/tool-options");
 }

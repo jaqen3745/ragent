@@ -101,5 +101,5 @@ export interface ModelCandidate {
 }
 
 export async function getSystemSettings(): Promise<SystemSettings> {
-  return api.get<SystemSettings, SystemSettings>("/system/settings");
+  return api.get<SystemSettings>("/system/settings");
 }

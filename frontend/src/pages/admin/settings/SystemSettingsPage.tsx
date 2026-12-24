@@ -7,11 +7,10 @@ import {
   ChevronRight,
   Database,
   HardDrive,
-  Minus,
-  RefreshCw
+  Minus
 } from "lucide-react";
-import { toast } from "sonner";
 
+import { PageHeader, RefreshButton } from "@/components/admin/ListPage";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -24,17 +23,8 @@ import {
 import type { AgentSettings, ModelGroup, SystemSettings } from "@/services/settingsService";
 import { getSystemSettings } from "@/services/settingsService";
 import { cn } from "@/lib/utils";
-import { getErrorMessage } from "@/utils/error";
-
-type Tone = "cyan" | "emerald" | "indigo" | "amber" | "sky" | "slate";
-
-function formatBytes(bytes: number): string {
-  const mb = bytes / 1024 / 1024;
-  if (mb >= 1024) {
-    return `${(mb / 1024).toFixed(mb % 1024 === 0 ? 0 : 1)} GB`;
-  }
-  return `${Math.round(mb)} MB`;
-}
+import { showError } from "@/utils/error";
+import { formatBytes } from "@/utils/format";
 
 function formatDurationMs(ms: number): string {
   if (ms < 1000) return `${ms} ms`;
@@ -59,20 +49,11 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   );
 }
 
-function StateTag({
-  on,
-  onText = "启用",
-  offText = "未启用",
-  tone
-}: {
-  on: boolean;
-  onText?: string;
-  offText?: string;
-  tone?: "indigo" | "violet";
-}) {
-  const toneClass = on ? (tone ? `is-${tone}` : "is-on") : "is-off";
-  return <span className={cn("settings-tag", toneClass)}>{on ? onText : offText}</span>;
+function StateTag({ on }: { on: boolean }) {
+  return <span className={cn("settings-tag", on ? "is-on" : "is-off")}>{on ? "启用" : "未启用"}</span>;
 }
+
+const DefaultTag = () => <span className="settings-tag is-indigo">默认</span>;
 
 function KV({ label, value, mono }: { label: string; value: ReactNode; mono?: boolean }) {
   return (
@@ -140,19 +121,17 @@ function ArchCard({
   tone,
   label,
   value,
-  caption,
-  off
+  caption
 }: {
   icon: ComponentType<{ className?: string }>;
-  tone: Tone;
+  tone: "indigo" | "sky";
   label: string;
   value: string;
   caption: string;
-  off?: boolean;
 }) {
   return (
-    <div className={cn("settings-arch-card", off && "is-off")}>
-      <span className={cn("settings-icon", off ? "is-slate" : `is-${tone}`)}>
+    <div className="settings-arch-card">
+      <span className={cn("settings-icon", `is-${tone}`)}>
         <Icon className="h-[18px] w-[18px]" />
       </span>
       <div className="min-w-0">
@@ -234,55 +213,54 @@ function TierChain({ candidates, timeoutMs }: { candidates: string[]; timeoutMs?
   );
 }
 
-// embedding/rerank/vlm 共用的候选表，按需展示维度与优先级列
-function ModelCandidatesCard({
-  title,
-  group,
-  showDimension,
-  showPriority
-}: {
-  title: string;
+function ModelCandidatesTable({ group, showDimension, showPriority }: {
   group: ModelGroup;
   showDimension?: boolean;
   showPriority?: boolean;
 }) {
   return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>ID</TableHead>
+          <TableHead>Provider</TableHead>
+          <TableHead>Model</TableHead>
+          {showDimension ? <TableHead className="w-[80px] whitespace-nowrap">维度</TableHead> : null}
+          {showPriority ? <TableHead className="w-[80px] whitespace-nowrap">优先级</TableHead> : null}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {group.candidates.map((item) => (
+          <TableRow key={item.id}>
+            <TableCell className="whitespace-nowrap font-mono text-xs font-medium">
+              <span className="inline-flex items-center gap-1.5">
+                {item.id}
+                {item.id === group.defaultModel ? <DefaultTag /> : null}
+              </span>
+            </TableCell>
+            <TableCell className="text-xs">{item.provider}</TableCell>
+            <TableCell className="font-mono text-xs text-slate-600">{item.model}</TableCell>
+            {showDimension ? <TableCell className="text-xs tabular-nums">{item.dimension ?? "—"}</TableCell> : null}
+            {showPriority ? <TableCell className="text-xs tabular-nums">{item.priority ?? "—"}</TableCell> : null}
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+function ModelCandidatesCard({ title, ...table }: { title: string } & Parameters<typeof ModelCandidatesTable>[0]) {
+  return (
     <div className="settings-card">
       <div className="settings-card-title">
         {title}
-        {group.defaultModel ? (
+        {table.group.defaultModel ? (
           <span className="settings-card-title-hint">
-            默认 <code className="font-mono text-slate-500">{group.defaultModel}</code>
+            默认 <code className="font-mono text-slate-500">{table.group.defaultModel}</code>
           </span>
         ) : null}
       </div>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>ID</TableHead>
-            <TableHead>Provider</TableHead>
-            <TableHead>Model</TableHead>
-            {showDimension ? <TableHead className="w-[80px] whitespace-nowrap">维度</TableHead> : null}
-            {showPriority ? <TableHead className="w-[80px] whitespace-nowrap">优先级</TableHead> : null}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {(group.candidates ?? []).map((item) => (
-            <TableRow key={item.id}>
-              <TableCell className="whitespace-nowrap font-mono text-xs font-medium">
-                <span className="inline-flex items-center gap-1.5">
-                  {item.id}
-                  {item.id === group.defaultModel ? <StateTag on tone="indigo" onText="默认" /> : null}
-                </span>
-              </TableCell>
-              <TableCell className="text-xs">{item.provider}</TableCell>
-              <TableCell className="font-mono text-xs text-slate-600">{item.model}</TableCell>
-              {showDimension ? <TableCell className="text-xs tabular-nums">{item.dimension ?? "—"}</TableCell> : null}
-              {showPriority ? <TableCell className="text-xs tabular-nums">{item.priority ?? "—"}</TableCell> : null}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <ModelCandidatesTable {...table} />
     </div>
   );
 }
@@ -290,12 +268,7 @@ function ModelCandidatesCard({
 function LoadingSkeleton() {
   return (
     <div className="admin-page">
-      <div className="admin-page-header">
-        <div>
-          <h1 className="admin-page-title">系统配置</h1>
-          <p className="admin-page-subtitle">当前进程配置的只读视图</p>
-        </div>
-      </div>
+      <PageHeader title="系统配置" subtitle="当前进程配置的只读视图" />
       <div className="settings-arch-grid">
         {Array.from({ length: 5 }).map((_, index) => (
           <div key={index} className="h-[88px] animate-pulse rounded-xl border border-slate-200 bg-slate-100/70" />
@@ -319,8 +292,7 @@ export function SystemSettingsPage() {
       const data = await getSystemSettings();
       setSettings(data);
     } catch (error) {
-      toast.error(getErrorMessage(error, "加载系统配置失败"));
-      console.error(error);
+      showError(error, "加载系统配置失败");
     } finally {
       setBusy(false);
     }
@@ -360,18 +332,9 @@ export function SystemSettingsPage() {
 
   return (
     <div className="admin-page">
-      <div className="admin-page-header">
-        <div>
-          <h1 className="admin-page-title">系统配置</h1>
-          <p className="admin-page-subtitle">当前进程配置的只读视图，包含配置文件与启动参数；修改后需重启服务</p>
-        </div>
-        <div className="admin-page-actions">
-          <Button variant="outline" size="sm" onClick={() => loadSettings(true)} disabled={refreshing}>
-            <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", refreshing && "animate-spin")} />
-            刷新
-          </Button>
-        </div>
-      </div>
+      <PageHeader title="系统配置" subtitle="当前进程配置的只读视图，包含配置文件与启动参数；修改后需重启服务">
+        <RefreshButton size="sm" onClick={() => void loadSettings(true)} disabled={refreshing} spinning={refreshing} />
+      </PageHeader>
 
       <Section title="架构选型" hint="固定用 pgvector 和 RustFS；连接地址改 yaml 后重启生效">
         <div className="settings-arch-grid">
@@ -465,7 +428,7 @@ export function SystemSettingsPage() {
               <div key={name} className="settings-tier">
                 <span className="settings-tier-name">
                   {name}
-                  {name === ai.chat.defaultTier ? <StateTag on tone="indigo" onText="默认" /> : null}
+                  {name === ai.chat.defaultTier ? <DefaultTag /> : null}
                 </span>
                 <TierChain candidates={tier.candidates ?? []} timeoutMs={tier.timeoutMs} />
               </div>
@@ -476,24 +439,7 @@ export function SystemSettingsPage() {
               候选注册表
               <span className="settings-subhead-hint">档位内从左到右依次故障转移</span>
             </div>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>ID</TableHead>
-                  <TableHead>Provider</TableHead>
-                  <TableHead>Model</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(ai.chat.candidates ?? []).map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell className="whitespace-nowrap font-mono text-xs font-medium">{item.id}</TableCell>
-                    <TableCell className="text-xs">{item.provider}</TableCell>
-                    <TableCell className="font-mono text-xs text-slate-600">{item.model}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <ModelCandidatesTable group={ai.chat} />
           </div>
         </div>
 

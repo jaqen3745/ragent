@@ -3,16 +3,11 @@ import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Info, Save } from "lucide-react";
 import { toast } from "sonner";
 
+import { PageHeader } from "@/components/admin/ListPage";
+import { OptionSelect } from "@/components/common/OptionSelect";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { AgentSkillToolOption } from "@/services/agentSkillService";
 import {
@@ -21,7 +16,8 @@ import {
   getAgentSkillToolOptions,
   updateAgentSkill
 } from "@/services/agentSkillService";
-import { getErrorMessage } from "@/utils/error";
+import { useSaveShortcut } from "@/hooks/useSaveShortcut";
+import { showError } from "@/utils/error";
 import { cn } from "@/lib/utils";
 
 const SKILL_CODE_PATTERN = /^[a-z][a-z0-9_]{1,63}$/;
@@ -37,6 +33,11 @@ const CONTENT_PLACEHOLDER = `## 什么时候用
 ## 注意
 - 事假和年假的审批人不同，事假报直属主管，年假报 HR
 - 用户没说清日期时不要按今天默认`;
+
+const STATUS_OPTIONS = [
+  { value: true, label: "启用" },
+  { value: false, label: "停用" }
+];
 
 const emptyForm = {
   skillCode: "",
@@ -78,7 +79,7 @@ export function AgentSkillEditPage() {
         });
       }
     } catch (error) {
-      toast.error(getErrorMessage(error, "加载技能失败"));
+      showError(error, "加载技能失败");
     } finally {
       setLoading(false);
     }
@@ -89,14 +90,7 @@ export function AgentSkillEditPage() {
   }, [load]);
 
   // 工具已被别的技能收走时仍要能勾选：多个技能共用一个工具是允许的，这里只做提示
-  const takenBy = useCallback(
-    (option: AgentSkillToolOption) => {
-      if (!option.referencedBySkillName) return null;
-      if (!creating && option.referencedBySkillName === form.name) return null;
-      return option.referencedBySkillName;
-    },
-    [creating, form.name]
-  );
+  const takenBy = ({ referencedBySkillName: owner }: AgentSkillToolOption) => (creating || owner !== form.name ? owner : null);
 
   const toggleTool = (toolId: string) => {
     setForm((prev) => ({
@@ -113,7 +107,7 @@ export function AgentSkillEditPage() {
     return `${chars.toLocaleString("zh-CN")} 字 · ${lines} 行`;
   }, [form.content]);
 
-  const handleSave = useCallback(async () => {
+  const handleSave = async () => {
     const payload = {
       name: form.name.trim(),
       description: form.description.trim(),
@@ -151,45 +145,31 @@ export function AgentSkillEditPage() {
       await updateAgentSkill(skillId as string, payload);
       toast.success("保存成功");
     } catch (error) {
-      toast.error(getErrorMessage(error, "保存失败"));
+      showError(error, "保存失败");
     } finally {
       setSaving(false);
     }
-  }, [creating, form, navigate, skillId]);
+  };
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
-        event.preventDefault();
-        if (!saving) {
-          void handleSave();
-        }
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleSave, saving]);
+  useSaveShortcut(() => !saving && void handleSave());
 
   return (
     <div className="agent-skill-page">
-      <div className="admin-page-header agent-skill-page__header">
-        <div className="min-w-0">
-          <h1 className="admin-page-title truncate">{creating ? "新建技能" : form.name || "技能配置"}</h1>
-          <p className="admin-page-subtitle truncate">
-            清单里只放名称和适用场景，模型判断对得上才展开正文，⌘/Ctrl + S 保存
-          </p>
-        </div>
-        <div className="admin-page-actions">
-          <Button variant="outline" onClick={() => navigate("/admin/agent-skills")}>
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            返回列表
-          </Button>
-          <Button className="admin-primary-gradient" disabled={saving || loading} onClick={() => void handleSave()}>
-            <Save className="mr-2 h-4 w-4" />
-            {saving ? "保存中…" : "保存"}
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        className="agent-skill-page__header"
+        singleLine
+        title={creating ? "新建技能" : form.name || "技能配置"}
+        subtitle="清单里只放名称和适用场景，模型判断对得上才展开正文，⌘/Ctrl + S 保存"
+      >
+        <Button variant="outline" onClick={() => navigate("/admin/agent-skills")}>
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          返回列表
+        </Button>
+        <Button className="admin-primary-gradient" disabled={saving || loading} onClick={() => void handleSave()}>
+          <Save className="mr-2 h-4 w-4" />
+          {saving ? "保存中…" : "保存"}
+        </Button>
+      </PageHeader>
 
       <div className="agent-skill-layout">
         <aside className="agent-skill-side">
@@ -242,18 +222,11 @@ export function AgentSkillEditPage() {
             </div>
             <div className="agent-skill-field">
               <label className="agent-skill-field__label">状态</label>
-              <Select
-                value={form.enabled ? "true" : "false"}
-                onValueChange={(value) => setForm((prev) => ({ ...prev, enabled: value === "true" }))}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="true">启用</SelectItem>
-                  <SelectItem value="false">停用</SelectItem>
-                </SelectContent>
-              </Select>
+              <OptionSelect
+                value={form.enabled}
+                options={STATUS_OPTIONS}
+                onChange={(enabled) => setForm((prev) => ({ ...prev, enabled }))}
+              />
             </div>
           </div>
 

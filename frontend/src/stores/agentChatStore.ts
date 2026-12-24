@@ -31,6 +31,7 @@ import {
   replayBlock,
   settleToolBlocks
 } from "@/lib/agentTimeline";
+import { showError } from "@/utils/error";
 import { storage } from "@/utils/storage";
 
 interface AgentChatState {
@@ -608,7 +609,7 @@ export const useAgentChatStore = create<AgentChatState>((set, get) => {
           .filter((session) => state.conversationStates[session.id]?.isStreaming)
           .reduce<AgentSession[]>((result, session) => upsertSession(result, session), sessions) }));
       } catch (error) {
-        if (epoch === accountEpoch) toast.error((error as Error).message || "加载会话失败");
+        if (epoch === accountEpoch) showError(error, "加载会话失败");
       } finally {
         if (epoch === accountEpoch) set({ isLoadingSessions: false, sessionsLoaded: true });
       }
@@ -653,7 +654,7 @@ export const useAgentChatStore = create<AgentChatState>((set, get) => {
         if (force) {
           throw error;
         }
-        toast.error((error as Error).message || "加载消息失败");
+        showError(error, "加载消息失败");
       } finally {
         if (epoch === accountEpoch) setConversation({ isLoading: false });
       }
@@ -665,7 +666,7 @@ export const useAgentChatStore = create<AgentChatState>((set, get) => {
         await renameAgentSession(sessionId, trimmed);
         get().updateSessionTitle(sessionId, trimmed);
       } catch (error) {
-        toast.error((error as Error).message || "重命名失败");
+        showError(error, "重命名失败");
       }
     },
     deleteSession: async (sessionId) => {
@@ -678,7 +679,7 @@ export const useAgentChatStore = create<AgentChatState>((set, get) => {
         }));
         toast.success("删除成功");
       } catch (error) {
-        toast.error((error as Error).message || "删除会话失败");
+        showError(error, "删除会话失败");
         throw error;
       }
     },
@@ -695,7 +696,7 @@ export const useAgentChatStore = create<AgentChatState>((set, get) => {
         }));
         toast.success(`已删除 ${sessionIds.length} 条会话`);
       } catch (error) {
-        toast.error((error as Error).message || "批量删除失败");
+        showError(error, "批量删除失败");
         throw error;
       }
     },

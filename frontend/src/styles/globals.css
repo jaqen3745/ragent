@@ -620,10 +620,6 @@ html *::-webkit-scrollbar-thumb:hover {
     @apply pr-6;
   }
 
-  .admin-layout .ui-table-caption {
-    @apply text-slate-500;
-  }
-
   .admin-layout .ui-input,
   .admin-layout .ui-textarea,
   .admin-layout .ui-select-trigger {
@@ -1158,10 +1154,6 @@ textarea {
   .admin-layout .settings-icon.is-sky {
     background: #f0f9ff;
     color: #0284c7;
-  }
-
-  .admin-layout .settings-icon.is-slate {
-    @apply bg-slate-100 text-slate-400;
   }
 
   .admin-layout .settings-arch-label {

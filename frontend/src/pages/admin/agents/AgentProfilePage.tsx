@@ -1,28 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Clock, Layers, MoreHorizontal, Pencil, Plus, RefreshCw, Settings2, Trash2 } from "lucide-react";
+import { Clock, Layers, MoreHorizontal, Pencil, Plus, Settings2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { PageHeader, RefreshButton } from "@/components/admin/ListPage";
+import { DeleteDialog } from "@/components/common/ConfirmDialog";
+import { Field } from "@/components/common/Field";
+import { FormDialog } from "@/components/common/FormDialog";
 import { Button } from "@/components/ui/button";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -39,12 +25,10 @@ import {
   getAgentProfiles,
   updateAgentProfile
 } from "@/services/agentProfileService";
-import { getErrorMessage } from "@/utils/error";
+import { showError } from "@/utils/error";
 import { RelativeTime } from "@/components/RelativeTime";
 import { AGENT_AVATARS, AgentAvatar, randomAvatarKey } from "@/components/admin/AgentAvatar";
 import { cn } from "@/lib/utils";
-
-const emptyForm = { name: "", description: "", avatar: AGENT_AVATARS[0].key };
 
 function coverage(agent: AgentProfile, total: number) {
   const configured = agent.effectiveSlots ?? 0;
@@ -61,12 +45,8 @@ export function AgentProfilePage() {
   const [agents, setAgents] = useState<AgentProfile[]>([]);
   const [slotTotal, setSlotTotal] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [dialog, setDialog] = useState<{ open: boolean; target: AgentProfile | null }>({
-    open: false,
-    target: null
-  });
-  const [form, setForm] = useState(emptyForm);
-  const [submitting, setSubmitting] = useState(false);
+  // undefined 是没打开，null 是新建
+  const [editing, setEditing] = useState<AgentProfile | null | undefined>();
   const [activatingId, setActivatingId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AgentProfile | null>(null);
 
@@ -74,10 +54,10 @@ export function AgentProfilePage() {
     setLoading(true);
     try {
       const result = await getAgentProfiles();
-      setAgents(result.agents || []);
-      setSlotTotal(result.effectiveSlotTotal ?? 0);
+      setAgents(result.agents);
+      setSlotTotal(result.effectiveSlotTotal);
     } catch (error) {
-      toast.error(getErrorMessage(error, "加载智能体列表失败"));
+      showError(error, "加载智能体列表失败");
     } finally {
       setLoading(false);
     }
@@ -87,48 +67,6 @@ export function AgentProfilePage() {
     void load();
   }, [load]);
 
-  const openCreate = () => {
-    setForm({ ...emptyForm, avatar: randomAvatarKey() });
-    setDialog({ open: true, target: null });
-  };
-
-  const openEdit = (agent: AgentProfile) => {
-    setForm({
-      name: agent.name,
-      description: agent.description || "",
-      avatar: agent.avatar || randomAvatarKey()
-    });
-    setDialog({ open: true, target: agent });
-  };
-
-  const handleSubmit = async () => {
-    if (!form.name.trim()) {
-      toast.error("请填写智能体名称");
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const payload = {
-        name: form.name.trim(),
-        description: form.description.trim() || null,
-        avatar: form.avatar
-      };
-      if (dialog.target) {
-        await updateAgentProfile(dialog.target.id, payload);
-        toast.success("已更新");
-      } else {
-        await createAgentProfile(payload);
-        toast.success("已创建，接下来配置提示词");
-      }
-      setDialog({ open: false, target: null });
-      await load();
-    } catch (error) {
-      toast.error(getErrorMessage(error, "保存失败"));
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const handleActivate = async (agent: AgentProfile) => {
     setActivatingId(agent.id);
     try {
@@ -136,46 +74,21 @@ export function AgentProfilePage() {
       toast.success(`已激活「${agent.name}」，立即对全部会话生效`);
       await load();
     } catch (error) {
-      toast.error(getErrorMessage(error, "激活失败"));
+      showError(error, "激活失败");
     } finally {
       setActivatingId(null);
     }
   };
 
-  const handleDelete = async () => {
-    if (!deleteTarget) {
-      return;
-    }
-    try {
-      await deleteAgentProfile(deleteTarget.id);
-      toast.success("已删除");
-      setDeleteTarget(null);
-      await load();
-    } catch (error) {
-      toast.error(getErrorMessage(error, "删除失败"));
-    }
-  };
-
   return (
     <div className="admin-page">
-      <div className="admin-page-header">
-        <div>
-          <h1 className="admin-page-title">智能体管理</h1>
-          <p className="admin-page-subtitle">
-            管理面向用户的智能体配置，同一时间仅一个智能体生效
-          </p>
-        </div>
-        <div className="admin-page-actions">
-          <Button variant="outline" onClick={() => void load()} disabled={loading}>
-            <RefreshCw className={cn("mr-2 h-4 w-4", loading && "animate-spin")} />
-            刷新
-          </Button>
-          <Button className="admin-primary-gradient" onClick={openCreate}>
-            <Plus className="mr-2 h-4 w-4" />
-            新建智能体
-          </Button>
-        </div>
-      </div>
+      <PageHeader title="智能体管理" subtitle="管理面向用户的智能体配置，同一时间仅一个智能体生效">
+        <RefreshButton onClick={() => void load()} disabled={loading} spinning={loading} />
+        <Button className="admin-primary-gradient" onClick={() => setEditing(null)}>
+          <Plus className="mr-2 h-4 w-4" />
+          新建智能体
+        </Button>
+      </PageHeader>
 
       <div className="agent-grid">
         {loading && agents.length === 0
@@ -254,7 +167,7 @@ export function AgentProfilePage() {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => openEdit(agent)}>
+                          <DropdownMenuItem onClick={() => setEditing(agent)}>
                             <Pencil className="mr-2 h-3.5 w-3.5" />
                             编辑名称描述
                           </DropdownMenuItem>
@@ -274,7 +187,7 @@ export function AgentProfilePage() {
             })}
 
         {loading && agents.length === 0 ? null : (
-          <button type="button" className="agent-card agent-card--add" onClick={openCreate}>
+          <button type="button" className="agent-card agent-card--add" onClick={() => setEditing(null)}>
             <span className="agent-card__add-icon">
               <Plus className="h-5 w-5" />
             </span>
@@ -284,92 +197,89 @@ export function AgentProfilePage() {
         )}
       </div>
 
-      <Dialog open={dialog.open} onOpenChange={(open) => setDialog((prev) => ({ ...prev, open }))}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{dialog.target ? "编辑智能体" : "新建智能体"}</DialogTitle>
-            {/* 「知识库不随人设走」是刻意设计，放这儿——用户真正会踩坑的是建号那一刻，不是每次进列表页 */}
-            <DialogDescription>
-              新建后整套沿用「默认助手」，你改哪条生效哪条；知识库与工具边界仍由意图树决定，不随人设走
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <label className="text-sm font-medium">头像</label>
-              <div className="flex flex-wrap gap-1.5">
-                {AGENT_AVATARS.map((preset) => (
-                  <button
-                    key={preset.key}
-                    type="button"
-                    aria-label={preset.key}
-                    aria-pressed={form.avatar === preset.key}
-                    onClick={() => setForm((prev) => ({ ...prev, avatar: preset.key }))}
-                    className={cn(
-                      "inline-flex rounded-xl border-2 border-transparent p-0.5 transition-transform hover:scale-105",
-                      form.avatar === preset.key && "border-indigo-500"
-                    )}
-                  >
-                    <AgentAvatar
-                      avatar={preset.key}
-                      className="h-8 w-8 rounded-[10px]"
-                      iconClassName="h-4 w-4"
-                    />
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">名称</label>
-              <Input
-                value={form.name}
-                onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
-                placeholder="如：智能客服 / 购物助手"
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">描述</label>
-              <Textarea
-                value={form.description}
-                onChange={(event) =>
-                  setForm((prev) => ({ ...prev, description: event.target.value }))
-                }
-                placeholder="这个智能体面向什么场景"
-                className="agent-form-textarea min-h-[96px]"
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDialog({ open: false, target: null })}>
-              取消
-            </Button>
-            <Button
-              className="admin-primary-gradient"
-              onClick={() => void handleSubmit()}
-              disabled={submitting}
-            >
-              保存
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {editing !== undefined ? (
+        <ProfileDialog
+          agent={editing}
+          onClose={() => setEditing(undefined)}
+          onSaved={() => {
+            setEditing(undefined);
+            void load();
+          }}
+        />
+      ) : null}
 
-      <AlertDialog
-        open={Boolean(deleteTarget)}
-        onOpenChange={(open) => !open && setDeleteTarget(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>删除智能体</AlertDialogTitle>
-            <AlertDialogDescription>
-              将删除「{deleteTarget?.name}」及其全部提示词，该操作不可撤销
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void handleDelete()}>删除</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteDialog
+        target={deleteTarget}
+        title="删除智能体"
+        description={(agent) => `将删除「${agent.name}」及其全部提示词，该操作不可撤销`}
+        remove={(agent) => deleteAgentProfile(agent.id)}
+        onDeleted={() => void load()}
+        onClose={() => setDeleteTarget(null)}
+      />
     </div>
+  );
+}
+
+function ProfileDialog({ agent, onClose, onSaved }: { agent: AgentProfile | null; onClose: () => void; onSaved: () => void }) {
+  const [form, setForm] = useState({
+    name: agent?.name ?? "",
+    description: agent?.description ?? "",
+    avatar: agent?.avatar ?? randomAvatarKey()
+  });
+
+  const handleSave = async () => {
+    const payload = { ...form, name: form.name.trim(), description: form.description.trim() };
+    if (!payload.name) {
+      toast.error("请填写智能体名称");
+      return;
+    }
+    await (agent ? updateAgentProfile(agent.id, payload) : createAgentProfile(payload));
+    toast.success(agent ? "已更新" : "已创建，接下来配置提示词");
+    onSaved();
+  };
+
+  return (
+    <FormDialog
+      title={agent ? "编辑智能体" : "新建智能体"}
+      description="新建后整套沿用「默认助手」，你改哪条生效哪条；知识库与工具边界仍由意图树决定，不随人设走"
+      className="max-w-lg"
+      onSave={handleSave}
+      onClose={onClose}
+    >
+      <Field label="头像">
+        <div className="flex flex-wrap gap-1.5">
+          {AGENT_AVATARS.map((preset) => (
+            <button
+              key={preset.key}
+              type="button"
+              aria-label={preset.key}
+              aria-pressed={form.avatar === preset.key}
+              onClick={() => setForm((prev) => ({ ...prev, avatar: preset.key }))}
+              className={cn(
+                "inline-flex rounded-xl border-2 border-transparent p-0.5 transition-transform hover:scale-105",
+                form.avatar === preset.key && "border-indigo-500"
+              )}
+            >
+              <AgentAvatar avatar={preset.key} className="h-8 w-8 rounded-[10px]" iconClassName="h-4 w-4" />
+            </button>
+          ))}
+        </div>
+      </Field>
+      <Field label="名称">
+        <Input
+          value={form.name}
+          onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
+          placeholder="如：智能客服 / 购物助手"
+        />
+      </Field>
+      <Field label="描述">
+        <Textarea
+          value={form.description}
+          onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))}
+          placeholder="这个智能体面向什么场景"
+          className="agent-form-textarea min-h-[96px]"
+        />
+      </Field>
+    </FormDialog>
   );
 }

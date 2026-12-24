@@ -3,13 +3,11 @@ import { useParams } from "react-router-dom";
 import { FileText, Loader2 } from "lucide-react";
 
 import { DocumentPreview } from "@/components/document/DocumentPreview";
-import { getDocument } from "@/services/knowledgeService";
-
-type DocMeta = Awaited<ReturnType<typeof getDocument>>;
+import { getDocument, type KnowledgeDocument } from "@/services/knowledgeService";
 
 export function DocPreviewPage() {
   const { docId } = useParams<{ docId: string }>();
-  const [doc, setDoc] = React.useState<DocMeta | null>(null);
+  const [doc, setDoc] = React.useState<KnowledgeDocument | null>(null);
   const [status, setStatus] = React.useState<"loading" | "done" | "error">("loading");
 
   React.useEffect(() => {
@@ -48,12 +46,12 @@ export function DocPreviewPage() {
             <Loader2 className="h-4 w-4 animate-spin" />
             正在加载…
           </div>
-        ) : status === "error" || !doc || !docId ? (
+        ) : status === "error" || !doc ? (
           <div className="flex flex-1 items-center justify-center text-sm text-[#999999]">
             无法加载该文档，可能已被删除。
           </div>
         ) : (
-          <DocumentPreview docId={docId} fileType={doc.fileType} docName={doc.docName} />
+          <DocumentPreview doc={doc} />
         )}
       </div>
     </div>

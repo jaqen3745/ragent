@@ -1,11 +1,9 @@
-import * as React from "react";
 import ReactMarkdown from "react-markdown";
-import { Check, Copy } from "lucide-react";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { oneLight } from "react-syntax-highlighter/dist/esm/styles/prism";
 
+import { CopyButton } from "@/components/common/CopyButton";
 import { MARKDOWN_PLUGINS, MarkdownImage } from "@/components/common/markdown";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 interface MarkdownRendererProps {
@@ -42,7 +40,7 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
                 <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#57606a]">
                   {language}
                 </span>
-                <CopyButton value={value} />
+                <CopyButton value={value} className="h-7 w-7 p-0 text-[#57606a] hover:bg-[#eaeef2]" />
               </div>
               <div className="overflow-x-auto">
                 <SyntaxHighlighter
@@ -212,35 +210,5 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
     >
       {content}
     </ReactMarkdown>
-  );
-}
-
-function CopyButton({ value }: { value: string }) {
-  const [copied, setCopied] = React.useState(false);
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      setCopied(false);
-    }
-  };
-
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      onClick={handleCopy}
-      aria-label="复制代码"
-      className="h-7 w-7 hover:bg-[#eaeef2] transition-colors"
-    >
-      {copied ? (
-        <Check className="h-3.5 w-3.5 text-green-600" />
-      ) : (
-        <Copy className="h-3.5 w-3.5 text-[#57606a]" />
-      )}
-    </Button>
   );
 }

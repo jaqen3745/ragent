@@ -1,4 +1,4 @@
-import { api } from "./api";
+import { api, type PageResult } from "@/services/api";
 
 export interface KnowledgeBase {
   id: string;
@@ -25,7 +25,7 @@ export interface KnowledgeDocument {
   fileSize?: number | null;
   processMode?: string | null;
   ingestionSpec?: string | null;
-  pipelineId?: string | number | null;
+  pipelineId?: string | null;
   status?: string | null;
   updatedBy?: string | null;
   createTime?: string | null;
@@ -48,7 +48,7 @@ export interface KnowledgeChunk {
 
 export interface KnowledgeDocumentSearchItem {
   id: string;
-  kbId: string | number;
+  kbId: string;
   docName: string;
   kbName?: string | null;
 }
@@ -80,39 +80,14 @@ export interface KnowledgeDocumentChunkLog {
   createTime?: string | null;
 }
 
-export interface PageResult<T> {
-  records: T[];
-  total: number;
-  size: number;
-  current: number;
-  pages: number;
+export interface DocumentPayload {
+  processMode: string;
+  ingestionSpec?: string;
+  pipelineId?: string;
+  sourceLocation?: string;
+  scheduleCron?: string;
 }
 
-export interface KnowledgeDocumentPageParams {
-  current?: number;
-  size?: number;
-  status?: string;
-  keyword?: string;
-}
-
-export interface KnowledgeDocumentUploadPayload {
-  sourceType: "file" | "url";
-  file?: File | null;
-  sourceLocation?: string | null;
-  scheduleEnabled?: boolean;
-  scheduleCron?: string | null;
-  processMode?: "chunk" | "pipeline";
-  ingestionSpec?: string | null;
-  pipelineId?: string | null;
-}
-
-export interface KnowledgeChunkPageParams {
-  current?: number;
-  size?: number;
-  enabled?: number;
-}
-
-// 知识库管理
 export interface ParseProfileOption {
   value: string;
   label: string;
@@ -154,212 +129,115 @@ export interface IngestionSpecSchema {
   wholeDocumentSentinel: number;
 }
 
-export const getIngestionSpecSchema = async (): Promise<IngestionSpecSchema> => {
-  return api.get<IngestionSpecSchema, IngestionSpecSchema>("/knowledge-base/docs/ingestion-spec-schema");
-};
+// 知识库
+export async function getKnowledgeBasesPage(current = 1, size = 10, name?: string) {
+  return api.get<PageResult<KnowledgeBase>>("/knowledge-base", { params: { current, size, name: name || undefined } });
+}
 
-export const getKnowledgeBases = async (current = 1, size = 200, name?: string): Promise<KnowledgeBase[]> => {
-  const page = await api.get<PageResult<KnowledgeBase>, PageResult<KnowledgeBase>>("/knowledge-base", {
-    params: { current, size, name: name || undefined }
-  });
-  return page?.records || [];
-};
+/** 下拉框和搜索提示用，只要列表 */
+export async function getKnowledgeBases(size = 200, name?: string) {
+  return (await getKnowledgeBasesPage(1, size, name)).records;
+}
 
-export const getKnowledgeBasesPage = async (
-  current = 1,
-  size = 10,
-  name?: string
-): Promise<PageResult<KnowledgeBase>> => {
-  return api.get<PageResult<KnowledgeBase>, PageResult<KnowledgeBase>>("/knowledge-base", {
-    params: { current, size, name: name || undefined }
-  });
-};
+export async function getKnowledgeBase(id: string) {
+  return api.get<KnowledgeBase>(`/knowledge-base/${id}`);
+}
 
-export const getKnowledgeBase = async (id: string): Promise<KnowledgeBase> => {
-  return api.get<KnowledgeBase, KnowledgeBase>(`/knowledge-base/${id}`);
-};
+export async function createKnowledgeBase(payload: Pick<KnowledgeBase, "name" | "embeddingModel" | "collectionName">) {
+  return api.post<string>("/knowledge-base", payload);
+}
 
-export const createKnowledgeBase = async (data: Partial<KnowledgeBase>): Promise<string> => {
-  return api.post<string, string>("/knowledge-base", data);
-};
-
-export const renameKnowledgeBase = async (id: string, name: string): Promise<void> => {
+export async function renameKnowledgeBase(id: string, name: string) {
   await api.put(`/knowledge-base/${id}`, { name });
-};
+}
 
-export const deleteKnowledgeBase = async (id: string): Promise<void> => {
+export async function deleteKnowledgeBase(id: string) {
   await api.delete(`/knowledge-base/${id}`);
-};
+}
 
-// 文档管理
-export const getDocumentsPage = async (
+// 文档
+export async function getIngestionSpecSchema() {
+  return api.get<IngestionSpecSchema>("/knowledge-base/docs/ingestion-spec-schema");
+}
+
+export async function getDocumentsPage(
   kbId: string,
-  params: KnowledgeDocumentPageParams = {}
-): Promise<PageResult<KnowledgeDocument>> => {
-  return api.get<PageResult<KnowledgeDocument>, PageResult<KnowledgeDocument>>(`/knowledge-base/${kbId}/docs`, {
-    params: {
-      current: params.current ?? 1,
-      size: params.size ?? 10,
-      status: params.status || undefined,
-      keyword: params.keyword || undefined
-    }
+  params: { current: number; size: number; status: string; keyword: string }
+) {
+  return api.get<PageResult<KnowledgeDocument>>(`/knowledge-base/${kbId}/docs`, {
+    params: { ...params, status: params.status || undefined, keyword: params.keyword || undefined }
   });
-};
+}
 
-export const searchKnowledgeDocuments = async (
-  keyword: string,
-  limit = 8
-): Promise<KnowledgeDocumentSearchItem[]> => {
-  return api.get<KnowledgeDocumentSearchItem[], KnowledgeDocumentSearchItem[]>("/knowledge-base/docs/search", {
-    params: {
-      keyword,
-      limit
-    }
-  });
-};
+export async function searchKnowledgeDocuments(keyword: string, limit: number) {
+  return api.get<KnowledgeDocumentSearchItem[]>("/knowledge-base/docs/search", { params: { keyword, limit } });
+}
 
-export const uploadDocument = async (
+export async function uploadDocument(
   kbId: string,
-  payload: KnowledgeDocumentUploadPayload
-): Promise<KnowledgeDocument> => {
-  const formData = new FormData();
-  formData.append("sourceType", payload.sourceType);
-  if (payload.file) {
-    formData.append("file", payload.file);
+  payload: DocumentPayload & { sourceType: string; file?: File; scheduleEnabled: boolean }
+) {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(payload)) {
+    if (value !== undefined) form.append(key, value instanceof File ? value : String(value));
   }
-  if (payload.sourceLocation) {
-    formData.append("sourceLocation", payload.sourceLocation);
-  }
-  if (payload.scheduleEnabled !== undefined) {
-    formData.append("scheduleEnabled", String(payload.scheduleEnabled));
-  }
-  if (payload.scheduleCron) {
-    formData.append("scheduleCron", payload.scheduleCron);
-  }
-  if (payload.processMode) {
-    formData.append("processMode", payload.processMode);
-  }
-  if (payload.ingestionSpec) {
-    formData.append("ingestionSpec", payload.ingestionSpec);
-  }
-  if (payload.pipelineId) {
-    formData.append("pipelineId", payload.pipelineId);
-  }
-  return api.post<KnowledgeDocument, KnowledgeDocument>(`/knowledge-base/${kbId}/docs/upload`, formData, {
-    headers: {
-      "Content-Type": "multipart/form-data"
-    }
-  });
-};
+  return api.post<KnowledgeDocument>(`/knowledge-base/${kbId}/docs/upload`, form);
+}
 
-export const getDocument = async (docId: string): Promise<KnowledgeDocument> => {
-  return api.get<KnowledgeDocument, KnowledgeDocument>(`/knowledge-base/docs/${docId}`);
-};
+export async function getDocument(docId: string) {
+  return api.get<KnowledgeDocument>(`/knowledge-base/docs/${docId}`);
+}
 
-export const updateDocument = async (docId: string, data: {
-  docName?: string;
-  processMode?: string;
-  ingestionSpec?: string;
-  pipelineId?: string;
-  sourceLocation?: string;
-  scheduleEnabled?: number;
-  scheduleCron?: string;
-}): Promise<void> => {
-  await api.put(`/knowledge-base/docs/${docId}`, data);
-};
+export async function updateDocument(docId: string, payload: DocumentPayload & { docName: string; scheduleEnabled?: number }) {
+  await api.put(`/knowledge-base/docs/${docId}`, payload);
+}
 
-export const startDocumentChunk = async (docId: string): Promise<void> => {
+export async function startDocumentChunk(docId: string) {
   await api.post(`/knowledge-base/docs/${docId}/chunk`);
-};
+}
 
-export const enableDocument = async (docId: string, enabled: boolean): Promise<void> => {
-  await api.patch(`/knowledge-base/docs/${docId}/enable`, null, {
-    params: { value: enabled }
-  });
-};
+export async function enableDocument(docId: string, enabled: boolean) {
+  await api.patch(`/knowledge-base/docs/${docId}/enable`, null, { params: { value: enabled } });
+}
 
-export const deleteDocument = async (docId: string): Promise<void> => {
+export async function deleteDocument(docId: string) {
   await api.delete(`/knowledge-base/docs/${docId}`);
-};
+}
 
-// 文档块管理
-export const getChunksPage = async (
-  docId: string,
-  params: KnowledgeChunkPageParams = {}
-): Promise<PageResult<KnowledgeChunk>> => {
-  return api.get<PageResult<KnowledgeChunk>, PageResult<KnowledgeChunk>>(
-    `/knowledge-base/docs/${docId}/chunks`,
-    {
-      params: {
-        current: params.current ?? 1,
-        size: params.size ?? 10,
-        enabled: params.enabled ?? undefined
-      }
-    }
-  );
-};
+export async function previewDocument(docId: string) {
+  return api.get<string>(`/knowledge-base/docs/${docId}/preview`);
+}
 
-export const createChunk = async (
-  docId: string,
-  payload: { content: string; index?: number | null }
-): Promise<KnowledgeChunk> => {
-  return api.post<KnowledgeChunk, KnowledgeChunk>(`/knowledge-base/docs/${docId}/chunks`, payload);
-};
+/** 源文件的二进制内容，在线预览和下载都用它 */
+export async function fetchDocumentFile(docId: string) {
+  return api.get<ArrayBuffer>(`/knowledge-base/docs/${docId}/file`, { responseType: "arraybuffer" });
+}
 
-export const updateChunk = async (
-  docId: string,
-  chunkId: string,
-  payload: { content: string }
-): Promise<void> => {
+export async function getChunkLogsPage(docId: string, current: number, size: number) {
+  return api.get<PageResult<KnowledgeDocumentChunkLog>>(`/knowledge-base/docs/${docId}/chunk-logs`, { params: { current, size } });
+}
+
+// 分块
+export async function getChunksPage(docId: string, params: { current: number; size: number; enabled?: number }) {
+  return api.get<PageResult<KnowledgeChunk>>(`/knowledge-base/docs/${docId}/chunks`, { params });
+}
+
+export async function createChunk(docId: string, payload: { content: string; index: number | null }) {
+  return api.post<KnowledgeChunk>(`/knowledge-base/docs/${docId}/chunks`, payload);
+}
+
+export async function updateChunk(docId: string, chunkId: string, payload: { content: string }) {
   await api.put(`/knowledge-base/docs/${docId}/chunks/${chunkId}`, payload);
-};
+}
 
-export const deleteChunk = async (docId: string, chunkId: string): Promise<void> => {
+export async function deleteChunk(docId: string, chunkId: string) {
   await api.delete(`/knowledge-base/docs/${docId}/chunks/${chunkId}`);
-};
+}
 
-export const toggleChunk = async (docId: string, chunkId: string, enabled: boolean): Promise<void> => {
-  await api.patch(`/knowledge-base/docs/${docId}/chunks/${chunkId}/enable`, null, {
-    params: { value: enabled }
-  });
-};
+export async function toggleChunk(docId: string, chunkId: string, enabled: boolean) {
+  await api.patch(`/knowledge-base/docs/${docId}/chunks/${chunkId}/enable`, null, { params: { value: enabled } });
+}
 
-export const batchToggleChunks = async (
-  docId: string,
-  enabled: boolean,
-  chunkIds: Array<string | number>
-): Promise<void> => {
-  await api.patch(
-    `/knowledge-base/docs/${docId}/chunks/batch-enable`,
-    { chunkIds },
-    { params: { value: enabled } }
-  );
-};
-
-export const previewDocument = async (docId: string): Promise<string> => {
-  return api.get<unknown, string>(`/knowledge-base/docs/${docId}/preview`);
-};
-
-// 拉取文档源文件二进制(带鉴权)，用于 xlsx 在线预览 / csv 解码
-export const fetchDocumentFile = async (docId: string): Promise<ArrayBuffer> => {
-  return api.get<unknown, ArrayBuffer>(`/knowledge-base/docs/${docId}/file`, {
-    responseType: "arraybuffer"
-  });
-};
-
-// 文档分块日志管理
-export const getChunkLogsPage = async (
-  docId: string,
-  current = 1,
-  size = 10
-): Promise<PageResult<KnowledgeDocumentChunkLog>> => {
-  return api.get<PageResult<KnowledgeDocumentChunkLog>, PageResult<KnowledgeDocumentChunkLog>>(
-    `/knowledge-base/docs/${docId}/chunk-logs`,
-    {
-      params: {
-        current,
-        size
-      }
-    }
-  );
-};
+export async function batchToggleChunks(docId: string, enabled: boolean, chunkIds: string[]) {
+  await api.patch(`/knowledge-base/docs/${docId}/chunks/batch-enable`, { chunkIds }, { params: { value: enabled } });
+}

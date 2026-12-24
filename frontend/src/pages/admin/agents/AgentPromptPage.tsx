@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Copy, Info, Lock, RotateCcw, Save } from "lucide-react";
 import { toast } from "sonner";
 
+import { PageHeader } from "@/components/admin/ListPage";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
@@ -12,7 +13,8 @@ import {
   getDefaultPrompt,
   saveAgentPrompt
 } from "@/services/agentProfileService";
-import { getErrorMessage } from "@/utils/error";
+import { useSaveShortcut } from "@/hooks/useSaveShortcut";
+import { showError } from "@/utils/error";
 import { cn } from "@/lib/utils";
 
 export function AgentPromptPage() {
@@ -44,7 +46,7 @@ export function AgentPromptPage() {
       );
       setActiveKey(config.slots?.[0]?.slotKey || null);
     } catch (error) {
-      toast.error(getErrorMessage(error, "加载提示词配置失败"));
+      showError(error, "加载提示词配置失败");
     } finally {
       setLoading(false);
     }
@@ -74,7 +76,7 @@ export function AgentPromptPage() {
     return activeSlot.requiredPlaceholders.filter((placeholder) => !draft.includes(placeholder));
   }, [activeSlot, draft]);
 
-  const handleSave = useCallback(async () => {
+  const handleSave = async () => {
     if (!agentId || !activeSlot || builtin) {
       return;
     }
@@ -88,24 +90,13 @@ export function AgentPromptPage() {
       );
       toast.success(`「${activeSlot.displayName}」已保存`);
     } catch (error) {
-      toast.error(getErrorMessage(error, "保存失败"));
+      showError(error, "保存失败");
     } finally {
       setSaving(false);
     }
-  }, [agentId, activeSlot, builtin, drafts]);
+  };
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
-        event.preventDefault();
-        if (dirty && !saving) {
-          void handleSave();
-        }
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [dirty, saving, handleSave]);
+  useSaveShortcut(() => dirty && !saving && void handleSave());
 
   const handleCopyDefault = async () => {
     if (!activeSlot) {
@@ -120,7 +111,7 @@ export function AgentPromptPage() {
       setDrafts((prev) => ({ ...prev, [activeSlot.slotKey]: content }));
       toast.success(`已填入「${defaultName}」的内容，确认后点击保存`);
     } catch (error) {
-      toast.error(getErrorMessage(error, "读取默认内容失败"));
+      showError(error, "读取默认内容失败");
     }
   };
 
@@ -139,22 +130,21 @@ export function AgentPromptPage() {
 
   return (
     <div className="agent-prompt-page">
-      <div className="admin-page-header agent-prompt-page__header">
-        <div className="min-w-0">
-          <h1 className="admin-page-title truncate">{agentName || "提示词配置"}</h1>
-          <p className="admin-page-subtitle truncate">
-            {builtin
-              ? "这里是所有智能体的默认内容，不可编辑；如需调整请复制一份新建"
-              : `清空即恢复为「${defaultName}」的内容，⌘/Ctrl + S 保存当前这条`}
-          </p>
-        </div>
-        <div className="admin-page-actions">
-          <Button variant="outline" onClick={() => navigate("/admin/agents")}>
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            返回列表
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        className="agent-prompt-page__header"
+        singleLine
+        title={agentName || "提示词配置"}
+        subtitle={
+          builtin
+            ? "这里是所有智能体的默认内容，不可编辑；如需调整请复制一份新建"
+            : `清空即恢复为「${defaultName}」的内容，⌘/Ctrl + S 保存当前这条`
+        }
+      >
+        <Button variant="outline" onClick={() => navigate("/admin/agents")}>
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          返回列表
+        </Button>
+      </PageHeader>
 
       <div className="agent-prompt-layout">
         <aside className="agent-prompt-rail">
