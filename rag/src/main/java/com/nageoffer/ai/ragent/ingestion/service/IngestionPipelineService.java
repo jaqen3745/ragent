@@ -19,10 +19,10 @@ package com.nageoffer.ai.ragent.ingestion.service;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.nageoffer.ai.ragent.core.ingest.IngestionPlan;
 import com.nageoffer.ai.ragent.ingestion.controller.request.IngestionPipelineCreateRequest;
 import com.nageoffer.ai.ragent.ingestion.controller.request.IngestionPipelineUpdateRequest;
 import com.nageoffer.ai.ragent.ingestion.controller.vo.IngestionPipelineVO;
-import com.nageoffer.ai.ragent.ingestion.domain.pipeline.PipelineDefinition;
 
 /**
  * 数据清洗流水线服务接口
@@ -71,10 +71,7 @@ public interface IngestionPipelineService {
     void delete(String pipelineId);
 
     /**
-     * 获取流水线定义
-     *
-     * @param pipelineId 流水线ID
-     * @return 流水线定义
+     * 按这个数据通道处理文档的方案，配置有问题时抛出说明原因的 ClientException
      */
-    PipelineDefinition getDefinition(String pipelineId);
+    IngestionPlan plan(String pipelineId);
 }

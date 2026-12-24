@@ -17,7 +17,6 @@
 
 package com.nageoffer.ai.ragent.agent.admin;
 
-import com.nageoffer.ai.ragent.agent.config.ConditionalOnAgentEngine;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -32,7 +31,6 @@ import java.util.Map;
  * <p>不依赖聊天服务，也不访问框架运行状态；只读快照事务限制查询时间，避免首页拖慢业务连接池
  */
 @Repository
-@ConditionalOnAgentEngine
 @RequiredArgsConstructor
 public class AgentDashboardReader {
 
@@ -44,13 +42,11 @@ public class AgentDashboardReader {
                        count(*) FILTER (WHERE create_time >= :start) AS new_users
                 FROM t_user WHERE deleted = 0 AND create_time < :end
             ), sessions AS (
-                SELECT count(*) AS total_sessions,
-                       count(*) FILTER (WHERE create_time >= :start) AS sessions,
+                SELECT count(*) FILTER (WHERE create_time >= :start) AS sessions,
                        count(*) FILTER (WHERE create_time >= :previousStart AND create_time < :start) AS previous_sessions
                 FROM t_agent_conversation WHERE deleted = 0 AND create_time < :end
             ), messages AS (
-                SELECT count(*) AS total_messages,
-                       count(*) FILTER (WHERE create_time >= :start) AS messages,
+                SELECT count(*) FILTER (WHERE create_time >= :start) AS messages,
                        count(*) FILTER (WHERE create_time >= :previousStart AND create_time < :start) AS previous_messages,
                        count(DISTINCT user_id) FILTER (WHERE create_time >= :start) AS active_users,
                        count(DISTINCT user_id) FILTER (WHERE create_time >= :previousStart AND create_time < :start) AS previous_active_users,
@@ -62,8 +58,8 @@ public class AgentDashboardReader {
             """;
 
     /*
-     * 工具调用数分档的分母是「有轨迹的回复」而非全部回复：没有 blocks 的回复只说明轨迹没落库，
-     * 并不能推断它没调用工具，把它算进直接回答会虚高；三档相加等于 with_blocks
+     * 工具调用数分档的分母是「有轨迹的回复」而非全部回复：没有 blocks 的回复什么都没输出，
+     * 算进直接回答会虚高；三档相加等于 with_blocks
      *
      * 上周期总数走独立子查询而不是把外层窗口拉宽：拉宽会让 jsonb 展开也跟着翻倍，
      * 而这一个数只要计数，不需要轨迹
@@ -82,20 +78,18 @@ public class AgentDashboardReader {
                        AND create_time >= :previousStart AND create_time < :start) AS previous_total
             FROM (
                 SELECT message_status,
-                       CASE WHEN jsonb_typeof(blocks) = 'array' THEN jsonb_array_length(blocks) ELSE 0 END AS block_count,
-                       CASE WHEN jsonb_typeof(blocks) = 'array'
-                            THEN (SELECT count(*) FROM jsonb_array_elements(blocks) b WHERE b ->> 'kind' = 'tool')
-                            ELSE 0 END AS tool_calls
+                       jsonb_array_length(blocks) AS block_count,
+                       (SELECT count(*) FROM jsonb_array_elements(blocks) b WHERE b ->> 'kind' = 'tool') AS tool_calls
                 FROM t_agent_message
                 WHERE deleted = 0 AND role = 'assistant' AND create_time >= :start AND create_time < :end
             ) reply
             """;
 
     /*
-     * 同一批展开结果同时用于状态汇总、Top 工具、确认工具与调用趋势；未知 JSON/状态显式归入 other
+     * 同一批展开结果同时用于状态汇总、Top 工具与确认工具；未知 JSON/状态显式归入 other
      *
-     * last_call_at 取的是所在回复的创建时间而不是块里的 at：at 是字符串且历史数据只有 HH:mm:ss，
-     * 解析不出日期，两者相差的是一次回复内部的间隔，够支撑「最近一次调用」这种相对时间读数
+     * last_call_at 取的是所在回复的创建时间而不是块里的 at：at 是 JSON 里的字符串，用它要逐条转换，
+     * 而两者相差的只是一次回复内部的间隔，够支撑「最近一次调用」这种相对时间读数
      */
     static final String BLOCKS_SQL = """
             WITH blocks AS MATERIALIZED (
@@ -106,8 +100,7 @@ public class AgentDashboardReader {
                             THEN b ->> 'status' ELSE 'other' END AS status,
                        b -> 'calls' AS calls
                 FROM t_agent_message m
-                CROSS JOIN LATERAL jsonb_array_elements(
-                    CASE WHEN jsonb_typeof(m.blocks) = 'array' THEN m.blocks ELSE '[]'::jsonb END) b
+                CROSS JOIN LATERAL jsonb_array_elements(m.blocks) b
                 WHERE m.deleted = 0 AND m.role = 'assistant'
                   AND m.create_time >= :start AND m.create_time < :end
                   AND b ->> 'kind' IN ('tool', 'confirm')
@@ -124,27 +117,22 @@ public class AgentDashboardReader {
                        count(*) AS count,
                        count(*) FILTER (WHERE status = 'approved') AS approved,
                        count(*) FILTER (WHERE status = 'denied') AS denied
-                FROM blocks CROSS JOIN LATERAL jsonb_array_elements(
-                    CASE WHEN jsonb_typeof(calls) = 'array' THEN calls ELSE '[]'::jsonb END) c
+                FROM blocks CROSS JOIN LATERAL jsonb_array_elements(calls) c
                 WHERE kind = 'confirm' GROUP BY 1 ORDER BY count DESC, name LIMIT 20
             )
             SELECT 'status' AS category, kind, status, NULL::text AS name, NULL::text AS display_name,
-                   NULL::timestamp AS bucket, count(*) AS count,
+                   count(*) AS count,
                    count(*) FILTER (WHERE kind = 'tool' AND name = 'search_knowledge') AS knowledge_calls,
                    0::bigint AS done, 0::bigint AS failed, 0::bigint AS approved, 0::bigint AS denied,
                    NULL::timestamp AS last_call_at
             FROM blocks GROUP BY kind, status
             UNION ALL
-            SELECT 'tool', 'tool', NULL, name, display_name, NULL::timestamp, count, 0, done, failed, 0, 0, last_call_at
+            SELECT 'tool', 'tool', NULL, name, display_name, count, 0, done, failed, 0, 0, last_call_at
             FROM top_tools
             UNION ALL
-            SELECT 'confirmTool', 'confirm', NULL, name, display_name, NULL::timestamp, count, 0, 0, 0,
+            SELECT 'confirmTool', 'confirm', NULL, name, display_name, count, 0, 0, 0,
                    approved, denied, NULL::timestamp
             FROM confirm_tools
-            UNION ALL
-            SELECT 'trend', 'tool', NULL, NULL, NULL, date_trunc(:granularity, create_time), count(*), 0, 0, 0, 0, 0,
-                   NULL::timestamp
-            FROM blocks WHERE kind = 'tool' GROUP BY 6
             """;
 
     /*
@@ -194,12 +182,6 @@ public class AgentDashboardReader {
             UNION ALL
             SELECT date_trunc(:granularity, create_time), 'sessions_prev', count(*)
             FROM t_agent_conversation WHERE deleted = 0 AND create_time >= :previousStart AND create_time < :start GROUP BY 1
-            UNION ALL
-            SELECT date_trunc(:granularity, create_time),
-                   CASE message_status WHEN 'NORMAL' THEN 'normal' WHEN 'INTERRUPTED' THEN 'interrupted'
-                       WHEN 'AWAITING_CONFIRM' THEN 'awaitingConfirm' ELSE 'unknown' END, count(*)
-            FROM t_agent_message WHERE deleted = 0 AND role = 'assistant'
-                AND create_time >= :start AND create_time < :end GROUP BY 1, 2
             """;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = 10)

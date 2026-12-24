@@ -17,13 +17,12 @@
 
 package com.nageoffer.ai.ragent.rag.core.vector;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nageoffer.ai.ragent.core.chunk.model.EmbeddedChunk;
+import com.nageoffer.ai.ragent.core.ingest.EmbeddedChunk;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,8 +31,12 @@ import java.util.Map;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-@ConditionalOnProperty(name = "rag.vector.type", havingValue = "pg")
 public class PgVectorStoreService implements VectorStoreService {
+
+    /**
+     * 每批写几条。向量转成文本有十几 KB，几万条拼成一批会撑爆内存
+     */
+    private static final int WRITE_BATCH = 500;
 
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
@@ -47,7 +50,7 @@ public class PgVectorStoreService implements VectorStoreService {
         // noinspection SqlDialectInspection,SqlNoDataSourceInspection
         jdbcTemplate.batchUpdate(
                 "INSERT INTO t_knowledge_vector (id, collection_name, content, metadata, embedding) VALUES (?, ?, ?, ?::jsonb, ?::vector)",
-                chunks, chunks.size(), (ps, chunk) -> {
+                chunks, WRITE_BATCH, (ps, chunk) -> {
                     ps.setString(1, chunk.chunkId());
                     ps.setString(2, collectionName);
                     ps.setString(3, chunk.content());
@@ -68,12 +71,6 @@ public class PgVectorStoreService implements VectorStoreService {
     }
 
     @Override
-    public void deleteChunkById(String collectionName, String chunkId) {
-        // noinspection SqlDialectInspection,SqlNoDataSourceInspection
-        jdbcTemplate.update("DELETE FROM t_knowledge_vector WHERE id = ?", chunkId);
-    }
-
-    @Override
     public void deleteChunksByIds(String collectionName, List<String> chunkIds) {
         if (chunkIds == null || chunkIds.isEmpty()) {
             return;
@@ -82,6 +79,14 @@ public class PgVectorStoreService implements VectorStoreService {
         // noinspection SqlDialectInspection,SqlNoDataSourceInspection
         int deleted = jdbcTemplate.update("DELETE FROM t_knowledge_vector WHERE id IN (" + placeholders + ")", chunkIds.toArray());
         log.info("批量删除 chunk 向量，collectionName={}, count={}, deleted={}", collectionName, chunkIds.size(), deleted);
+    }
+
+    @Override
+    public void deleteCollection(String collectionName) {
+        // 文档删除时已逐一清理，这里多为 0 行
+        // noinspection SqlDialectInspection,SqlNoDataSourceInspection
+        int deleted = jdbcTemplate.update("DELETE FROM t_knowledge_vector WHERE collection_name = ?", collectionName);
+        log.info("已删除 collection={} 的残留向量行，count={}", collectionName, deleted);
     }
 
     @Override
@@ -100,7 +105,7 @@ public class PgVectorStoreService implements VectorStoreService {
 
     private String buildMetadataJson(String docId, EmbeddedChunk chunk) {
         // 结构化元数据统一走唯一序列化点：新增字段自动出现在所有索引后端，不必逐个后端补写
-        Map<String, Object> meta = new LinkedHashMap<>(chunk.metadata().toMap());
+        Map<String, Object> meta = new LinkedHashMap<>(chunk.metadata());
         meta.put("doc_id", docId);
         meta.put("chunk_index", chunk.index());
         try {

@@ -1,8 +1,4 @@
-/**
- * 两个引擎分支共用的取数与读数件：页头、KPI 卡、流量卡。
- * 这里只收"同一份接口数据、同一种读法"的东西，排布一律不进——
- * Agent 与 Workflow 的栅格是两套，共用一条排布规则就会互相牵动
- */
+/** 取数与读数件：页头、KPI 卡、流量卡。排布在 AgentDashboard 里 */
 import {
   useCallback,
   useEffect,
@@ -14,7 +10,6 @@ import {
 import { MessageSquare, RefreshCw, TrendingDown, TrendingUp, Users } from "lucide-react";
 
 import { CardHead, DashCard, Hint } from "@/components/admin/DashboardCard";
-import { ChartLegend, SimpleLineChart, type TrendSeries } from "@/components/admin/SimpleLineChart";
 import { VIZ_SURFACE } from "@/components/admin/vizTokens";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -22,12 +17,12 @@ import {
   getDashboardOverview,
   getDashboardPerformance,
   getDashboardTrends,
+  type AgentDashboardPerformance,
   type DashboardOverview,
-  type DashboardPerformance,
   type DashboardTrends
 } from "@/services/dashboardService";
-import type { EngineType } from "@/stores/engineStore";
 
+import { TrafficChart, TrafficLegend, type TrafficPoint } from "./TrafficChart";
 
 // ==========================================================================
 // Types
@@ -39,10 +34,6 @@ export type DashboardTrendBundle = {
   sessions: DashboardTrends | null;
   messages: DashboardTrends | null;
   activeUsers: DashboardTrends | null;
-  latency: DashboardTrends | null;
-  quality: DashboardTrends | null;
-  tools: DashboardTrends | null;
-  replies: DashboardTrends | null;
 };
 
 /** 流量卡的三个标签页共用一套渲染，差异只在取哪条趋势、配哪个 KPI。 */
@@ -72,11 +63,7 @@ export const WINDOW_LABEL_MAP: Record<DashboardTimeWindow, string> = {
 const EMPTY_TRENDS: DashboardTrendBundle = {
   sessions: null,
   messages: null,
-  activeUsers: null,
-  latency: null,
-  quality: null,
-  tools: null,
-  replies: null
+  activeUsers: null
 };
 
 const TRAFFIC_TABS: Array<{ value: TrafficMetric; label: string }> = [
@@ -119,12 +106,11 @@ export const useDashboardData = () => {
   // 默认落在 7d：24h 的样本量常常小到一次异常就把成功率打穿，日粒度的七个点才看得出趋势
   const [timeWindow, setTimeWindow] = useState<DashboardTimeWindow>("7d");
   const [overview, setOverview] = useState<DashboardOverview | null>(null);
-  const [performance, setPerformance] = useState<DashboardPerformance | null>(null);
+  const [performance, setPerformance] = useState<AgentDashboardPerformance | null>(null);
   const [trends, setTrends] = useState<DashboardTrendBundle>(EMPTY_TRENDS);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
-  const [engine, setEngine] = useState<EngineType | null>(null);
   const requestIdRef = useRef(0);
 
   const loadData = useCallback(async (windowValue: DashboardTimeWindow) => {
@@ -140,29 +126,18 @@ export const useDashboardData = () => {
         getDashboardPerformance(windowValue)
       ]);
       if (requestIdRef.current !== requestId) return;
-      if (!(["agent", "workflow"] as string[]).includes(overviewData.engine) || performanceData.engine !== overviewData.engine) {
-        throw new Error("统计接口的引擎标识不一致，请确认前后端版本一致");
-      }
-      setEngine(overviewData.engine);
       setOverview(overviewData);
       setPerformance(performanceData);
       setLastUpdated(overviewData.updatedAt);
 
       try {
-        const isAgent = overviewData.engine === "agent";
-        // 两个引擎都支持 sessions/messages/activeusers，流量卡的三个标签页在两边都能画
-        const [sessions, messages, activeUsers, firstEngineTrend, secondEngineTrend] =
-          await Promise.all([
-            getDashboardTrends("sessions", windowValue, granularity),
-            getDashboardTrends("messages", windowValue, granularity),
-            getDashboardTrends("activeusers", windowValue, granularity),
-            getDashboardTrends(isAgent ? "tools" : "avgLatency", windowValue, granularity),
-            getDashboardTrends(isAgent ? "replies" : "quality", windowValue, granularity)
-          ]);
+        const [sessions, messages, activeUsers] = await Promise.all([
+          getDashboardTrends("sessions", windowValue, granularity),
+          getDashboardTrends("messages", windowValue, granularity),
+          getDashboardTrends("activeusers", windowValue, granularity)
+        ]);
         if (requestIdRef.current !== requestId) return;
-        setTrends({ sessions, messages, activeUsers,
-          latency: isAgent ? null : firstEngineTrend, quality: isAgent ? null : secondEngineTrend,
-          tools: isAgent ? firstEngineTrend : null, replies: isAgent ? secondEngineTrend : null });
+        setTrends({ sessions, messages, activeUsers });
       } catch (trendErr) {
         if (requestIdRef.current !== requestId) return;
         console.error(trendErr);
@@ -190,7 +165,6 @@ export const useDashboardData = () => {
   }, [loadData, timeWindow]);
 
   return {
-    engine,
     timeWindow,
     setTimeWindow,
     loading,
@@ -228,14 +202,12 @@ const segmentItem = (active: boolean) =>
 // ==========================================================================
 
 export const DashboardHeader = ({
-                           engine,
                            timeWindow,
                            lastUpdated,
                            loading,
                            onRefresh,
                            onTimeWindowChange
                          }: {
-  engine: EngineType | null;
   timeWindow: DashboardTimeWindow;
   lastUpdated: number | null;
   loading?: boolean;
@@ -244,7 +216,7 @@ export const DashboardHeader = ({
 }) => (
     <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
       {/*
-        标题、引擎标签共占一行，不设副标题：「了解 X 使用情况、执行轨迹与需要关注的问题」这类句子
+        标题独占一行，不设副标题：「了解 X 使用情况、执行轨迹与需要关注的问题」这类句子
         没有一个字是读者看完能拿去做事的，它只是把标题换个说法再讲一遍，而它连着行距要吃掉 24px——
         这一页要在不下拉的前提下放下四层，这 24px 是全页最先该让出来的。
         面包屑同理不恢复：它只是把左侧导航已选中的那一项又念一遍
@@ -252,12 +224,8 @@ export const DashboardHeader = ({
       <div className="min-w-0">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
           <h1 className="text-[22px] font-[650] leading-7 tracking-[-0.01em] text-[#101828]">
-            {engine === "workflow" ? "Workflow 运行概览" : engine === "agent" ? "Agent 运行概览" : "运行概览"}
+            Agent 运行概览
           </h1>
-          {/* 标签只说"这些数字是谁的"，不带状态语义，所以走主色浅底而不是任何一档状态色 */}
-          <span className="rounded-md bg-[#EEF2FF] px-2 py-0.5 text-xs font-medium leading-5 text-[#405FE8]">
-            {engine ? (engine === "agent" ? "Agent · 自主执行" : "Workflow · RAG 编排") : loading ? "正在读取引擎" : "引擎信息不可用"}
-          </span>
         </div>
       </div>
 
@@ -394,10 +362,7 @@ export const toChange = (deltaPct?: number | null): KPIChange | undefined => {
   return { value: 0, trend: "flat" };
 };
 
-/**
- * KPI 带只负责"几格并排"。哪四格由分支自己列：前两格两个引擎读的是同一批数，
- * 后两格分别是各自的主体与成功率，塞进同一个组件里用 null 区分等于把两套口径缝在一起
- */
+/** KPI 带只负责把几格并排，放哪几格由 AgentDashboard 列 */
 export const KpiBand = ({ items, className }: { items: KPICardProps[]; className?: string }) => (
     <div className={cn("grid gap-4", className)}>
       {items.map((item) => (
@@ -407,9 +372,7 @@ export const KpiBand = ({ items, className }: { items: KPICardProps[]; className
 );
 
 /**
- * 活跃用户与活跃会话：两个引擎读的是同一张表的同一列，口径也是同一句话，
- * 所以由这里给出，分支只在后面接自己那两格。
- * 消息数与新建会话不占格——它们是流量卡的标签页，在那里连带趋势一起读
+ * 活跃用户与活跃会话。消息数与新建会话不占格——它们是流量卡的标签页，在那里连带趋势一起读
  */
 export const baseKpiItems = (overview: DashboardOverview | null): KPICardProps[] => {
   const kpis = overview?.kpis;
@@ -437,43 +400,31 @@ export const baseKpiItems = (overview: DashboardOverview | null): KPICardProps[]
 // Traffic Overview Section
 // ==========================================================================
 
-/**
- * 序列 → 图表色调。「上周期」在全页只认一个 tone，具体画成底槽还是折线由图表按横轴坐标制自己定：
- * 按桶计数的流量卡给底槽，逐时刻取值的响应时间给折线。这里只管别让它跟主序列同色。
- * 空序列直接丢掉：它画不出东西，却会在图例里留一个说不出所以然的条目。
- * currentKind 只作用在当前周期上：参照物无论主序列画成什么，都还是那件压低了的背景
- */
-export const mapSeries = (
-    trend: DashboardTrends | null,
-    tone: TrendSeries["tone"],
-    currentKind: TrendSeries["kind"] = "line"
-): TrendSeries[] =>
-    (trend?.series ?? [])
-        .filter((item) => item.data.length > 0)
-        .map((item) =>
-            item.name === "上周期"
-                ? { name: item.name, data: item.data, tone: "reference" as const }
-                : { name: item.name, data: item.data, tone, kind: currentKind }
-        );
+/** 接口按「当前周期、上周期」下发两条序列，时间桶一一对应 */
+const toTrafficPoints = (trend: DashboardTrends | null): TrafficPoint[] => {
+  const [current, previous] = trend?.series ?? [];
+  return (current?.data ?? []).map(({ ts, value }, index) => ({
+    ts,
+    current: value,
+    previous: previous?.data[index]?.value ?? 0
+  }));
+};
 
 /**
  * 消息流量趋势：全页唯一的主图，三个标签页换的是同一张图的度量。
- * Agent 分支下发「当前周期 + 上周期」两条序列，Workflow 只有一条，两种形状都要能画。
+ * 接口下发「当前周期 + 上周期」两条序列。
  */
 export const TrafficCard = ({
                        trends,
                        overview,
                        timeWindow,
                        loading,
-                       plotFill,
                        className
                      }: {
   trends: DashboardTrendBundle;
   overview: DashboardOverview | null;
   timeWindow: DashboardTimeWindow;
   loading?: boolean;
-  /** 图区吃掉卡内剩余高，只有 Agent 分支给：那边这张卡就是分栏的高度本身 */
-  plotFill?: boolean;
   className?: string;
 }) => {
   const [metric, setMetric] = useState<TrafficMetric>("messages");
@@ -485,36 +436,19 @@ export const TrafficCard = ({
     activeUsers: { trend: trends.activeUsers, kpi: kpis?.activeUsers, unit: "人", caption: "当前活跃用户数" }
   }[metric];
 
-  /*
-   * 当前周期画柱、上周期仍是线：这三个度量（消息数/新建会话数/活跃用户数）本来就是按桶计数的，
-   * 一根柱就是那一天（或那一小时）发生的量，高度可以直接互相比长短；折线在两点之间画出的那段斜坡
-   * 则暗示中间有过渡值，而这里并没有。参照物留在线上，两者形状不同，叠在一起也不会看成同一族
-   */
-  const series = useMemo(() => mapSeries(current.trend, "primary", "bar"), [current.trend]);
+  const points = useMemo(() => toTrafficPoints(current.trend), [current.trend]);
 
   const change = toChange(current.kpi?.deltaPct);
 
-  /*
-   * 三种状态（加载中 / 无数据 / 有图）共用这一个渲染，盒子高与是否跟着容器长由调用处给：
-   * 两个分支对图高的要求不同，但"哪三种状态、各画什么"是同一件事，抄两份就会各自漂
-   */
-  const renderPlot = (boxClass: string, fill: boolean) =>
+  const plot =
       loading ? (
-          <LoadingBlock className={boxClass} />
-      ) : series.length === 0 || current.kpi?.value === 0 ? (
-          <div className={cn("flex items-center justify-center text-sm text-[#98A2B3]", boxClass)}>
+          <LoadingBlock className="h-full" />
+      ) : points.length === 0 || current.kpi?.value === 0 ? (
+          <div className="flex h-full items-center justify-center text-sm text-[#98A2B3]">
             暂无流量数据
           </div>
       ) : (
-          <SimpleLineChart
-              series={series}
-              xAxisMode={timeWindow === "24h" ? "hour" : "date"}
-              height={140}
-              fillHeight={fill}
-              theme="light"
-              yAxisTickCount={4}
-              showLegend={false}
-          />
+          <TrafficChart points={points} hourly={timeWindow === "24h"} />
       );
 
   return (
@@ -581,7 +515,7 @@ export const TrafficCard = ({
             图例收进这一行的右端：读数行本来就有空位，而图内图例要在图上方再吃掉一行高。
             窗口与粒度不再重复——页头的分段器已经写了窗口，横轴自己就带着粒度
           */}
-          <ChartLegend series={series} className="pb-1.5" />
+          {points.length > 0 ? <TrafficLegend /> : null}
         </div>
 
         {/*
@@ -590,19 +524,11 @@ export const TrafficCard = ({
           会比 208 时矮——那是为一屏付的价。不开面积：柱本身就是填充，两层叠着会分不清哪块色是读数。
           三种状态取同一个盒子高，卡片高度不随数据有无跳动
         */}
-        {plotFill ? (
-            /*
-              Agent 分支：这张卡就是第二层分栏的高度本身，屏幕高过一屏时这个盒子吃掉余量
-              （上限在 globals.css 的 dashboard-split--trend），140 从写死的图高退化成盒子的下限
-            */
-            <div className="dashboard-traffic-plot">{renderPlot("h-full", true)}</div>
-        ) : (
-            /*
-              Workflow 分支：那一列的余量由列末的洞察卡吃，图不参与分配，
-              所以这边图高照旧写死 140——主图跟着屏幕长会把下面两张趋势图挤出首屏
-            */
-            renderPlot("h-[140px]", false)
-        )}
+        {/*
+          这张卡就是第二层分栏的高度本身，屏幕高过一屏时这个盒子吃掉余量
+          （上限在 globals.css 的 dashboard-split--trend），140 从写死的图高退化成盒子的下限
+        */}
+        <div className="dashboard-traffic-plot">{plot}</div>
       </DashCard>
   );
 };

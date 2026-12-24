@@ -17,14 +17,11 @@
 
 package com.nageoffer.ai.ragent.knowledge.sink;
 
-import cn.hutool.crypto.SecureUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.nageoffer.ai.ragent.core.chunk.model.EmbeddedChunk;
+import com.nageoffer.ai.ragent.core.ingest.EmbeddedChunk;
 import com.nageoffer.ai.ragent.core.ingest.DocumentRef;
 import com.nageoffer.ai.ragent.core.ingest.VectorTarget;
-import com.nageoffer.ai.ragent.core.ingest.sink.ChunkSink;
-import com.nageoffer.ai.ragent.framework.context.UserContext;
-import com.nageoffer.ai.ragent.infra.token.TokenCounterService;
+import com.nageoffer.ai.ragent.core.ingest.ChunkSink;
+import com.nageoffer.ai.ragent.knowledge.support.TokenCounter;
 import com.nageoffer.ai.ragent.knowledge.dao.entity.KnowledgeChunkDO;
 import com.nageoffer.ai.ragent.knowledge.dao.mapper.KnowledgeChunkMapper;
 import lombok.RequiredArgsConstructor;
@@ -32,7 +29,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -50,7 +46,6 @@ import java.util.List;
 public class RelationalChunkSink implements ChunkSink {
 
     private final KnowledgeChunkMapper chunkMapper;
-    private final TokenCounterService tokenCounterService;
 
     @Override
     public void replaceDocument(VectorTarget target, DocumentRef doc, List<EmbeddedChunk> chunks) {
@@ -58,7 +53,6 @@ public class RelationalChunkSink implements ChunkSink {
         if (chunks.isEmpty()) {
             return;
         }
-        String username = UserContext.getUsername();
         List<KnowledgeChunkDO> rows = new ArrayList<>(chunks.size());
         for (EmbeddedChunk chunk : chunks) {
             String content = chunk.content();
@@ -68,13 +62,10 @@ public class RelationalChunkSink implements ChunkSink {
                     .docId(doc.docId())
                     .chunkIndex(chunk.index())
                     .content(content)
-                    .contentHash(SecureUtil.sha256(content))
                     .charCount(content.length())
-                    .tokenCount(StringUtils.hasText(content) ? tokenCounterService.countTokens(content) : 0)
+                    .tokenCount(TokenCounter.count(content))
                     .embeddingText(chunk.embeddingText())
                     .enabled(1)
-                    .createdBy(username)
-                    .updatedBy(username)
                     .build());
         }
         chunkMapper.insert(rows);
@@ -83,7 +74,6 @@ public class RelationalChunkSink implements ChunkSink {
 
     @Override
     public void deleteDocument(VectorTarget target, DocumentRef doc) {
-        chunkMapper.delete(new LambdaQueryWrapper<KnowledgeChunkDO>()
-                .eq(KnowledgeChunkDO::getDocId, doc.docId()));
+        chunkMapper.physicalDeleteByDocId(doc.docId());
     }
 }

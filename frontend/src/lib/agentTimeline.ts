@@ -53,18 +53,12 @@ function hms(date: Date): string {
 }
 
 /** 本地时刻 HH:mm:ss 认不出的值给空串 由调用方决定要不要显示 */
-export function toHms(value?: string | null): string {
+function toHms(value?: string | null): string {
   return value ? hms(new Date(value)) : "";
 }
 
-// 块时刻两种历史形态都要认：新数据是 yyyy-MM-ddTHH:mm:ss 老数据只有 HH:mm:ss
-export function toBlockHms(value?: string | null): string {
-  if (!value) return "";
-  return /^\d{2}:\d{2}:\d{2}$/.test(value) ? value : toHms(value);
-}
-
 /** 服务端 epoch 毫秒转本地时刻 用来标批次与工具的执行起点 */
-export function epochHms(value?: number): string {
+function epochHms(value?: number): string {
   return value != null && Number.isFinite(value) ? hms(new Date(value)) : "";
 }
 
@@ -83,35 +77,17 @@ export function formatDuration(ms?: number): string {
   return `${Math.floor(secs / 60)}m${String(secs % 60).padStart(2, "0")}s`;
 }
 
-// 还开着的工具块才可能收到后续帧 终态块不再接管新事件
+// 还没落定的工具块
 function isOpenTool(block: AgentBlockUI): boolean {
   return block.kind === "tool" && (block.status === "pending" || block.status === "running");
 }
 
-/**
- * 这一帧该落在哪个块上：有 toolCallId 就按它配对 同名并行才不会串块
- * 只有端点不回 id 的旧数据才按名字回落 —— pending 帧是一次新调用的announcement 谁也不认领
- * 其余帧先开先闭 running 优先认还停在 pending 的那个 终态优先认已经在跑的那个
- * 降级后果：同名并行且都没有 id 时 两条结果可能张冠李戴 但调用次数与状态推进不会错
- */
+/** 这一帧该落在哪个块上：按 toolCallId 配对 同名并行才不会串块 */
 function matchToolIndex(blocks: AgentBlockUI[], payload: AgentToolProgress): number {
-  if (payload.toolCallId) {
-    for (let i = blocks.length - 1; i >= 0; i -= 1) {
-      const block = blocks[i];
-      if (block.kind === "tool" && block.toolCallId === payload.toolCallId) return i;
-    }
-    return -1;
+  for (let i = blocks.length - 1; i >= 0; i -= 1) {
+    if (blocks[i].kind === "tool" && blocks[i].toolCallId === payload.toolCallId) return i;
   }
-  if (payload.status === "pending") return -1;
-  const expect = payload.status === "running" ? "pending" : "running";
-  let fallback = -1;
-  for (let i = 0; i < blocks.length; i += 1) {
-    const block = blocks[i];
-    if (block.toolCallId || block.name !== payload.name || !isOpenTool(block)) continue;
-    if (block.status === expect) return i;
-    if (fallback < 0) fallback = i;
-  }
-  return fallback;
+  return -1;
 }
 
 /**
@@ -122,20 +98,19 @@ function matchToolIndex(blocks: AgentBlockUI[], payload: AgentToolProgress): num
 export function applyToolFrame(
   blocks: AgentBlockUI[],
   payload: AgentToolProgress,
-  ctx: { allocId: () => number; fallbackAt: string }
+  allocId: () => number
 ): AgentBlockUI[] {
   const next = [...blocks];
   const index = matchToolIndex(next, payload);
   const prev = index >= 0 ? next[index] : undefined;
   const merged: AgentBlockUI = {
     ...prev,
-    id: prev?.id ?? ctx.allocId(),
+    id: prev?.id ?? allocId(),
     kind: "tool",
-    // 服务端给了时刻就以它为准：旧接口缺少时刻时才使用到达时刻占位
-    at: toBlockHms(payload.at) || prev?.at || ctx.fallbackAt,
+    at: toHms(payload.at),
     name: payload.name,
     displayName: payload.displayName || payload.name,
-    toolCallId: payload.toolCallId ?? prev?.toolCallId,
+    toolCallId: payload.toolCallId,
     status: payload.status,
     // 结果只随终态帧来 pending / running 不许把已有结果清成空
     result: payload.result ?? prev?.result,
@@ -143,8 +118,7 @@ export function applyToolFrame(
     callIndex: payload.callIndex ?? prev?.callIndex,
     startedAt: payload.startedAt ?? prev?.startedAt,
     endedAt: payload.endedAt ?? prev?.endedAt,
-    durationMs: payload.durationMs ?? prev?.durationMs,
-    durationSource: payload.durationSource ?? prev?.durationSource
+    durationMs: payload.durationMs ?? prev?.durationMs
   };
   if (index >= 0) {
     next[index] = merged;
@@ -171,7 +145,7 @@ export function applyTextBlockSeal(
   next[index] = {
     ...next[index],
     // 时刻也换成服务端那份：本地时钟盖的章与库里差一秒 刷新后当场跳一下
-    at: toBlockHms(payload.at) || next[index].at,
+    at: toHms(payload.at) || next[index].at,
     startedAt: payload.startedAt ?? next[index].startedAt,
     endedAt: payload.endedAt ?? undefined,
     durationMs: payload.durationMs ?? undefined
@@ -220,17 +194,17 @@ export function applyConfirmStatus(
 
 /**
  * 落库块投影成时间线块：与 SSE 帧写的是同一组字段 刷新前后才是同一条记录
- * 老数据这些字段是空的 空就是不显示耗时 不拿到达时间补猜
+ * 没进过工具体的调用没有起止 空就是不显示耗时 不拿到达时间补猜
  */
 export function replayBlock(block: AgentBlock, id: number): AgentBlockUI {
   return {
     id,
     kind: block.kind,
-    at: toBlockHms(block.at),
+    at: toHms(block.at),
     text: block.text ?? undefined,
     name: block.name ?? undefined,
     displayName: block.displayName ?? undefined,
-    status: block.status ?? (block.kind === "tool" ? "done" : undefined),
+    status: block.status ?? undefined,
     result: block.result ?? undefined,
     toolCallId: block.toolCallId ?? undefined,
     calls: block.calls ?? undefined,
@@ -239,7 +213,6 @@ export function replayBlock(block: AgentBlock, id: number): AgentBlockUI {
     startedAt: block.startedAt ?? undefined,
     endedAt: block.endedAt ?? undefined,
     durationMs: block.durationMs ?? undefined,
-    durationSource: block.durationSource ?? undefined,
     open: false
   };
 }
@@ -248,7 +221,7 @@ export function replayBlock(block: AgentBlock, id: number): AgentBlockUI {
  * 确认卡按 toolCallId 认领本轮的工具块 逐项结局由卡片自己显示
  * 一轮可跨多条助手消息：待确认那条只有开了头的块 结果块在续跑那条 后者自然覆盖前者
  */
-export function claimByConfirm(turn: AgentTurn): Map<string, AgentBlockUI | undefined> {
+function claimByConfirm(turn: AgentTurn): Map<string, AgentBlockUI | undefined> {
   const blocks = turn.assistants.flatMap((assistant) => assistant.blocks ?? []);
   const claimed = new Map<string, AgentBlockUI | undefined>();
   for (const block of blocks) {
@@ -300,15 +273,7 @@ function byCallIndex(a: AgentBlockUI, b: AgentBlockUI): number {
  * 有工具开了工却没有终点 说明这批还没收口 此时只报起点不报耗时 不拿现有的最晚终点冒充整批
  * 这不是后端那个 tool_batch —— 那一段从 acting 入口起算 含权限判定与后处理 比包络长几十毫秒 两个数不该互相对账
  */
-function batchWindow(
-  group: AgentBlockUI[],
-  perTool: boolean
-): { startedAt?: number; durationMs?: number } {
-  if (!perTool) {
-    // 老数据整批共享同一份耗时 谁身上有就是这一批的
-    const head = group.find((item) => item.durationMs != null) ?? group[0];
-    return { startedAt: head.startedAt, durationMs: head.durationMs };
-  }
+function batchWindow(group: AgentBlockUI[]): { startedAt?: number; durationMs?: number } {
   const started = group.filter((item) => item.startedAt != null);
   if (started.length === 0) return {};
   const startedAt = Math.min(...started.map((item) => item.startedAt as number));
@@ -322,7 +287,6 @@ function batchWindow(
 /**
  * 批内已记录的执行区间有没有重叠：这是从起止读出来的事实 不是替后端猜的调度方式
  * 任一条没收口就不表态 断在半路的区间未知 说它并行或串行都是编
- * 老口径整批共用一份起止 读出来必然重叠 那不是并行的证据 调用方不该拿老数据问这个
  */
 function overlapped(group: AgentBlockUI[]): boolean | undefined {
   const spans = group.filter((item) => item.startedAt != null);
@@ -357,7 +321,6 @@ export function buildTimelineRows(turn: AgentTurn): TraceRow[] {
       Boolean(block.toolCallId) &&
       claimed.has(block.toolCallId as string));
   // 同批只要有一条要授权 整批就一起停下 卡里没有这条 它就只是随批等着 说它「待确认」是让用户去授权一件没人问他的事
-  // 认不出 toolCallId 的老数据不表态：证不出它不在卡里 就不能改口
   const batchWaiting = (block: AgentBlockUI) =>
     block.kind === "tool" &&
     block.status === "awaiting" &&
@@ -378,7 +341,7 @@ export function buildTimelineRows(turn: AgentTurn): TraceRow[] {
     const isStreaming = assistant.status === "streaming";
     // 最后一个块在流式中即活动轨迹 节点呼吸
     const activeId = isStreaming && blocks.length > 0 ? blocks[blocks.length - 1].id : null;
-    const pushBlockRow = (block: AgentBlockUI, durationMs?: number) => {
+    const pushBlockRow = (block: AgentBlockUI) => {
       rows.push({
         key: `b-${block.id}`,
         channel: block.kind,
@@ -393,8 +356,7 @@ export function buildTimelineRows(turn: AgentTurn): TraceRow[] {
             : undefined,
         batchWaiting: batchWaiting(block) || undefined,
         streaming: block.id === activeId,
-        // 文本块的耗时挂在自己身上 工具块那份由调用方按批次口径决定挂不挂
-        durationMs: block.kind === "tool" ? durationMs : block.durationMs
+        durationMs: block.durationMs
       });
     };
 
@@ -426,24 +388,19 @@ export function buildTimelineRows(turn: AgentTurn): TraceRow[] {
       i = j;
 
       const ordered = [...group].sort(byCallIndex);
-      // 口径认字段不认数据形状：这一批里只要有一条报了 tool 口径 整批就是逐条计时的新数据
-      const perTool = ordered.some((item) => item.durationSource === "tool");
       if (ordered.length > 1) {
-        const window = batchWindow(ordered, perTool);
+        const window = batchWindow(ordered);
         rows.push({
           key: `batch-${ordered[0].id}`,
           channel: "batch",
           ts: epochHms(window.startedAt),
           batchSize: ordered.length,
           // 行序按 callIndex 是模型声明的先后 并行那句得单独说 否则会被读成依次执行
-          parallel: perTool ? overlapped(ordered) : undefined,
+          parallel: overlapped(ordered),
           durationMs: window.durationMs
         });
       }
-      for (const item of ordered) {
-        // 老数据那个数量的是整批 逐行各挂一遍会被读成每条都跑了这么久 新数据量的就是自己 照挂
-        pushBlockRow(item, perTool || ordered.length === 1 ? item.durationMs : undefined);
-      }
+      ordered.forEach(pushBlockRow);
     }
 
     if (isStreaming && blocks.length === 0) {

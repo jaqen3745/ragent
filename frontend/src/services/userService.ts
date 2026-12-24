@@ -1,4 +1,4 @@
-import { api } from "@/services/api";
+import { api, type PageResult } from "@/services/api";
 
 export interface UserItem {
   id: string;
@@ -7,14 +7,6 @@ export interface UserItem {
   avatar?: string | null;
   createTime?: string | null;
   updateTime?: string | null;
-}
-
-export interface PageResult<T> {
-  records: T[];
-  total: number;
-  size: number;
-  current: number;
-  pages: number;
 }
 
 export interface UserCreatePayload {
@@ -41,13 +33,13 @@ export async function getUsersPage(
   size = 10,
   keyword?: string
 ): Promise<PageResult<UserItem>> {
-  return api.get<PageResult<UserItem>, PageResult<UserItem>>("/users", {
+  return api.get<PageResult<UserItem>>("/users", {
     params: { current, size, keyword: keyword || undefined }
   });
 }
 
 export async function createUser(payload: UserCreatePayload): Promise<string> {
-  return api.post<string, string>("/users", payload);
+  return api.post<string>("/users", payload);
 }
 
 export async function updateUser(id: string, payload: UserUpdatePayload): Promise<void> {

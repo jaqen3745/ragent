@@ -19,12 +19,10 @@ package com.nageoffer.ai.ragent.rag.service.impl;
 
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.nageoffer.ai.ragent.audit.support.BizChangeLogContext;
-import com.nageoffer.ai.ragent.rag.config.OrchestrationProperties;
 import com.nageoffer.ai.ragent.rag.controller.vo.AgentPromptConfigVO;
-import com.nageoffer.ai.ragent.rag.core.prompt.AgentPromptCacheManager;
-import com.nageoffer.ai.ragent.rag.core.prompt.AgentPromptResolver;
 import com.nageoffer.ai.ragent.rag.core.prompt.AgentPromptSlot;
 import com.nageoffer.ai.ragent.rag.dao.entity.AgentProfileDO;
+import com.nageoffer.ai.ragent.rag.dao.entity.AgentPromptDO;
 import com.nageoffer.ai.ragent.rag.dao.mapper.AgentProfileMapper;
 import com.nageoffer.ai.ragent.rag.dao.mapper.AgentPromptMapper;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
@@ -33,9 +31,11 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-import java.util.Map;
+import java.util.Arrays;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -43,16 +43,14 @@ import static org.mockito.Mockito.when;
 class AgentProfileAdminServiceImplTest {
 
     private final AgentProfileMapper profileMapper = mock(AgentProfileMapper.class);
-    private final AgentPromptCacheManager cacheManager = mock(AgentPromptCacheManager.class);
-    private final AgentPromptResolver promptResolver = mock(AgentPromptResolver.class);
-    private final OrchestrationProperties orchestration = new OrchestrationProperties();
+    private final AgentPromptMapper promptMapper = mock(AgentPromptMapper.class);
     private final AgentProfileAdminServiceImpl service = new AgentProfileAdminServiceImpl(profileMapper,
-            mock(AgentPromptMapper.class), promptResolver, cacheManager,
-            orchestration, mock(BizChangeLogContext.class));
+            promptMapper, mock(BizChangeLogContext.class));
 
     @BeforeAll
     static void initLambdaCache() {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new Configuration(), ""), AgentProfileDO.class);
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new Configuration(), ""), AgentPromptDO.class);
     }
 
     /**
@@ -69,26 +67,23 @@ class AgentProfileAdminServiceImplTest {
         verify(profileMapper).updateById(written.capture());
         assertThat(written.getValue()).usingRecursiveComparison()
                 .isEqualTo(AgentProfileDO.builder().id("agent-b").active(1).build());
-        verify(cacheManager).clearCache();
     }
 
     /**
-     * Agent 下 KB_ANSWER 列出并标为不生效，原因里指明改哪两个槽位，已填内容照常可见
+     * 没填的槽位也要列出来，覆盖率只算填了的
      */
     @Test
-    void listsKbAnswerAsInactiveUnderAgent() {
+    void listsEverySlotAndCountsFilledOnes() {
         when(profileMapper.selectById("agent-b")).thenReturn(AgentProfileDO.builder().id("agent-b").builtin(0).build());
-        when(promptResolver.loadOwnPrompts("agent-b")).thenReturn(Map.of(AgentPromptSlot.KB_ANSWER.name(), "旧的合成要求"));
-        orchestration.setType("agent");
+        when(profileMapper.selectList(any())).thenReturn(List.of(AgentProfileDO.builder().id("agent-b").builtin(0).build()));
+        when(promptMapper.selectList(any())).thenReturn(List.of(
+                AgentPromptDO.builder().agentId("agent-b").slotKey("AGENT_MAIN").content("你是客服").build()));
 
         AgentPromptConfigVO config = service.loadPrompts("agent-b");
 
-        assertThat(config.getSlots()).hasSize(AgentPromptSlot.values().length);
-        AgentPromptConfigVO.Slot kbAnswer = config.getSlots().stream()
-                .filter(slot -> AgentPromptSlot.KB_ANSWER.name().equals(slot.getSlotKey()))
-                .findFirst().orElseThrow();
-        assertThat(kbAnswer.getEffective()).isFalse();
-        assertThat(kbAnswer.getInactiveReason()).contains("「知识库问答」", "「Agent人设」");
-        assertThat(kbAnswer.getContent()).isEqualTo("旧的合成要求");
+        assertThat(config.getSlots()).extracting(AgentPromptConfigVO.Slot::getSlotKey)
+                .containsExactly(Arrays.stream(AgentPromptSlot.values()).map(Enum::name).toArray(String[]::new));
+        assertThat(config.getSlots().get(0).getContent()).isEqualTo("你是客服");
+        assertThat(service.list().getAgents().get(0).getEffectiveSlots()).isEqualTo(1);
     }
 }

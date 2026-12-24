@@ -1,0 +1,58 @@
+"""样本文件，和把解析、分块结果写成 JSON 的办法。"""
+
+import hashlib
+from pathlib import Path
+from typing import Any
+
+from ragent_ingest.chunking import Budget, Chunk
+from ragent_ingest.parsers.blocks import (
+    Block,
+    CodeBlock,
+    Heading,
+    HtmlTable,
+    ListBlock,
+    Paragraph,
+    Picture,
+    Table,
+)
+
+ROOT = Path(__file__).resolve().parents[3]
+FIXTURES = ROOT / "agent-py/tests/fixtures/ingest"
+FILES = FIXTURES / "files"
+
+BUDGETS = {
+    "default": Budget(max_chars=1024, overlap_chars=128, rows_per_chunk=50),
+    "tight": Budget(max_chars=300, overlap_chars=60, rows_per_chunk=5),
+    "rows": Budget(max_chars=4000, overlap_chars=200, rows_per_chunk=5),
+    "strict": Budget(max_chars=512, overlap_chars=64, rows_per_chunk=20, tolerance_factor=1),
+    "whole": Budget(max_chars=-1, overlap_chars=0, rows_per_chunk=-1),
+}
+
+
+def block_dict(block: Block) -> dict[str, Any]:
+    match block:
+        case Heading():
+            return {"type": "HeadingBlock", "level": block.level, "text": block.text}
+        case Paragraph():
+            return {"type": "ParagraphBlock", "text": block.text}
+        case Table():
+            return {"type": "TableBlock", "headers": block.headers, "rows": block.rows}
+        case HtmlTable():
+            return {"type": "HtmlTableBlock", "html": block.html}
+        case Picture():
+            return {"type": "ImageBlock", "asset": {"publicUrl": block.url, "mime": block.mime}, "caption": block.caption,
+                    "altText": block.alt, "description": block.description}
+        case CodeBlock():
+            return {"type": "CodeBlock", "language": block.language, "code": block.code}
+        case ListBlock():
+            return {"type": "ListBlock", "ordered": block.ordered, "items": block.items}
+
+
+def chunk_dict(chunk: Chunk, source: str) -> dict[str, Any]:
+    return {"content": chunk.content, "embeddingText": chunk.embedding_text, "outline": list(chunk.outline),
+            "metadata": {**chunk.metadata, "source_file": source}}
+
+
+def digest(chunk: Chunk) -> str:
+    text = "\0".join([chunk.content, chunk.embedding_text, "\1".join(chunk.outline)])
+    return hashlib.sha256(text.encode()).hexdigest()[:12]

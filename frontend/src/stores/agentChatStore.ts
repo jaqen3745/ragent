@@ -23,16 +23,15 @@ import {
   renameAgentSession,
   stopAgentTask
 } from "@/services/agentService";
-import { buildQuery } from "@/utils/helpers";
 import { AgentServerError, createAgentStreamResponse } from "@/hooks/useAgentStream";
 import {
   applyConfirmStatus,
   applyTextBlockSeal,
   applyToolFrame,
   replayBlock,
-  settleToolBlocks,
-  toHms
+  settleToolBlocks
 } from "@/lib/agentTimeline";
+import { showError } from "@/utils/error";
 import { storage } from "@/utils/storage";
 
 interface AgentChatState {
@@ -254,8 +253,7 @@ export const useAgentChatStore = create<AgentChatState>((set, get) => {
         return {
           ...message,
           blocks,
-          content: kind === "answer" ? message.content + delta : message.content,
-          thinking: kind === "reasoning" ? `${message.thinking ?? ""}${delta}` : message.thinking
+          content: kind === "answer" ? message.content + delta : message.content
         };
       });
       return { messages, streamOpenBlockId: nextOpenId };
@@ -325,7 +323,7 @@ export const useAgentChatStore = create<AgentChatState>((set, get) => {
         set((state) => ({
           frames: [
             ...(state.frames.length >= MAX_FRAMES ? state.frames.slice(1) : state.frames),
-            { id: ++frameSeq, ts: format(new Date(), "HH:mm:ss"), name: event, data: payload }
+            { id: ++frameSeq, ts: nowHms(), name: event, data: payload }
           ]
         }));
       },
@@ -391,7 +389,7 @@ export const useAgentChatStore = create<AgentChatState>((set, get) => {
             const sealed = sealOpenBlock([...(message.blocks ?? [])], state.streamOpenBlockId);
             return {
               ...message,
-              blocks: applyToolFrame(sealed, payload, { allocId: nextBlockId, fallbackAt: nowHms() })
+              blocks: applyToolFrame(sealed, payload, nextBlockId)
             };
           })
         }));
@@ -611,7 +609,7 @@ export const useAgentChatStore = create<AgentChatState>((set, get) => {
           .filter((session) => state.conversationStates[session.id]?.isStreaming)
           .reduce<AgentSession[]>((result, session) => upsertSession(result, session), sessions) }));
       } catch (error) {
-        if (epoch === accountEpoch) toast.error((error as Error).message || "加载会话失败");
+        if (epoch === accountEpoch) showError(error, "加载会话失败");
       } finally {
         if (epoch === accountEpoch) set({ isLoadingSessions: false, sessionsLoaded: true });
       }
@@ -631,37 +629,14 @@ export const useAgentChatStore = create<AgentChatState>((set, get) => {
         if (epoch !== accountEpoch || getConversation().isStreaming) return;
         const mapped: AgentMessage[] = data.map((item) => {
           const isAssistant = item.role === "assistant";
-          let blocks: AgentBlockUI[] | undefined;
-          if (isAssistant) {
-            if (Array.isArray(item.blocks) && item.blocks.length > 0) {
-              // 与流式同一组字段
-              blocks = item.blocks.map((block) => replayBlock(block, nextBlockId()));
-            } else {
-              // 旧数据无块结构 由持久化字段合成
-              const at = toHms(item.createTime);
-              blocks = [];
-              if (item.thinkingContent) {
-                blocks.push({
-                  id: nextBlockId(),
-                  kind: "reasoning",
-                  at,
-                  text: item.thinkingContent,
-                  open: false
-                });
-              }
-              if (item.content) {
-                blocks.push({ id: nextBlockId(), kind: "answer", at, text: item.content });
-              }
-            }
-          }
           return {
             id: String(item.id),
             role: isAssistant ? ("assistant" as const) : ("user" as const),
             content: item.content,
-            thinking: item.thinkingContent || undefined,
-            blocks,
+            // 与流式同一组字段；模型什么都没输出时没有块
+            blocks: isAssistant ? (item.blocks ?? []).map((block) => replayBlock(block, nextBlockId())) : undefined,
             createdAt: item.createTime,
-            // 服务端耗时 旧数据为空则不显示
+            // 服务端耗时
             elapsedMs: item.durationMs ?? undefined,
             status: "done" as const,
             messageStatus: item.messageStatus ?? "NORMAL"
@@ -679,7 +654,7 @@ export const useAgentChatStore = create<AgentChatState>((set, get) => {
         if (force) {
           throw error;
         }
-        toast.error((error as Error).message || "加载消息失败");
+        showError(error, "加载消息失败");
       } finally {
         if (epoch === accountEpoch) setConversation({ isLoading: false });
       }
@@ -691,7 +666,7 @@ export const useAgentChatStore = create<AgentChatState>((set, get) => {
         await renameAgentSession(sessionId, trimmed);
         get().updateSessionTitle(sessionId, trimmed);
       } catch (error) {
-        toast.error((error as Error).message || "重命名失败");
+        showError(error, "重命名失败");
       }
     },
     deleteSession: async (sessionId) => {
@@ -704,7 +679,7 @@ export const useAgentChatStore = create<AgentChatState>((set, get) => {
         }));
         toast.success("删除成功");
       } catch (error) {
-        toast.error((error as Error).message || "删除会话失败");
+        showError(error, "删除会话失败");
         throw error;
       }
     },
@@ -721,7 +696,7 @@ export const useAgentChatStore = create<AgentChatState>((set, get) => {
         }));
         toast.success(`已删除 ${sessionIds.length} 条会话`);
       } catch (error) {
-        toast.error((error as Error).message || "批量删除失败");
+        showError(error, "批量删除失败");
         throw error;
       }
     },
@@ -785,12 +760,10 @@ export const useAgentChatStore = create<AgentChatState>((set, get) => {
         ...streamStartPatch(assistantId)
       }));
 
+      const query = new URLSearchParams({ question: trimmed });
       const conversationId = get().currentSessionId;
-      const query = buildQuery({
-        question: trimmed,
-        conversationId: conversationId || undefined
-      });
-      const url = `${API_BASE_URL}/agent/v1/chat${query}`;
+      if (conversationId) query.set("conversationId", conversationId);
+      const url = `${API_BASE_URL}/agent/v1/chat?${query}`;
 
       await runStream({ url, assistantId, viewKey, countsTurn: true });
     },

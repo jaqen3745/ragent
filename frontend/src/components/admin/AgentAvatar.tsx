@@ -14,7 +14,7 @@ import {
 
 import { cn } from "@/lib/utils";
 
-export interface AgentAvatarPreset {
+interface AgentAvatarPreset {
   key: string;
   Icon: LucideIcon;
   /** 底色渐变，与图标同表存放，避免颜色在 CSS、图标在 TS 两处对齐 */

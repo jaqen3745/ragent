@@ -37,7 +37,6 @@ public class IntentNodeTreeVO {
     private String parentCode;
     private String description;
     private String examples;
-    private String collectionName;
     private List<String> collectionNames;
     private Integer topK;
     private Integer kind;
@@ -58,11 +57,6 @@ public class IntentNodeTreeVO {
      * 短规则片段（可选）
      */
     private String promptSnippet;
-
-    /**
-     * 场景用的完整 Prompt 模板（可选）
-     */
-    private String promptTemplate;
 
     private List<IntentNodeTreeVO> children;
 }

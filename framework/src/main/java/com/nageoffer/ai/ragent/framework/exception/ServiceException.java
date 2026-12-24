@@ -17,11 +17,7 @@
 
 package com.nageoffer.ai.ragent.framework.exception;
 
-
 import com.nageoffer.ai.ragent.framework.errorcode.BaseErrorCode;
-import com.nageoffer.ai.ragent.framework.errorcode.IErrorCode;
-
-import java.util.Optional;
 
 /**
  * 服务端运行异常
@@ -30,26 +26,14 @@ import java.util.Optional;
 public class ServiceException extends AbstractException {
 
     public ServiceException(String message) {
-        this(message, null, BaseErrorCode.SERVICE_ERROR);
-    }
-
-    public ServiceException(IErrorCode errorCode) {
-        this(null, errorCode);
-    }
-
-    public ServiceException(String message, IErrorCode errorCode) {
-        this(message, null, errorCode);
-    }
-
-    public ServiceException(String message, Throwable throwable, IErrorCode errorCode) {
-        super(Optional.ofNullable(message).orElse(errorCode.message()), throwable, errorCode);
+        super(message, BaseErrorCode.SERVICE_ERROR);
     }
 
     @Override
     public String toString() {
         return "ServiceException{" +
-                "code='" + errorCode + "'," +
-                "message='" + errorMessage + "'" +
+                "code='" + getErrorCode() + "'," +
+                "message='" + getErrorMessage() + "'" +
                 '}';
     }
 }

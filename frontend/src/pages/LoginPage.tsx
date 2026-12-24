@@ -4,14 +4,12 @@ import { useNavigate } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Checkbox } from "@/components/ui/checkbox";
 import { useAuthStore } from "@/stores/authStore";
 
 export function LoginPage() {
   const navigate = useNavigate();
   const { login, isLoading } = useAuthStore();
   const [showPassword, setShowPassword] = React.useState(false);
-  const [remember, setRemember] = React.useState(true);
   const [form, setForm] = React.useState({ username: "admin", password: "admin" });
   const [error, setError] = React.useState<string | null>(null);
 
@@ -24,9 +22,6 @@ export function LoginPage() {
     }
     try {
       await login(form.username.trim(), form.password.trim());
-      if (!remember) {
-        // 如需仅在内存中保存登录态，可在此扩展。
-      }
       navigate("/chat");
     } catch (err) {
       setError((err as Error).message || "登录失败，请稍后重试。");
@@ -35,7 +30,7 @@ export function LoginPage() {
 
   return (
     <div className="relative flex min-h-screen items-center justify-center px-4">
-      <div className="absolute inset-0 bg-gradient-to-br from-slate-50 via-blue-50/50 to-blue-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-900" />
+      <div className="absolute inset-0 bg-gradient-to-br from-slate-50 via-blue-50/50 to-blue-100" />
       <div className="relative z-10 w-full max-w-md rounded-3xl border border-border/70 bg-background/80 p-8 shadow-soft backdrop-blur">
         <div className="mb-6">
           <p className="font-display text-2xl font-semibold">欢迎回来</p>
@@ -83,13 +78,7 @@ export function LoginPage() {
               </button>
             </div>
           </div>
-          <div className="flex items-center justify-between text-sm">
-            <label className="flex items-center gap-2 text-muted-foreground">
-              <Checkbox checked={remember} onCheckedChange={(value) => setRemember(Boolean(value))} />
-              记住我
-            </label>
-            <span className="text-xs text-muted-foreground">账号由管理员初始化</span>
-          </div>
+          <p className="text-xs text-muted-foreground">账号由管理员初始化</p>
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
           <Button type="submit" className="w-full" disabled={isLoading}>
             {isLoading ? "正在登录..." : "登录"}

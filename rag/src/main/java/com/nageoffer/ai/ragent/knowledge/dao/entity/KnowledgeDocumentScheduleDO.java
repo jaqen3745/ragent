@@ -102,16 +102,6 @@ public class KnowledgeDocumentScheduleDO {
      */
     private String lastContentHash;
 
-    /**
-     * 锁持有者
-     */
-    private String lockOwner;
-
-    /**
-     * 锁到期时间
-     */
-    private Date lockUntil;
-
     @TableField(fill = FieldFill.INSERT)
     private Date createTime;
 

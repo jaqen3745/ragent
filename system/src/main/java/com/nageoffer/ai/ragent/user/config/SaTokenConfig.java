@@ -42,11 +42,10 @@ public class SaTokenConfig implements WebMvcConfigurer {
     private final UserContextInterceptor userContextInterceptor;
 
     /**
-     * 拦截器全局顺序：登录(0) → 演示只读(10，由 RagentWebMvcConfiguration 注册) → 用户上下文(20)
+     * 拦截器全局顺序：先查登录，再取用户
      */
-    public static final int ORDER_LOGIN = 0;
-    public static final int ORDER_DEMO_MODE = 10;
-    public static final int ORDER_USER_CONTEXT = 20;
+    private static final int ORDER_LOGIN = 0;
+    private static final int ORDER_USER_CONTEXT = 1;
 
     /**
      * 添加拦截器配置

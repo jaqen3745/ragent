@@ -17,25 +17,23 @@
 
 package com.nageoffer.ai.ragent.framework.exception;
 
-import com.nageoffer.ai.ragent.framework.errorcode.IErrorCode;
+import com.nageoffer.ai.ragent.framework.errorcode.BaseErrorCode;
 import lombok.Getter;
 import org.springframework.util.StringUtils;
 
-import java.util.Optional;
-
 /**
- * 抽象项目中三类异常体系，客户端异常、服务端异常以及远程服务调用异常
+ * 业务异常的父类：客户端异常、服务端异常
  */
 @Getter
 public abstract class AbstractException extends RuntimeException {
 
-    public final String errorCode;
+    private final String errorCode;
 
-    public final String errorMessage;
+    private final String errorMessage;
 
-    public AbstractException(String message, Throwable throwable, IErrorCode errorCode) {
-        super(message, throwable);
+    protected AbstractException(String message, BaseErrorCode errorCode) {
+        super(message);
         this.errorCode = errorCode.code();
-        this.errorMessage = Optional.ofNullable(StringUtils.hasLength(message) ? message : null).orElse(errorCode.message());
+        this.errorMessage = StringUtils.hasLength(message) ? message : errorCode.message();
     }
 }

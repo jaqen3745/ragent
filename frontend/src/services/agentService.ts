@@ -12,8 +12,7 @@ export interface AgentMessageVO {
   id: number | string;
   role: string;
   content: string;
-  thinkingContent?: string | null;
-  // 旧数据为 null 由前端按持久化字段合成
+  // 模型什么都没输出时为 null
   blocks?: AgentBlock[] | null;
   messageStatus?: AgentPersistedMessageStatus | null;
   // 服务端耗时 assistant 才有
@@ -22,31 +21,31 @@ export interface AgentMessageVO {
 }
 
 export async function listAgentSessions() {
-  return api.get<AgentConversationVO[], AgentConversationVO[]>("/agent/v1/conversations");
+  return api.get<AgentConversationVO[]>("/agent/v1/conversations");
 }
 
 export async function listAgentMessages(conversationId: string) {
-  return api.get<AgentMessageVO[], AgentMessageVO[]>(
+  return api.get<AgentMessageVO[]>(
     `/agent/v1/conversations/${conversationId}/messages`
   );
 }
 
 export async function renameAgentSession(conversationId: string, title: string) {
-  return api.put<void>(`/agent/v1/conversations/${conversationId}/title`, { title });
+  return api.put(`/agent/v1/conversations/${conversationId}/title`, { title });
 }
 
 export async function deleteAgentSession(conversationId: string) {
-  return api.delete<void>(`/agent/v1/conversations/${conversationId}`);
+  return api.delete(`/agent/v1/conversations/${conversationId}`);
 }
 
 export async function batchDeleteAgentSessions(conversationIds: string[]) {
-  return api.post<void>("/agent/v1/conversations/batch-delete", { ids: conversationIds });
+  return api.post("/agent/v1/conversations/batch-delete", { ids: conversationIds });
 }
 
 export async function getAgentMeta() {
-  return api.get<AgentEngineMeta, AgentEngineMeta>("/agent/v1/meta");
+  return api.get<AgentEngineMeta>("/agent/v1/meta");
 }
 
 export async function stopAgentTask(taskId: string) {
-  return api.post<void>(`/agent/v1/stop?taskId=${encodeURIComponent(taskId)}`);
+  return api.post(`/agent/v1/stop?taskId=${encodeURIComponent(taskId)}`);
 }

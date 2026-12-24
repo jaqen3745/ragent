@@ -64,14 +64,6 @@ public class IngestionPipelineController {
     }
 
     /**
-     * 获取单个数据摄入流水线详情
-     */
-    @GetMapping("/ingestion/pipelines/{id}")
-    public Result<IngestionPipelineVO> get(@PathVariable String id) {
-        return Results.success(pipelineService.get(id));
-    }
-
-    /**
      * 分页查询数据摄入流水线
      */
     @GetMapping("/ingestion/pipelines")

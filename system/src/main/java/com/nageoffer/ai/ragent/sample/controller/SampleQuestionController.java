@@ -67,14 +67,6 @@ public class SampleQuestionController {
     }
 
     /**
-     * 查询示例问题详情
-     */
-    @GetMapping("/{id}")
-    public Result<SampleQuestionVO> queryById(@PathVariable String id) {
-        return Results.success(sampleQuestionService.queryById(id));
-    }
-
-    /**
      * 创建示例问题
      */
     @PostMapping

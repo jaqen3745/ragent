@@ -108,11 +108,6 @@ public enum DisplayType {
             Map.entry("image/svg+xml", SVG)
     );
 
-    /**
-     * 表格类判定：前后端共用这一份，不各自维护扩展名列表
-     */
-    private static final Set<DisplayType> TABULAR = Set.of(EXCEL, EXCEL_X, CSV);
-
     private final String code;
 
     DisplayType(String code) {
@@ -122,13 +117,6 @@ public enum DisplayType {
     @JsonValue
     public String getCode() {
         return code;
-    }
-
-    /**
-     * 是否表格类文件
-     */
-    public boolean isTabular() {
-        return TABULAR.contains(this);
     }
 
     /**

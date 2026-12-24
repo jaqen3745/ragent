@@ -1,0 +1,112 @@
+"""每次请求模型前后的处理。"""
+
+import dataclasses
+import logging
+from dataclasses import dataclass
+from typing import Any
+
+from pydantic_ai import RunContext
+from pydantic_ai.capabilities import AbstractCapability
+from pydantic_ai.messages import ModelMessage, ModelRequest, UserPromptPart
+from pydantic_ai.models import ModelRequestContext
+
+from ragent_agent.agent.deps import RunDeps
+from ragent_agent.agent.skills import Skill, locked_tools
+from ragent_agent.memory.compactor import Compactor
+from ragent_agent.memory.edit import render_memories
+from ragent_agent.memory.history import asks_something, count_chars, trim_tool_results
+from ragent_agent.memory.limits import MemoryLimits
+from ragent_agent.memory.service import MemoryService
+from ragent_agent.tracing import FINAL_ANSWER, mark_purpose
+
+log = logging.getLogger(__name__)
+
+_SUMMARIZE = (
+    "已经达到最大处理步数，不能再调用工具。请直接根据目前的结果回答用户：先给出已经查到或办好的，"
+    "再说明还有什么没有完成。"
+)
+_LIMIT_HINT = "已达到最大迭代次数，正在生成当前执行结果的总结"
+
+
+@dataclass
+class FitContext(AbstractCapability[RunDeps]):
+    """上下文太长时先压缩成摘要，压不了或还没到那么长就裁剪旧的检索结果。改的是会话历史本身。"""
+
+    compactor: Compactor
+    limits: MemoryLimits
+
+    async def process_history(self, ctx: RunContext[RunDeps], messages: list[ModelMessage]) -> list[ModelMessage]:
+        size = count_chars(messages)
+        if size <= self.limits.trim_above:
+            return messages
+        try:
+            # 只在新一轮开始时压缩，工具往返进行到一半不动
+            if self.limits.summary_enabled and size > self.limits.compact_above and asks_something(messages[-1]):
+                compacted = await self.compactor.compact(messages, ctx.deps.user_id, ctx.deps.conversation_id)
+                if compacted is not None:
+                    return compacted
+            return trim_tool_results(messages, self.limits.evictable)
+        except Exception:
+            log.exception("上下文整理失败，本次按原样发送, conversationId: %s", ctx.deps.conversation_id)
+            return messages
+
+
+@dataclass
+class RecallMemory(AbstractCapability[RunDeps]):
+    """把长期记忆放在人设之后、会话之前。只影响这一次请求，不进会话历史。"""
+
+    memory: MemoryService
+
+    async def before_model_request(
+        self, ctx: RunContext[RunDeps], request_context: ModelRequestContext
+    ) -> ModelRequestContext:
+        if ctx.deps.memories is None:
+            ctx.deps.memories = await self.memory.recall(ctx.deps.user_id)
+        if not ctx.deps.memories:
+            return request_context
+        block = ModelRequest([UserPromptPart(render_memories(ctx.deps.memories))])
+        return dataclasses.replace(request_context, messages=[block, *request_context.messages])
+
+
+@dataclass
+class HideLockedTools(AbstractCapability[RunDeps]):
+    """没解锁的工具只从发给模型的清单里去掉。执行层仍然认得它，模型硬调时能得到“尚未解锁”的提示。
+
+    必须用 prepare_model_request。放在 before_model_request 里，框架会认为工具清单变了，
+    往会话历史里写一条“以下工具现在可用”，还会改写系统提示词。
+    """
+
+    skills: list[Skill]
+
+    async def prepare_model_request(
+        self, ctx: RunContext[RunDeps], request_context: ModelRequestContext
+    ) -> ModelRequestContext:
+        ctx.deps.locked = locked_tools(self.skills, ctx.messages)
+        return _without_tools(request_context, ctx.deps.locked) if ctx.deps.locked else request_context
+
+
+@dataclass
+class IterationLimit(AbstractCapability[RunDeps]):
+    """步数用完后再给一次机会，不带工具，让模型总结收尾。"""
+
+    max_iters: int
+
+    async def before_model_request(
+        self, ctx: RunContext[RunDeps], request_context: ModelRequestContext
+    ) -> ModelRequestContext:
+        if ctx.run_step <= self.max_iters:
+            return request_context
+        mark_purpose(FINAL_ANSWER)
+        ctx.deps.notify("hint", {"code": "MAX_ITERATIONS", "text": _LIMIT_HINT})
+        final = _without_tools(request_context, None)
+        # 换成新列表，只影响这一次请求，不进会话历史
+        return dataclasses.replace(final, messages=[*final.messages, ModelRequest([UserPromptPart(_SUMMARIZE)])])
+
+
+def _without_tools(context: ModelRequestContext, names: frozenset[str] | None) -> Any:
+    """names 为 None 表示全部去掉。"""
+    parameters = context.model_request_parameters
+    kept = [tool for tool in parameters.function_tools if names is not None and tool.name not in names]
+    return dataclasses.replace(
+        context, model_request_parameters=dataclasses.replace(parameters, function_tools=kept)
+    )

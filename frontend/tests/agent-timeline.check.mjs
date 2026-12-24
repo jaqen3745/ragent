@@ -1,7 +1,7 @@
 /**
  * 时间线投影层的可复现验证：node tests/agent-timeline.check.mjs
  * 仓库没有前端单测框架 本轮不引入 —— 直接编出 src/lib/agentTimeline.ts 再按真实场景断言
- * 覆盖：单工具 / 同名并行 / 耗时不同的并行 / 批未收口 / 确认后续跑 / 拒绝 / 中断 / 刷新回放 / 两代口径兼容
+ * 覆盖：单工具 / 同名并行 / 耗时不同的并行 / 批未收口 / 确认后续跑 / 拒绝 / 中断 / 刷新回放
  * 以及时刻语义（工具行取执行起点）/ running 阶段无起点 / 并行标注 / 耗时刻度
  */
 import assert from "node:assert/strict";
@@ -27,11 +27,11 @@ const {
 } = await import(resolve(outDir, "lib/agentTimeline.js"));
 
 let seq = 0;
-const ctx = { allocId: () => (seq += 1), fallbackAt: "09:41:00" };
+const allocId = () => (seq += 1);
 // 一条调用的三帧 与 AgentStreamEventBridge 发出的生产帧同形 帧上有什么字段以那边为准：
 // pending 是模型声明这次调用 块此刻建起 所以带声明时刻与序号 没有批也没有起止
 // running 是框架把它排进执行队列 归了批 但工具体还没开工 起止仍然是空的
-// 终态才由 applyExecutionTimes 从事实源补上起止与耗时 durationSource=tool 只随耗时一起来
+// 终态才由 applyExecutionTimes 从事实源补上起止与耗时
 const T0 = 1767229264000;
 const DECLARED_AT = "2026-01-01T09:41:02";
 const hmsOf = (epochMs) => new Date(epochMs).toTimeString().slice(0, 8);
@@ -57,12 +57,11 @@ const settled = (id, name, batch, index, startedAt, ms, extra = {}) => ({
   startedAt,
   endedAt: startedAt + ms,
   durationMs: ms,
-  durationSource: "tool",
   ...extra
 });
 
 const feed = (frames, blocks = []) =>
-  frames.reduce((acc, frame) => applyToolFrame(acc, frame, ctx), blocks);
+  frames.reduce((acc, frame) => applyToolFrame(acc, frame, allocId), blocks);
 const turnOf = (...assistants) => ({
   id: "t",
   index: 1,
@@ -180,36 +179,6 @@ test("批没收口：有工具开了工却没有终点 批头只报起点不报�
   );
 });
 
-test("老数据多工具批：整批共享那一份耗时 只挂批头 逐行不显示", () => {
-  // 没有 durationSource 的块一律按老口径读：那个数量的是整批 不是某一条
-  const legacy = [0, 1].map((index) =>
-    replayBlock(
-      {
-        kind: "tool",
-        at: "2026-01-01T09:41:04",
-        name: `tool_${index}`,
-        displayName: `tool_${index}`,
-        status: "done",
-        result: "[…]",
-        toolCallId: `old-${index}`,
-        batchId: "r7-0",
-        callIndex: index,
-        startedAt: T0,
-        endedAt: T0 + 1500,
-        durationMs: 1500
-      },
-      700 + index
-    )
-  );
-
-  const rows = buildTimelineRows(turnOf(legacy));
-  assert.equal(batchRows(rows)[0].durationMs, 1500, "老口径下这个数本就是整批的");
-  assert.ok(
-    toolRows(rows).every((row) => row.durationMs == null),
-    "老数据逐行挂一遍会被读成每条都跑了这么久"
-  );
-});
-
 test("确认后续跑：同一个 toolCallId 只成一行 且落在确认卡之后", () => {
   const confirm = {
     id: 100,
@@ -297,7 +266,7 @@ test("兼容同一次调用存在多个拒绝记录：由确认卡展示最新�
   const denied = applyToolFrame(
     [],
     { toolCallId: "c8", name: "submit_leave", displayName: "提交请假单", status: "denied" },
-    ctx
+    allocId
   );
 
   const rows = buildTimelineRows(turnOf([...original, confirm], denied));
@@ -403,8 +372,7 @@ test("刷新回放：落库块投影出的行与流式那条一模一样", () =>
     callIndex: block.callIndex,
     startedAt: block.startedAt,
     endedAt: block.endedAt,
-    durationMs: block.durationMs,
-    durationSource: block.durationSource
+    durationMs: block.durationMs
   }));
   let rid = 900;
   const replayed = persisted.map((block) => replayBlock(block, (rid += 1)));
@@ -417,9 +385,7 @@ test("刷新回放：落库块投影出的行与流式那条一模一样", () =>
       batchSize,
       durationMs,
       status: block?.status,
-      toolCallId: block?.toolCallId,
-      // 口径丢了不会让哪一行消失 只会让批头与逐行的数悄悄换个含义 得跟着比
-      durationSource: block?.durationSource
+      toolCallId: block?.toolCallId
     }));
   assert.deepEqual(
     shape(buildTimelineRows(turnOf(replayed))),
@@ -514,52 +480,19 @@ test("封口帧认不到主人就丢掉：无主的起止不许挂到别的块�
   assert.equal(twice[0].durationMs, 100, "收口过的块不许被第二帧改写");
 });
 
-test("旧数据：没有批次与计时就不显示耗时 更不拿到达时间补猜", () => {
-  const legacy = [
-    { kind: "tool", at: "09:41:04", name: "search_knowledge", displayName: "知识库检索", status: "done", result: "[…]" },
-    { kind: "tool", at: "09:41:06", name: "search_knowledge", displayName: "知识库检索", status: "done", result: "[…]" }
+test("没有批次与计时就不显示耗时 更不拿到达时间补猜", () => {
+  const untimed = [
+    { kind: "tool", at: "2026-01-01T09:41:04", toolCallId: "u1", name: "search_knowledge", displayName: "知识库检索", status: "interrupted" },
+    { kind: "tool", at: "2026-01-01T09:41:06", toolCallId: "u2", name: "search_knowledge", displayName: "知识库检索", status: "interrupted" }
   ].map((block, i) => replayBlock(block, 800 + i));
-  assert.equal(legacy[0].at, "09:41:04", "老数据只有 HH:mm:ss 也要认");
-  assert.equal(legacy[0].batchId, undefined);
 
-  const rows = buildTimelineRows(turnOf(legacy));
+  const rows = buildTimelineRows(turnOf(untimed));
   assert.equal(batchRows(rows).length, 0, "没有 batchId 就不许归批");
   assert.ok(
     toolRows(rows).every((row) => row.durationMs == null),
     "缺时间宁可不显示"
   );
-  assert.equal(toolRows(rows).length, 2, "两次调用两行 同名同结果也不折叠");
-});
-
-test("旧端点：帧不带 toolCallId 时按名字回落 调用次数与状态推进不出错", () => {
-  const noId = (name, status, extra = {}) => ({ name, displayName: name, status, ...extra });
-  const n = (status, extra) => noId("search_knowledge", status, extra);
-  // 逐段看状态推进：并成一行的错法只在中途露相 只验终局会被两条尾帧盖过去
-  const announced = feed([n("pending"), n("pending")]);
-  assert.deepEqual(
-    announced.map((block) => block.status),
-    ["pending", "pending"],
-    "两次 pending 就是两次调用 不许并成一行"
-  );
-  const started = feed([n("running"), n("running")], announced);
-  assert.deepEqual(
-    started.map((block) => block.status),
-    ["running", "running"],
-    "两帧 running 要各推一个 不能把同一个推两遍"
-  );
-  const blocks = feed(
-    [n("done", { result: "one", ok: true }), n("done", { result: "two", ok: true })],
-    started
-  );
-  assert.deepEqual(
-    blocks.map((block) => block.status),
-    ["done", "done"]
-  );
-  assert.deepEqual(
-    blocks.map((block) => block.result),
-    ["one", "two"],
-    "先开先闭：无 id 时只能按开始顺序对 结果对调是已知降级"
-  );
+  assert.equal(toolRows(rows).length, 2, "两次调用两行 同名也不折叠");
 });
 
 test("工具行时刻取执行起点：与批头同一根轴 不再早于批头 没跑过的才退回声明时刻", () => {
@@ -605,7 +538,7 @@ test("工具行时刻取执行起点：与批头同一根轴 不再早于批头 
       status: "denied",
       at: DECLARED_AT
     },
-    ctx
+    allocId
   );
   assert.equal(toolRows(buildTimelineRows(turnOf(denied)))[0].ts, "09:41:02");
 });
@@ -645,26 +578,6 @@ test("并行标注：已记录的执行区间有重叠才标并行 首尾相接�
     settled("c2", "leave_query", "r10-1", 1, T0 + 100, 100)
   ]);
   assert.equal(batchRows(buildTimelineRows(turnOf(serial)))[0].parallel, false);
-
-  // 老口径整批共享一份起止 读出来必然重叠 但那不是并行的证据
-  const legacy = [0, 1].map((index) =>
-    replayBlock(
-      {
-        kind: "tool",
-        at: DECLARED_AT,
-        name: `t${index}`,
-        status: "done",
-        toolCallId: `l${index}`,
-        batchId: "r10-2",
-        callIndex: index,
-        startedAt: T0,
-        endedAt: T0 + 1500,
-        durationMs: 1500
-      },
-      600 + index
-    )
-  );
-  assert.equal(batchRows(buildTimelineRows(turnOf(legacy)))[0].parallel, undefined);
 
   const open = settleToolBlocks(
     feed([

@@ -1,12 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { format } from "date-fns";
 import {
   Boxes,
-  Check,
-  Copy,
   Database,
   Eye,
   FileText,
-  ListChecks,
   MessagesSquare,
   Network,
   Orbit,
@@ -22,67 +20,63 @@ import {
 } from "lucide-react";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { oneLight } from "react-syntax-highlighter/dist/esm/styles/prism";
-import { toast } from "sonner";
 
+import { FILTER_CONTROL_CLASS, ListState, PageHeader, Pagination } from "@/components/admin/ListPage";
+import { CopyButton } from "@/components/common/CopyButton";
+import { OptionSelect } from "@/components/common/OptionSelect";
 import { RelativeTime } from "@/components/RelativeTime";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow
-} from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { usePagedList } from "@/hooks/usePagedList";
 import { cn } from "@/lib/utils";
 import {
   getBizChangeLog,
   getBizChangeLogsPage,
-  type BizChangeLog,
-  type PageResult
+  type BizChangeLog
 } from "@/services/bizChangeLogService";
-import { getErrorMessage } from "@/utils/error";
+import { showError } from "@/utils/error";
+import { formatBytes } from "@/utils/format";
 
-const PAGE_SIZE_OPTIONS = [10, 20, 50];
-const ALL_VALUE = "__all__";
+const ALL = "__all__";
 
-const FILTER_SELECT_TRIGGER_CLASS =
-  "h-10 border-slate-200 text-sm focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 focus-visible:ring-offset-0 data-[state=open]:border-slate-200 data-[state=open]:ring-0";
-const FILTER_INPUT_CLASS = "h-10 border-slate-200 text-sm focus-visible:border-slate-200 focus-visible:ring-0 focus-visible:ring-offset-0";
-
-const pad2 = (value: number) => String(value).padStart(2, "0");
-
-const toDateInput = (date: Date) => `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
-
-// 默认查询最近一个月的数据
-const defaultDateRange = () => {
-  const end = new Date();
+/** 默认查最近一个月 */
+const defaultFilters = () => {
   const begin = new Date();
   begin.setMonth(begin.getMonth() - 1);
-  return { beginTime: toDateInput(begin), endTime: toDateInput(end) };
+  return {
+    bizType: ALL,
+    operationType: ALL,
+    success: ALL,
+    bizId: "",
+    operatorName: "",
+    beginDate: format(begin, "yyyy-MM-dd"),
+    endDate: format(new Date(), "yyyy-MM-dd")
+  };
 };
 
-const createDefaultFilters = () => ({
-  bizType: "",
-  operationType: "",
-  success: "",
-  bizId: "",
-  operatorName: "",
-  ...defaultDateRange()
-});
+type Filters = ReturnType<typeof defaultFilters>;
 
-const SUCCESS_OPTIONS = [
+const fetchPage = (current: number, size: number, filters: Filters) => {
+  const picked = (value: string) => (value === ALL ? undefined : value);
+  return getBizChangeLogsPage({
+    current,
+    size,
+    bizType: picked(filters.bizType),
+    operationType: picked(filters.operationType),
+    success: picked(filters.success),
+    bizId: filters.bizId.trim() || undefined,
+    operatorName: filters.operatorName.trim() || undefined,
+    beginTime: filters.beginDate ? `${filters.beginDate} 00:00:00` : undefined,
+    endTime: filters.endDate ? `${filters.endDate} 23:59:59` : undefined
+  });
+};
+
+const SUCCESS_FILTERS = [
+  { value: ALL, label: "全部结果" },
   { value: "true", label: "成功" },
   { value: "false", label: "失败" }
 ];
@@ -94,7 +88,6 @@ const BIZ_TYPE_OPTIONS = [
   { value: "KNOWLEDGE_DOCUMENT", label: "文档" },
   { value: "KNOWLEDGE_CHUNK", label: "文档分块" },
   { value: "INGESTION_PIPELINE", label: "数据通道" },
-  { value: "INGESTION_TASK", label: "采集任务" },
   { value: "INTENT_TREE", label: "意图树" },
   { value: "QUERY_TERM_MAPPING", label: "关键词映射" },
   { value: "SAMPLE_QUESTION", label: "示例问题" },
@@ -110,7 +103,17 @@ const OPERATION_OPTIONS = [
   { value: "RUN", label: "执行" }
 ];
 
-type DetailTab = "diff" | "before" | "after" | "context";
+const BIZ_TYPE_FILTERS = [{ value: ALL, label: "全部业务" }, ...BIZ_TYPE_OPTIONS];
+const OPERATION_FILTERS = [{ value: ALL, label: "全部操作" }, ...OPERATION_OPTIONS];
+
+const DETAIL_TABS = [
+  { key: "diff", label: "差异" },
+  { key: "before", label: "变更前" },
+  { key: "after", label: "变更后" },
+  { key: "context", label: "上下文" }
+] as const;
+
+type DetailTab = (typeof DETAIL_TABS)[number]["key"];
 
 type DiffItem = {
   field?: string;
@@ -121,6 +124,8 @@ type DiffItem = {
 const labelOf = (options: { value: string; label: string }[], value?: string | null) => {
   return options.find((item) => item.value === value)?.label || value || "-";
 };
+
+const operatorOf = (log: BizChangeLog) => log.operatorName || log.operatorId || "-";
 
 const parseJson = (value?: string | null): unknown => {
   if (!value) return null;
@@ -141,7 +146,6 @@ const BIZ_TYPE_META: Record<string, { icon: LucideIcon; className: string }> = {
   KNOWLEDGE_DOCUMENT: { icon: FileText, className: "bg-[#f0f5ff] text-[#2F54EB]" },
   KNOWLEDGE_CHUNK: { icon: Boxes, className: "bg-[#e6fffb] text-[#13C2C2]" },
   INGESTION_PIPELINE: { icon: Workflow, className: "bg-[#fff7e6] text-[#FA8C16]" },
-  INGESTION_TASK: { icon: ListChecks, className: "bg-[#fffbe6] text-[#D48806]" },
   INTENT_TREE: { icon: Network, className: "bg-[#f9f0ff] text-[#722ED1]" },
   QUERY_TERM_MAPPING: { icon: Tags, className: "bg-[#fff0f6] text-[#EB2F96]" },
   SAMPLE_QUESTION: { icon: MessagesSquare, className: "bg-[#f6ffed] text-[#52C41A]" },
@@ -273,15 +277,11 @@ function JsonView({ data }: { data: unknown }) {
   );
 }
 
-function ChangeDiffTable({ detail }: { detail: BizChangeLog | null }) {
+function ChangeDiffTable({ detail }: { detail: BizChangeLog }) {
   const diffItems = useMemo(() => {
-    const parsed = parseJson(detail?.changeDiff) as DiffItem[] | null;
+    const parsed = parseJson(detail.changeDiff) as DiffItem[] | null;
     return Array.isArray(parsed) ? parsed : [];
-  }, [detail?.changeDiff]);
-
-  if (!detail) {
-    return <div className="py-8 text-center text-sm text-slate-500">请选择一条日志</div>;
-  }
+  }, [detail.changeDiff]);
 
   if (diffItems.length === 0) {
     return <div className="py-8 text-center text-sm text-slate-500">没有字段差异</div>;
@@ -315,42 +315,6 @@ function ChangeDiffTable({ detail }: { detail: BizChangeLog | null }) {
   );
 }
 
-// 一键复制按钮，成功后短暂切换为对勾，风格对齐聊天区代码块的复制交互
-function CopyButton({ value, label = "复制" }: { value: string; label?: string }) {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      setCopied(false);
-    }
-  };
-
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      onClick={handleCopy}
-      title={label}
-      aria-label={label}
-      className="h-7 gap-1.5 px-2 text-xs text-slate-500 hover:text-slate-800"
-    >
-      {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-      {copied ? "已复制" : label}
-    </Button>
-  );
-}
-
-// 人类可读的字节体积
-const formatBytes = (bytes: number) => {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-};
-
 // 变更前/后快照渲染成可整段复制的原始 JSON：语法高亮 + 行号，方便复制出去协助排查
 function JsonCodeBlock({ value }: { value?: string | null }) {
   const text = useMemo(() => {
@@ -376,7 +340,7 @@ function JsonCodeBlock({ value }: { value?: string | null }) {
         <span className="font-mono text-[11px] font-medium text-slate-400">
           {"{}"} JSON · {lineCount} 行 · {formatBytes(byteSize)}
         </span>
-        <CopyButton value={text} />
+        <CopyButton value={text} label="复制" className="h-7 px-2 text-xs text-slate-500 hover:text-slate-800" />
       </div>
       <div className="max-h-[440px] overflow-auto">
         <SyntaxHighlighter
@@ -401,13 +365,12 @@ function JsonCodeBlock({ value }: { value?: string | null }) {
   );
 }
 
-function ContextPanel({ detail }: { detail: BizChangeLog | null }) {
-  if (!detail) return null;
+function ContextPanel({ detail }: { detail: BizChangeLog }) {
   const rows = [
     ["业务类型", labelOf(BIZ_TYPE_OPTIONS, detail.bizType)],
     ["业务 ID", detail.bizId],
     ["操作类型", labelOf(OPERATION_OPTIONS, detail.operationType)],
-    ["操作人", detail.operatorName || detail.operatorId || "-"],
+    ["操作人", operatorOf(detail)],
     ["角色", detail.operatorRole || "-"],
     ["IP", detail.ip || "-"],
     ["类名", detail.className || "-"],
@@ -427,182 +390,105 @@ function ContextPanel({ detail }: { detail: BizChangeLog | null }) {
 }
 
 export function BizChangeLogPage() {
-  const [pageNo, setPageNo] = useState(1);
-  const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0]);
-  const [pageData, setPageData] = useState<PageResult<BizChangeLog> | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const [detailOpen, setDetailOpen] = useState(false);
-  const [detail, setDetail] = useState<BizChangeLog | null>(null);
-  const [detailTab, setDetailTab] = useState<DetailTab>("diff");
-  const [filters, setFilters] = useState(createDefaultFilters);
-  const [query, setQuery] = useState(filters);
+  const [filters, setFilters] = useState(defaultFilters);
+  const [initialFilters] = useState(filters);
+  const list = usePagedList(fetchPage, initialFilters, "加载变更审计日志失败");
+  const [opened, setOpened] = useState<{ detail: BizChangeLog; tab: DetailTab } | null>(null);
+  const patch = (change: Partial<Filters>) => setFilters((prev) => ({ ...prev, ...change }));
+  const search = () => list.search(filters);
 
-  const records = pageData?.records || [];
-  const total = pageData?.total || 0;
-  const pages = pageData?.pages || 1;
-  const current = pageData?.current || pageNo;
-  const rangeStart = total === 0 ? 0 : (current - 1) * pageSize + 1;
-  const rangeEnd = total === 0 ? 0 : Math.min((current - 1) * pageSize + records.length, total);
-
-  const loadData = useCallback(async (currentPage = pageNo, nextQuery = query, size = pageSize) => {
+  const openDetail = async (id: string, tab: DetailTab) => {
     try {
-      setLoading(true);
-      const result = await getBizChangeLogsPage({
-        current: currentPage,
-        size,
-        bizType: nextQuery.bizType || undefined,
-        operationType: nextQuery.operationType || undefined,
-        success: nextQuery.success === "" ? undefined : nextQuery.success === "true",
-        bizId: nextQuery.bizId.trim() || undefined,
-        operatorName: nextQuery.operatorName.trim() || undefined,
-        beginTime: nextQuery.beginTime ? `${nextQuery.beginTime} 00:00:00` : undefined,
-        endTime: nextQuery.endTime ? `${nextQuery.endTime} 23:59:59` : undefined
-      });
-      setPageData(result);
+      setOpened({ detail: await getBizChangeLog(id), tab });
     } catch (error) {
-      toast.error(getErrorMessage(error, "加载变更审计日志失败"));
-      console.error(error);
-    } finally {
-      setLoading(false);
+      showError(error, "加载审计详情失败");
     }
-  }, [pageNo, pageSize, query]);
-
-  useEffect(() => {
-    loadData(pageNo, query, pageSize);
-  }, [loadData, pageNo, query, pageSize]);
-
-  const handleSearch = () => {
-    setPageNo(1);
-    setQuery({ ...filters });
   };
 
   const handleReset = () => {
-    const next = createDefaultFilters();
+    const next = defaultFilters();
     setFilters(next);
-    setPageNo(1);
-    setQuery(next);
-  };
-
-  const handleOpenDetail = async (id: string, initialTab: DetailTab = "diff") => {
-    setDetailOpen(true);
-    setDetailTab(initialTab);
-    setDetail(null);
-    try {
-      setDetailLoading(true);
-      setDetail(await getBizChangeLog(id));
-    } catch (error) {
-      toast.error(getErrorMessage(error, "加载审计详情失败"));
-      console.error(error);
-    } finally {
-      setDetailLoading(false);
-    }
+    list.search(next);
   };
 
   return (
     <div className="admin-page">
-      <div className="admin-page-header">
-        <div>
-          <h1 className="admin-page-title">变更审计</h1>
-          <p className="admin-page-subtitle">查看业务数据的新增、修改、删除、启用与禁用记录</p>
-        </div>
-      </div>
+      <PageHeader title="变更审计" subtitle="查看业务数据的新增、修改、删除、启用与禁用记录" />
 
-      <div className="rounded-xl border border-slate-200 bg-white p-3">
-        <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center">
-          <Select
-            value={filters.bizType || ALL_VALUE}
-            onValueChange={(value) => setFilters((prev) => ({ ...prev, bizType: value === ALL_VALUE ? "" : value }))}
-          >
-            <SelectTrigger aria-label="业务类型筛选" className={cn("w-[136px]", FILTER_SELECT_TRIGGER_CLASS)}>
-              <SelectValue placeholder="全部业务" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_VALUE}>全部业务</SelectItem>
-              {BIZ_TYPE_OPTIONS.map((item) => (
-                <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select
-            value={filters.operationType || ALL_VALUE}
-            onValueChange={(value) => setFilters((prev) => ({ ...prev, operationType: value === ALL_VALUE ? "" : value }))}
-          >
-            <SelectTrigger aria-label="操作类型筛选" className={cn("w-[120px]", FILTER_SELECT_TRIGGER_CLASS)}>
-              <SelectValue placeholder="全部操作" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_VALUE}>全部操作</SelectItem>
-              {OPERATION_OPTIONS.map((item) => (
-                <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select
-            value={filters.success || ALL_VALUE}
-            onValueChange={(value) => setFilters((prev) => ({ ...prev, success: value === ALL_VALUE ? "" : value }))}
-          >
-            <SelectTrigger aria-label="结果筛选" className={cn("w-[112px]", FILTER_SELECT_TRIGGER_CLASS)}>
-              <SelectValue placeholder="全部结果" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_VALUE}>全部结果</SelectItem>
-              {SUCCESS_OPTIONS.map((item) => (
-                <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Input
-            className={cn("w-[188px]", FILTER_INPUT_CLASS)}
-            value={filters.bizId}
-            onChange={(event) => setFilters((prev) => ({ ...prev, bizId: event.target.value }))}
-            onKeyDown={(event) => event.key === "Enter" && handleSearch()}
-            placeholder="业务 ID"
+      <form
+        className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 lg:flex-row lg:flex-wrap lg:items-center"
+        onSubmit={(event) => {
+          event.preventDefault();
+          search();
+        }}
+      >
+        <OptionSelect
+          aria-label="业务类型筛选"
+          value={filters.bizType}
+          options={BIZ_TYPE_FILTERS}
+          onChange={(bizType) => patch({ bizType })}
+          className={cn("w-[136px]", FILTER_CONTROL_CLASS)}
+        />
+        <OptionSelect
+          aria-label="操作类型筛选"
+          value={filters.operationType}
+          options={OPERATION_FILTERS}
+          onChange={(operationType) => patch({ operationType })}
+          className={cn("w-[120px]", FILTER_CONTROL_CLASS)}
+        />
+        <OptionSelect
+          aria-label="结果筛选"
+          value={filters.success}
+          options={SUCCESS_FILTERS}
+          onChange={(success) => patch({ success })}
+          className={cn("w-[112px]", FILTER_CONTROL_CLASS)}
+        />
+        <Input
+          className={cn("w-[188px]", FILTER_CONTROL_CLASS)}
+          value={filters.bizId}
+          onChange={(event) => patch({ bizId: event.target.value })}
+          placeholder="业务 ID"
+        />
+        <Input
+          className={cn("w-[144px]", FILTER_CONTROL_CLASS)}
+          value={filters.operatorName}
+          onChange={(event) => patch({ operatorName: event.target.value })}
+          placeholder="操作人"
+        />
+        <div className="flex h-10 items-center rounded-md border border-slate-200 bg-white px-2 transition-colors focus-within:border-slate-300">
+          <input
+            type="date"
+            aria-label="开始日期"
+            value={filters.beginDate}
+            max={filters.endDate || undefined}
+            onChange={(event) => patch({ beginDate: event.target.value })}
+            className="w-[116px] bg-transparent px-1 text-sm text-slate-600 focus:outline-none"
           />
-          <Input
-            className={cn("w-[144px]", FILTER_INPUT_CLASS)}
-            value={filters.operatorName}
-            onChange={(event) => setFilters((prev) => ({ ...prev, operatorName: event.target.value }))}
-            onKeyDown={(event) => event.key === "Enter" && handleSearch()}
-            placeholder="操作人"
+          <span className="px-0.5 text-slate-300">~</span>
+          <input
+            type="date"
+            aria-label="结束日期"
+            value={filters.endDate}
+            min={filters.beginDate || undefined}
+            onChange={(event) => patch({ endDate: event.target.value })}
+            className="w-[116px] bg-transparent px-1 text-sm text-slate-600 focus:outline-none"
           />
-          <div className="flex h-10 items-center rounded-md border border-slate-200 bg-white px-2 transition-colors focus-within:border-slate-300">
-            <input
-              type="date"
-              value={filters.beginTime}
-              max={filters.endTime || undefined}
-              onChange={(event) => setFilters((prev) => ({ ...prev, beginTime: event.target.value }))}
-              className="w-[116px] bg-transparent px-1 text-sm text-slate-600 focus:outline-none"
-            />
-            <span className="px-0.5 text-slate-300">~</span>
-            <input
-              type="date"
-              value={filters.endTime}
-              min={filters.beginTime || undefined}
-              onChange={(event) => setFilters((prev) => ({ ...prev, endTime: event.target.value }))}
-              className="w-[116px] bg-transparent px-1 text-sm text-slate-600 focus:outline-none"
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <Button className="admin-primary-gradient h-10 px-4" onClick={handleSearch}>
-              <Search className="mr-1.5 h-4 w-4" />
-              查询
-            </Button>
-            <Button variant="outline" className="h-10 border-slate-200 px-4" onClick={handleReset}>
-              重置
-            </Button>
-          </div>
         </div>
-      </div>
+        <div className="flex items-center gap-2">
+          <Button type="submit" className="admin-primary-gradient h-10 px-4">
+            <Search className="mr-1.5 h-4 w-4" />
+            查询
+          </Button>
+          <Button type="button" variant="outline" className="h-10 border-slate-200 px-4" onClick={handleReset}>
+            重置
+          </Button>
+        </div>
+      </form>
 
       <Card className="overflow-hidden">
         <CardContent className="pt-4">
-          {loading ? (
-            <div className="py-10 text-center text-sm text-muted-foreground">加载中...</div>
-          ) : records.length === 0 ? (
-            <div className="py-10 text-center text-sm text-muted-foreground">暂无变更审计日志</div>
-          ) : (
-            <Table className="min-w-[1300px] [&_th]:h-10 [&_th]:py-2 [&_td]:py-2">
+          <ListState loading={list.loading} empty={list.records.length === 0 && "暂无变更审计日志"}>
+            <Table className="min-w-[1300px] [&_td]:py-2 [&_th]:h-10 [&_th]:py-2">
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-[140px]">业务</TableHead>
@@ -612,17 +498,13 @@ export function BizChangeLogPage() {
                   <TableHead className="w-[140px]">操作人</TableHead>
                   <TableHead className="w-[90px]">结果</TableHead>
                   <TableHead className="w-[150px]">时间</TableHead>
-                  <TableHead className="sticky right-0 z-20 w-[168px] bg-[#F9FAFB] text-left shadow-[-1px_0_0_rgba(226,232,240,1)]">
-                    详情
-                  </TableHead>
+                  <TableHead className="sticky right-0 z-20 w-[168px] bg-[#F9FAFB] shadow-[-1px_0_0_rgba(226,232,240,1)]">详情</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {records.map((item) => (
+                {list.records.map((item) => (
                   <TableRow key={item.id} className="group text-[13px] hover:!bg-slate-50">
-                    <TableCell>
-                      <BizTypeCell bizType={item.bizType} />
-                    </TableCell>
+                    <TableCell><BizTypeCell bizType={item.bizType} /></TableCell>
                     <TableCell className="font-mono text-xs text-slate-600">{item.bizId}</TableCell>
                     <TableCell>
                       <Badge variant="outline" className={cn("font-medium", operationBadgeClass(item.operationType))}>
@@ -633,9 +515,7 @@ export function BizChangeLogPage() {
                       {item.actionDesc || "-"}
                     </TableCell>
                     <TableCell>
-                      <span className="block truncate text-slate-700" title={item.operatorName || item.operatorId || ""}>
-                        {item.operatorName || item.operatorId || "-"}
-                      </span>
+                      <span className="block truncate text-slate-700" title={operatorOf(item)}>{operatorOf(item)}</span>
                     </TableCell>
                     <TableCell>
                       <span className="inline-flex items-center gap-1.5">
@@ -643,17 +523,14 @@ export function BizChangeLogPage() {
                         <span className="text-slate-700">{item.success ? "成功" : "失败"}</span>
                       </span>
                     </TableCell>
-                    <TableCell>
-                      <RelativeTime value={item.createTime} />
-                    </TableCell>
+                    <TableCell><RelativeTime value={item.createTime} /></TableCell>
                     <TableCell className="sticky right-0 z-10 bg-white shadow-[-1px_0_0_rgba(226,232,240,1)] group-hover:bg-slate-50">
                       <div className="flex items-center gap-2">
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-8 px-2.5 text-xs"
                           title="查看变更差异"
-                          onClick={() => handleOpenDetail(item.id, "diff")}
+                          onClick={() => void openDetail(item.id, "diff")}
                         >
                           <Eye className="h-4 w-4" />
                           详情
@@ -661,9 +538,8 @@ export function BizChangeLogPage() {
                         <Button
                           size="sm"
                           variant="ghost"
-                          className="h-8 px-2.5 text-xs"
                           title="查看操作上下文"
-                          onClick={() => handleOpenDetail(item.id, "context")}
+                          onClick={() => void openDetail(item.id, "context")}
                         >
                           <ScrollText className="h-4 w-4" />
                           上下文
@@ -674,114 +550,60 @@ export function BizChangeLogPage() {
                 ))}
               </TableBody>
             </Table>
-          )}
+          </ListState>
         </CardContent>
       </Card>
 
-      {pageData && total > 0 ? (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500">
-          <span>
-            共 {total} 条，显示 {rangeStart}-{rangeEnd}
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
-            <span>每页</span>
-            <Select
-              value={String(pageSize)}
-              onValueChange={(value) => {
-                setPageSize(Number(value));
-                setPageNo(1);
-              }}
-            >
-              <SelectTrigger className="h-8 w-[92px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {PAGE_SIZE_OPTIONS.map((size) => (
-                  <SelectItem key={size} value={String(size)}>
-                    {size} 条
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button variant="outline" size="sm" onClick={() => setPageNo(1)} disabled={current <= 1}>
-              首页
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setPageNo((prev) => Math.max(1, prev - 1))}
-              disabled={current <= 1}
-            >
-              上一页
-            </Button>
-            <span>
-              {current} / {pages}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setPageNo((prev) => Math.min(pages || 1, prev + 1))}
-              disabled={current >= pages}
-            >
-              下一页
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => setPageNo(pages || 1)} disabled={current >= pages}>
-              末页
-            </Button>
-          </div>
-        </div>
-      ) : null}
+      {list.page?.total ? <Pagination page={list.page} onPageChange={list.setPageNo} onSizeChange={list.setPageSize} /> : null}
 
-      <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
-        <DialogContent className="max-w-[980px] max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-indigo-500" />
-              审计详情
-            </DialogTitle>
-            <DialogDescription>
-              {detail ? `${labelOf(BIZ_TYPE_OPTIONS, detail.bizType)} · ${detail.bizId}` : "加载变更快照"}
-            </DialogDescription>
-          </DialogHeader>
-          {detailLoading ? (
-            <div className="py-10 text-center text-sm text-slate-500">加载中...</div>
-          ) : (
-            <div className="space-y-4">
-              {detail && detail.success === false ? (
-                <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-                  <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span className="min-w-0 break-words">{detail.errorMessage || "操作失败"}</span>
-                </div>
-              ) : null}
-              <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1">
-                {[
-                  { key: "diff", label: "差异" },
-                  { key: "before", label: "变更前" },
-                  { key: "after", label: "变更后" },
-                  { key: "context", label: "上下文" }
-                ].map((tab) => (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    onClick={() => setDetailTab(tab.key as DetailTab)}
-                    className={
-                      detailTab === tab.key
-                        ? "rounded-md bg-white px-3 py-1.5 text-sm font-medium text-slate-900 shadow-sm"
-                        : "rounded-md px-3 py-1.5 text-sm font-medium text-slate-500 transition-colors hover:text-slate-800"
-                    }
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-              {detailTab === "diff" ? <ChangeDiffTable detail={detail} /> : null}
-              {detailTab === "before" ? <JsonCodeBlock value={detail?.beforeSnapshot} /> : null}
-              {detailTab === "after" ? <JsonCodeBlock value={detail?.afterSnapshot} /> : null}
-              {detailTab === "context" ? <ContextPanel detail={detail} /> : null}
+      {opened ? <DetailDialog {...opened} onClose={() => setOpened(null)} /> : null}
+    </div>
+  );
+}
+
+function DetailDialog({ detail, tab: initialTab, onClose }: { detail: BizChangeLog; tab: DetailTab; onClose: () => void }) {
+  const [tab, setTab] = useState(initialTab);
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent className="max-h-[85vh] max-w-[980px] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <ShieldCheck className="h-5 w-5 text-indigo-500" />
+            审计详情
+          </DialogTitle>
+          <DialogDescription>
+            {labelOf(BIZ_TYPE_OPTIONS, detail.bizType)} · {detail.bizId}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          {detail.success ? null : (
+            <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span className="min-w-0 break-words">{detail.errorMessage || "操作失败"}</span>
             </div>
           )}
-        </DialogContent>
-      </Dialog>
-    </div>
+          <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1">
+            {DETAIL_TABS.map(({ key, label }) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setTab(key)}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-sm font-medium",
+                  tab === key ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 transition-colors hover:text-slate-800"
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {tab === "diff" ? <ChangeDiffTable detail={detail} /> : null}
+          {tab === "before" ? <JsonCodeBlock value={detail.beforeSnapshot} /> : null}
+          {tab === "after" ? <JsonCodeBlock value={detail.afterSnapshot} /> : null}
+          {tab === "context" ? <ContextPanel detail={detail} /> : null}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

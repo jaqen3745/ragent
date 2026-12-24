@@ -32,11 +32,11 @@ import com.nageoffer.ai.ragent.rag.controller.request.AgentSkillPageRequest;
 import com.nageoffer.ai.ragent.rag.controller.request.AgentSkillSaveRequest;
 import com.nageoffer.ai.ragent.rag.controller.vo.AgentSkillToolOptionVO;
 import com.nageoffer.ai.ragent.rag.controller.vo.AgentSkillVO;
-import com.nageoffer.ai.ragent.rag.core.intent.IntentNode;
-import com.nageoffer.ai.ragent.rag.core.intent.IntentNodeRegistry;
-import com.nageoffer.ai.ragent.rag.core.skill.AgentSkillCacheManager;
 import com.nageoffer.ai.ragent.rag.dao.entity.AgentSkillDO;
+import com.nageoffer.ai.ragent.rag.dao.entity.IntentNodeDO;
 import com.nageoffer.ai.ragent.rag.dao.mapper.AgentSkillMapper;
+import com.nageoffer.ai.ragent.rag.dao.mapper.IntentNodeMapper;
+import com.nageoffer.ai.ragent.rag.enums.IntentKind;
 import com.nageoffer.ai.ragent.rag.service.AgentSkillAdminService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -46,7 +46,10 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -64,8 +67,7 @@ public class AgentSkillAdminServiceImpl implements AgentSkillAdminService {
     private static final int DESCRIPTION_MAX_LENGTH = 512;
 
     private final AgentSkillMapper agentSkillMapper;
-    private final AgentSkillCacheManager cacheManager;
-    private final IntentNodeRegistry intentNodeRegistry;
+    private final IntentNodeMapper intentNodeMapper;
     private final BizChangeLogContext bizChangeLogContext;
 
     @Override
@@ -121,7 +123,6 @@ public class AgentSkillAdminServiceImpl implements AgentSkillAdminService {
                 .enabled(Boolean.FALSE.equals(requestParam.getEnabled()) ? 0 : 1)
                 .build();
         agentSkillMapper.insert(record);
-        cacheManager.clearCache();
         bizChangeLogContext.put(record.getId(), null, record);
         return record.getId();
     }
@@ -162,7 +163,6 @@ public class AgentSkillAdminServiceImpl implements AgentSkillAdminService {
         }
 
         agentSkillMapper.updateById(record);
-        cacheManager.clearCache();
         bizChangeLogContext.put(id, before, agentSkillMapper.selectById(id));
     }
 
@@ -179,7 +179,6 @@ public class AgentSkillAdminServiceImpl implements AgentSkillAdminService {
     public void delete(String id) {
         AgentSkillDO record = loadById(id);
         agentSkillMapper.deleteById(record.getId());
-        cacheManager.clearCache();
         bizChangeLogContext.put(id, record, null);
     }
 
@@ -198,7 +197,6 @@ public class AgentSkillAdminServiceImpl implements AgentSkillAdminService {
         AgentSkillDO before = BeanUtil.copyProperties(record, AgentSkillDO.class);
         record.setEnabled(enabled ? 1 : 0);
         agentSkillMapper.updateById(record);
-        cacheManager.clearCache();
         bizChangeLogContext.put(id, before, agentSkillMapper.selectById(id));
     }
 
@@ -206,7 +204,7 @@ public class AgentSkillAdminServiceImpl implements AgentSkillAdminService {
     public List<AgentSkillToolOptionVO> listToolOptions() {
         Map<String, String> ownerBySkill = referencedToolOwners();
         List<AgentSkillToolOptionVO> options = new ArrayList<>();
-        for (IntentNode node : intentNodeRegistry.listMcpToolNodes()) {
+        for (IntentNodeDO node : listMcpToolNodes()) {
             String toolId = StrUtil.trimToNull(node.getMcpToolId());
             if (toolId == null) {
                 continue;
@@ -219,6 +217,20 @@ public class AgentSkillAdminServiceImpl implements AgentSkillAdminService {
                     .build());
         }
         return options;
+    }
+
+    /**
+     * 意图树里启用的 MCP 叶子节点，agent-py 给模型挂工具时用的是同一个口径
+     */
+    private List<IntentNodeDO> listMcpToolNodes() {
+        List<IntentNodeDO> nodes = intentNodeMapper.selectList(Wrappers.lambdaQuery(IntentNodeDO.class)
+                .eq(IntentNodeDO::getEnabled, 1)
+                .orderByAsc(IntentNodeDO::getLevel, IntentNodeDO::getSortOrder, IntentNodeDO::getIntentCode));
+        Set<String> parents = nodes.stream().map(IntentNodeDO::getParentCode).collect(Collectors.toSet());
+        return nodes.stream()
+                .filter(node -> Objects.equals(node.getKind(), IntentKind.MCP.getCode()))
+                .filter(node -> !parents.contains(node.getIntentCode()))
+                .toList();
     }
 
     /**
@@ -245,7 +257,7 @@ public class AgentSkillAdminServiceImpl implements AgentSkillAdminService {
             return List.of();
         }
         LinkedHashSet<String> available = new LinkedHashSet<>();
-        intentNodeRegistry.listMcpToolNodes().forEach(node -> {
+        listMcpToolNodes().forEach(node -> {
             String toolId = StrUtil.trimToNull(node.getMcpToolId());
             if (toolId != null) {
                 available.add(toolId);

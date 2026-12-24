@@ -42,7 +42,6 @@ node_modules/
 dist/
 .vite/
 .env.local
-resources/docker/graphrag/.env
 
 ### Tmp Out ###
 .output/
@@ -54,3 +53,6 @@ docs/temp
 frontend/*.tsbuildinfo
 frontend/vite.config.js
 frontend/vite.config.d.ts
+
+### Docker Compose ###
+/.env

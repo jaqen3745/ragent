@@ -24,15 +24,11 @@ import com.nageoffer.ai.ragent.audit.constant.BizChangeBizType;
 import com.nageoffer.ai.ragent.audit.constant.BizChangeOperationType;
 import com.nageoffer.ai.ragent.audit.support.BizChangeLogContext;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
-import com.nageoffer.ai.ragent.rag.config.OrchestrationMode;
-import com.nageoffer.ai.ragent.rag.config.OrchestrationProperties;
 import com.nageoffer.ai.ragent.rag.controller.request.AgentProfileSaveRequest;
 import com.nageoffer.ai.ragent.rag.controller.request.AgentPromptSaveRequest;
 import com.nageoffer.ai.ragent.rag.controller.vo.AgentProfileListVO;
 import com.nageoffer.ai.ragent.rag.controller.vo.AgentProfileVO;
 import com.nageoffer.ai.ragent.rag.controller.vo.AgentPromptConfigVO;
-import com.nageoffer.ai.ragent.rag.core.prompt.AgentPromptCacheManager;
-import com.nageoffer.ai.ragent.rag.core.prompt.AgentPromptResolver;
 import com.nageoffer.ai.ragent.rag.core.prompt.AgentPromptSlot;
 import com.nageoffer.ai.ragent.rag.dao.entity.AgentProfileDO;
 import com.nageoffer.ai.ragent.rag.dao.entity.AgentPromptDO;
@@ -43,7 +39,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -61,63 +56,44 @@ public class AgentProfileAdminServiceImpl implements AgentProfileAdminService {
 
     private final AgentProfileMapper agentProfileMapper;
     private final AgentPromptMapper agentPromptMapper;
-    private final AgentPromptResolver agentPromptResolver;
-    private final AgentPromptCacheManager cacheManager;
-    private final OrchestrationProperties orchestrationProperties;
     private final BizChangeLogContext bizChangeLogContext;
 
     @Override
     public AgentProfileListVO list() {
-        OrchestrationMode mode = orchestrationProperties.getMode();
-        Map<String, List<AgentPromptSlot>> configuredSlots = loadConfiguredSlots();
+        Map<String, Integer> configuredSlots = countConfiguredSlots();
 
         List<AgentProfileVO> agents = agentProfileMapper.selectList(Wrappers.lambdaQuery(AgentProfileDO.class))
                 .stream()
                 .sorted(Comparator.comparing((AgentProfileDO each) -> !isTrue(each.getBuiltin()))
                         .thenComparing(AgentProfileDO::getCreateTime, Comparator.nullsLast(Comparator.naturalOrder())))
-                .map(each -> {
-                    List<AgentPromptSlot> own = configuredSlots.getOrDefault(each.getId(), List.of());
-                    int effective = (int) own.stream().filter(slot -> slot.isEffectiveIn(mode)).count();
-                    return AgentProfileVO.builder()
-                            .id(each.getId())
-                            .name(each.getName())
-                            .description(each.getDescription())
-                            .avatar(each.getAvatar())
-                            .builtin(isTrue(each.getBuiltin()))
-                            .active(isTrue(each.getActive()))
-                            .effectiveSlots(effective)
-                            .inactiveSlots(own.size() - effective)
-                            .createTime(each.getCreateTime())
-                            .updateTime(each.getUpdateTime())
-                            .build();
-                })
+                .map(each -> AgentProfileVO.builder()
+                        .id(each.getId())
+                        .name(each.getName())
+                        .description(each.getDescription())
+                        .avatar(each.getAvatar())
+                        .builtin(isTrue(each.getBuiltin()))
+                        .active(isTrue(each.getActive()))
+                        .effectiveSlots(configuredSlots.getOrDefault(each.getId(), 0))
+                        .createTime(each.getCreateTime())
+                        .updateTime(each.getUpdateTime())
+                        .build())
                 .toList();
         return AgentProfileListVO.builder()
-                .mode(mode.name())
-                .effectiveSlotTotal(AgentPromptSlot.effectiveIn(mode).size())
+                .effectiveSlotTotal(AgentPromptSlot.values().length)
                 .agents(agents)
                 .build();
     }
 
     /**
-     * 按智能体聚合已配置的槽位，只投影两个键以免把大段提示词正文全捞回内存
-     * <p>
-     * isNotNull + ne("") 即视为已配置，与 {@code AgentPromptResolver#putNonBlank} 的
-     * {@code StrUtil.isNotBlank} 判定一致：savePrompt 已将空白内容归一化为 null，因此
-     * 正常路径不会出现纯空白行，无需为防御性 trim 而把大段 content 捞回内存
+     * 每个智能体自己填写了几个槽位。savePrompt 已把空白内容归一成 null，所以不用捞正文回来判断
      */
-    private Map<String, List<AgentPromptSlot>> loadConfiguredSlots() {
-        List<AgentPromptDO> prompts = agentPromptMapper.selectList(Wrappers.lambdaQuery(AgentPromptDO.class)
-                .select(AgentPromptDO::getAgentId, AgentPromptDO::getSlotKey)
-                .isNotNull(AgentPromptDO::getContent)
-                .ne(AgentPromptDO::getContent, ""));
-
-        Map<String, List<AgentPromptSlot>> configured = new HashMap<>();
-        for (AgentPromptDO prompt : prompts) {
-            // 认不出的 slot_key 是删槽位留下的历史数据，读不到也统计不进任何一边
-            AgentPromptSlot.find(prompt.getSlotKey()).ifPresent(slot ->
-                    configured.computeIfAbsent(prompt.getAgentId(), key -> new ArrayList<>()).add(slot));
-        }
+    private Map<String, Integer> countConfiguredSlots() {
+        Map<String, Integer> configured = new HashMap<>();
+        agentPromptMapper.selectList(Wrappers.lambdaQuery(AgentPromptDO.class)
+                        .select(AgentPromptDO::getAgentId, AgentPromptDO::getSlotKey)
+                        .isNotNull(AgentPromptDO::getContent)
+                        .ne(AgentPromptDO::getContent, ""))
+                .forEach(prompt -> configured.merge(prompt.getAgentId(), 1, Integer::sum));
         return configured;
     }
 
@@ -182,6 +158,7 @@ public class AgentProfileAdminServiceImpl implements AgentProfileAdminService {
             extra = BizChangeLogContext.SNAPSHOT_EXPRESSION
     )
     public void delete(String id) {
+        lockAll();
         AgentProfileDO profile = mustLoadEditable(id);
         if (isTrue(profile.getActive())) {
             throw new ClientException("该智能体正在激活中，请先激活其他智能体再删除");
@@ -190,7 +167,6 @@ public class AgentProfileAdminServiceImpl implements AgentProfileAdminService {
         agentPromptMapper.delete(Wrappers.lambdaQuery(AgentPromptDO.class).eq(AgentPromptDO::getAgentId, id));
         agentProfileMapper.deleteById(id);
         bizChangeLogContext.put(id, profile, null);
-        cacheManager.clearCache();
     }
 
     @Override
@@ -203,6 +179,7 @@ public class AgentProfileAdminServiceImpl implements AgentProfileAdminService {
             bizNo = "{{#id}}"
     )
     public void activate(String id) {
+        lockAll();
         mustLoad(id);
 
         // 显式 set 清零，不依赖 Builder + update(entity, wrapper) 的 NOT_NULL 策略
@@ -213,25 +190,27 @@ public class AgentProfileAdminServiceImpl implements AgentProfileAdminService {
 
         // 只写 active：整行写回会把并发刚保存的名称、描述改回读出时的旧值
         agentProfileMapper.updateById(AgentProfileDO.builder().id(id).active(1).build());
-        cacheManager.clearCache();
+    }
+
+    /**
+     * 激活要改好几行，不锁住的话，几个人同时激活会留下好几个激活中的，或者刚激活的被删掉。按 ID 排序，免得互相等
+     */
+    private void lockAll() {
+        agentProfileMapper.selectList(Wrappers.lambdaQuery(AgentProfileDO.class)
+                .select(AgentProfileDO::getId).orderByAsc(AgentProfileDO::getId).last("FOR UPDATE"));
     }
 
     @Override
     public AgentPromptConfigVO loadPrompts(String id) {
         AgentProfileDO profile = mustLoad(id);
         AgentProfileDO builtin = loadBuiltin();
-        OrchestrationMode mode = orchestrationProperties.getMode();
-        Map<String, String> own = agentPromptResolver.loadOwnPrompts(id);
+        Map<String, String> own = loadOwnPrompts(id);
 
         List<AgentPromptConfigVO.Slot> slots = Arrays.stream(AgentPromptSlot.values())
                 .map(slot -> AgentPromptConfigVO.Slot.builder()
                         .slotKey(slot.name())
                         .displayName(slot.getDisplayName())
                         .editorHint(slot.getEditorHint())
-                        .group(slot.getGroup().name())
-                        .groupName(slot.getGroup().getDisplayName())
-                        .effective(slot.isEffectiveIn(mode))
-                        .inactiveReason(slot.isEffectiveIn(mode) ? null : slot.getInactiveReason())
                         .requiredPlaceholders(slot.getRequiredPlaceholders())
                         .content(StrUtil.emptyIfNull(own.get(slot.name())))
                         .build())
@@ -242,7 +221,6 @@ public class AgentProfileAdminServiceImpl implements AgentProfileAdminService {
                 .agentName(profile.getName())
                 .builtin(isTrue(profile.getBuiltin()))
                 .defaultAgentName(builtin == null ? null : builtin.getName())
-                .mode(mode.name())
                 .slots(slots)
                 .build();
     }
@@ -279,7 +257,6 @@ public class AgentProfileAdminServiceImpl implements AgentProfileAdminService {
                     .content(content)
                     .build());
         }
-        cacheManager.clearCache();
     }
 
     @Override
@@ -290,7 +267,17 @@ public class AgentProfileAdminServiceImpl implements AgentProfileAdminService {
         if (builtin == null) {
             return "";
         }
-        return StrUtil.emptyIfNull(agentPromptResolver.loadOwnPrompts(builtin.getId()).get(slot.name()));
+        return StrUtil.emptyIfNull(loadOwnPrompts(builtin.getId()).get(slot.name()));
+    }
+
+    /**
+     * 某个智能体自己填写的提示词，不回落到内置智能体
+     */
+    private Map<String, String> loadOwnPrompts(String agentId) {
+        Map<String, String> own = new HashMap<>();
+        agentPromptMapper.selectList(Wrappers.lambdaQuery(AgentPromptDO.class).eq(AgentPromptDO::getAgentId, agentId))
+                .forEach(prompt -> own.put(prompt.getSlotKey(), StrUtil.emptyIfNull(prompt.getContent())));
+        return own;
     }
 
     /**

@@ -32,16 +32,25 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.tomcat.util.http.fileupload.impl.FileSizeLimitExceededException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.MessageSourceResolvable;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import java.sql.SQLException;
 import java.util.Optional;
 
 /**
@@ -51,6 +60,8 @@ import java.util.Optional;
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final String BAD_PARAMETER = "请求参数不对";
 
     @Value("${spring.servlet.multipart.max-file-size:50MB}")
     private String maxFileSize;
@@ -68,8 +79,9 @@ public class GlobalExceptionHandler {
                                                              MethodArgumentNotValidException ex) {
         BindingResult bindingResult = ex.getBindingResult();
         FieldError firstFieldError = CollectionUtil.getFirst(bindingResult.getFieldErrors());
+        // 类型就对不上时（比如数字填了字母），默认的提示是一大段英文
         String exceptionStr = Optional.of(firstFieldError)
-                .map(FieldError::getDefaultMessage)
+                .map(error -> error.isBindingFailure() ? BAD_PARAMETER : error.getDefaultMessage())
                 .orElse(StrUtil.EMPTY);
         log.error("[{}] {} [ex] {}", request.getMethod(), getUrl(request), exceptionStr);
         return jsonError(response, Results.failure(BaseErrorCode.CLIENT_ERROR.code(), exceptionStr));
@@ -94,16 +106,50 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * 缺参数、类型不对、请求体读不出来
+     */
+    @ExceptionHandler(value = {ServletRequestBindingException.class, MissingServletRequestPartException.class,
+            MethodArgumentTypeMismatchException.class, HttpMessageNotReadableException.class, HttpMediaTypeNotSupportedException.class})
+    public ResponseEntity<Result<Void>> badParameterHandler(HttpServletRequest request, HttpServletResponse response, Exception ex) {
+        log.warn("[{}] {} [param] {}", request.getMethod(), getUrl(request), ex.getMessage());
+        return jsonError(response, Results.failure(BaseErrorCode.CLIENT_ERROR.code(), BAD_PARAMETER));
+    }
+
+    /**
+     * 地址或请求方式写错
+     */
+    @ExceptionHandler(value = {NoResourceFoundException.class, HttpRequestMethodNotSupportedException.class})
+    public ResponseEntity<Result<Void>> notFoundHandler(HttpServletRequest request, HttpServletResponse response, Exception ex) {
+        log.warn("[{}] {} [path] {}", request.getMethod(), getUrl(request), ex.getMessage());
+        return jsonError(response, Results.failure(BaseErrorCode.CLIENT_ERROR.code(), "接口不存在"));
+    }
+
+    /**
+     * 数据库拒绝写入。太长和重复是用户能自己改好的，其余的是程序问题
+     */
+    @ExceptionHandler(value = DataIntegrityViolationException.class)
+    public ResponseEntity<Result<Void>> dataIntegrityHandler(HttpServletRequest request, HttpServletResponse response,
+                                                            DataIntegrityViolationException ex) {
+        String state = ex.getMostSpecificCause() instanceof SQLException cause ? cause.getSQLState() : null;
+        String message;
+        if ("22001".equals(state)) {
+            message = "内容太长，请缩短后再试";
+        } else if ("23505".equals(state)) {
+            message = "已经有相同的数据了";
+        } else {
+            return defaultErrorHandler(request, response, ex);
+        }
+        log.warn("[{}] {} [data] {}", request.getMethod(), getUrl(request), ex.getMostSpecificCause().getMessage());
+        return jsonError(response, Results.failure(BaseErrorCode.CLIENT_ERROR.code(), message));
+    }
+
+    /**
      * 拦截应用内抛出的异常
      */
     @ExceptionHandler(value = {AbstractException.class})
     public ResponseEntity<Result<Void>> abstractException(HttpServletRequest request,
                                                          HttpServletResponse response,
                                                          AbstractException ex) {
-        if (ex.getCause() != null) {
-            log.error("[{}] {} [ex] {}", request.getMethod(), getUrl(request), ex, ex.getCause());
-            return jsonError(response, Results.failure(ex));
-        }
         // 客户端错误是预期内的拒绝，一行够用，堆栈只会淹没真正的故障
         if (ex instanceof ClientException) {
             log.warn("[{}] {} [client] code={} msg={}", request.getMethod(), getUrl(request), ex.getErrorCode(), ex.getErrorMessage());

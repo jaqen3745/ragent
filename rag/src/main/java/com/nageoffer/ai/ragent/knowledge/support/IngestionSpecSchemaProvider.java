@@ -17,14 +17,11 @@
 
 package com.nageoffer.ai.ragent.knowledge.support;
 
-import com.nageoffer.ai.ragent.core.chunk.model.ChunkBudget;
-import com.nageoffer.ai.ragent.core.parser.registry.ParseProfile;
-import com.nageoffer.ai.ragent.core.parser.registry.ParserRegistry;
-import com.nageoffer.ai.ragent.framework.exception.ServiceException;
+import com.nageoffer.ai.ragent.core.ingest.ChunkBudget;
+import com.nageoffer.ai.ragent.core.ingest.ParseProfile;
+import com.nageoffer.ai.ragent.core.ingest.SupportedFileTypes;
 import com.nageoffer.ai.ragent.knowledge.controller.vo.IngestionSpecSchemaVO;
 import com.nageoffer.ai.ragent.rag.util.DisplayType;
-import jakarta.annotation.PostConstruct;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -37,7 +34,6 @@ import java.util.List;
  * 真正能控的解析档位与块预算，取值范围一并下发，前端不必自己维护一份校验规则
  */
 @Component
-@RequiredArgsConstructor
 public class IngestionSpecSchemaProvider {
 
     /**
@@ -48,32 +44,11 @@ public class IngestionSpecSchemaProvider {
      */
     private static final String PARSE_PROFILE_LABEL = "表格结构";
 
-    private final ParserRegistry parserRegistry;
-
-    /**
-     * 启动期自检：档位文案只覆盖表格类
-     * <p>
-     * 下面那两句文案说的是合并单元格与多层表头，而 {@link ParserRegistry#profileSensitiveMimeTypes()}
-     * 今天只会返回 Excel；哪天有非表格格式认领了非兜底档，这份文案就开始对着一份 PDF 谈表头，故启动
-     * 即失败——那时要么改文案，要么把它挪到认领该档位的解析器上按格式分别下发
-     */
-    @PostConstruct
-    void checkProfileCopyCoversAllSensitiveFormats() {
-        List<String> unexpected = parserRegistry.profileSensitiveMimeTypes().stream()
-                .filter(mime -> !DisplayType.of(null, mime).isTabular())
-                .toList();
-        if (!unexpected.isEmpty()) {
-            throw new ServiceException("档位文案只覆盖表格类，以下 MIME 已认领非兜底档却不是表格，文案需跟着改："
-                    + String.join(", ", unexpected));
-        }
-    }
-
     /**
      * 装配表单 schema
      * <p>
-     * 取值范围的权威在 {@link ChunkBudget} 的构造期，此处只是把同一份数字告诉前端；档位适用的格式清单
-     * 从注册表推导、不在任何一端写死，{@code (MIME × 档位)} 表里两档命中同一个解析器的格式，档位对它是
-     * 空操作、选项必须藏起来；字段名与选项名一并下发，这三段文案要互相说得通（"表格结构"配"规整 / 复杂
+     * 取值范围的权威在 {@link ChunkBudget} 的构造期，此处只是把同一份数字告诉前端；只有表格有两档可选，
+     * 其余格式选了也没用，前端按下发的扩展名把选项藏起来；字段名与选项名一并下发，这三段文案要互相说得通（"表格结构"配"规整 / 复杂
      * 表格"），拆到两端各存一半就是改一处漏一处
      */
     public IngestionSpecSchemaVO describe() {
@@ -83,7 +58,7 @@ public class IngestionSpecSchemaProvider {
                         "一行一条记录、表头只有一层，秒级完成"),
                 new IngestionSpecSchemaVO.Option(ParseProfile.FIDELITY.getCode(), "复杂表格",
                         "有合并单元格、多层表头或跨页表格；需要数十秒，走外部解析服务"));
-        List<String> profileExtensions = parserRegistry.profileSensitiveMimeTypes().stream()
+        List<String> profileExtensions = SupportedFileTypes.SPREADSHEETS.stream()
                 .map(mime -> DisplayType.of(null, mime))
                 .filter(type -> type != DisplayType.OTHER)
                 .flatMap(type -> type.extensions().stream())

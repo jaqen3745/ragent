@@ -3,8 +3,6 @@
 # ragent-seed.sh —— Ragent 演示种子数据（比特严选：知识库问答 + Agent 办事）
 # =============================================================================
 #
-# 对应代码版本：nageoffer/ragent main @ 8d089e10（比特严选库结构版本 SCHEMA_VERSION = 7）
-#
 # 灌入内容
 #   1. bit    比特严选业务库 ragent_bit：22 款商品 / 38 个配置、7 张优惠券、8 笔订单、
 #             物流轨迹、2 张售后单、购物车 2 件。全部挂在 admin 名下
@@ -13,10 +11,9 @@
 #   3. kb     走后端接口建知识库「比特严选客服知识库」，上传 6 篇 Markdown 并切段（会算向量）
 #
 # 前提
-#   - Ragent 已按仓库方式初始化：schema_pg.sql + init_data_pg.sql（有 admin 用户），engine.type=agent
-#   - mcp-server 至少启动过一次（它负责在 ragent_bit 里建表），并且要在 Ragent 后端之前启动：
-#     后端只在启动时向 mcp-server 拉一次工具清单，后起的 mcp-server 工具挂不上
-#   - 向量模型和 RocketMQ 可用：kb 步骤要切段，切段走 RocketMQ 事务消息、要调向量模型
+#   - Ragent 已按仓库方式初始化：schema_pg.sql + init_data_pg.sql（有 admin 用户）
+#   - agent-py 至少启动过一次（它负责建 ragent_bit 库和表）
+#   - 向量模型可用：kb 步骤要切段，切段要调向量模型
 #   - 运行机器上有 bash、psql、curl；清缓存优先用 redis-cli，没有就用 bash /dev/tcp 直连
 #
 # 用法
@@ -76,8 +73,6 @@ REDIS_PORT="${REDIS_PORT:-6379}"
 REDIS_PASSWORD="${REDIS_PASSWORD-123456}"
 SKIP_REDIS="${SKIP_REDIS:-0}"
 
-EXPECTED_BIT_SCHEMA=7
-
 log()  { printf '\033[1;34m[seed]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[warn]\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31m[fail]\033[0m %s\n' "$*" >&2; exit 1; }
@@ -110,13 +105,9 @@ step_check() {
     || warn "没找到内置人设 2001523723396309001，人设回落可能异常"
 
   log "检查比特严选业务库 ${BIT_PGHOST}:${BIT_PGPORT}/${BIT_DB}"
-  q_bit "SELECT 1" >/dev/null || die "连不上 ${BIT_DB}。它由 mcp-server 启动时自动创建，请先启动一次 mcp-server"
-  [ "$(q_bit "SELECT to_regclass('public.t_schema_version') IS NOT NULL")" = "t" ] \
-    || die "${BIT_DB} 里还没有表，请先启动一次 mcp-server"
-  local ver; ver="$(q_bit "SELECT max(version) FROM t_schema_version")"
-  if [ "$ver" != "$EXPECTED_BIT_SCHEMA" ]; then
-    warn "${BIT_DB} 结构版本是 ${ver:-空}，本脚本按 ${EXPECTED_BIT_SCHEMA} 编写，字段不一致时 bit 步骤会报错"
-  fi
+  q_bit "SELECT 1" >/dev/null || die "连不上 ${BIT_DB}。它由 agent-py 启动时自动创建，请先启动一次 agent-py"
+  [ "$(q_bit "SELECT to_regclass('public.t_product') IS NOT NULL")" = "t" ] \
+    || die "${BIT_DB} 里还没有表，请先启动一次 agent-py"
   log "前提检查通过"
 }
 
@@ -232,7 +223,7 @@ INSERT INTO t_user_coupon (id, user_id, coupon_code, status, order_no, create_ti
 
 -- ---------- 订单 ----------
 -- 订单状态只有 5 个：待支付 / 已支付待发货 / 已发货 / 已签收 / 已取消
--- 101 待支付：mcp-server 默认 5 分钟不付自动取消，灌完 5 分钟内可演示支付，之后可演示"超时释放"
+-- 101 待支付：agent-py 默认 5 分钟不付自动取消，灌完 5 分钟内可演示支付，之后可演示"超时释放"
 -- 104 签收 3 天（七天内）、105 签收 10 天（质量问题档）、106 签收 20 天（超 15 天不受理）
 INSERT INTO t_order (id, order_no, user_id, status, total_amount, discount_amount, pay_amount, coupon_code,
                      receiver_name, receiver_phone, receiver_address, tracking_no,
@@ -320,7 +311,7 @@ step_agent() {
 BEGIN;
 
 -- ---------- 意图树：kind 0=KB 1=SYSTEM 2=MCP；level 0=DOMAIN 1=CATEGORY 2=TOPIC ----------
--- 叶子节点的 mcp_tool_id 必须和 mcp-server 的工具名一致；description 留空 = 沿用服务端工具描述
+-- 叶子节点的 mcp_tool_id 必须和 agent-py 里的工具名一致；description 留空 = 沿用工具自己的描述
 -- 同一工具只能有一个未删除的 MCP 节点（唯一索引），先把别处的同名节点逻辑删除
 UPDATE t_intent_node SET deleted = 1, update_time = CURRENT_TIMESTAMP
  WHERE deleted = 0 AND id NOT LIKE '20990000000000000__'
@@ -330,33 +321,33 @@ UPDATE t_intent_node SET deleted = 1, update_time = CURRENT_TIMESTAMP
       OR intent_code LIKE 'bitmall%' OR intent_code IN ('general_tools','general_current_date') );
 
 INSERT INTO t_intent_node (id, intent_code, name, level, parent_code, description, kind, mcp_tool_id, require_confirm,
-                           sort_order, enabled, create_by, update_by, create_time, update_time, deleted)
+                           sort_order, enabled, create_time, update_time, deleted)
 VALUES
-('2099000000000000001', 'bitmall',              '比特严选',     0, NULL,                '比特严选商城业务工具', 2, NULL,               0,  10, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000002', 'bitmall_goods',        '商品与购物车', 1, 'bitmall',           NULL, 2, NULL,               0,  10, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000003', 'bitmall_order',        '订单与支付',   1, 'bitmall',           NULL, 2, NULL,               0,  20, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000004', 'bitmall_logistics',    '物流',         1, 'bitmall',           NULL, 2, NULL,               0,  30, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000005', 'bitmall_service',      '售后与客服',   1, 'bitmall',           NULL, 2, NULL,               0,  40, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000011', 'bitmall_search_product',   '商品搜索',     2, 'bitmall_goods',     NULL, 2, 'search_product',   0, 10, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000012', 'bitmall_query_cart',       '购物车查询',   2, 'bitmall_goods',     NULL, 2, 'query_cart',       0, 20, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000013', 'bitmall_update_cart_item', '购物车调整',   2, 'bitmall_goods',     NULL, 2, 'update_cart_item', 1, 30, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000014', 'bitmall_query_coupons',    '优惠券查询',   2, 'bitmall_goods',     NULL, 2, 'query_coupons',    0, 40, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000021', 'bitmall_create_order',     '下单',         2, 'bitmall_order',     NULL, 2, 'create_order',     1, 10, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000022', 'bitmall_pay_order',        '订单支付',     2, 'bitmall_order',     NULL, 2, 'pay_order',        1, 20, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000023', 'bitmall_cancel_order',     '取消订单',     2, 'bitmall_order',     NULL, 2, 'cancel_order',     1, 30, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000024', 'bitmall_change_address',   '修改收货信息', 2, 'bitmall_order',     NULL, 2, 'change_address',   1, 40, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000025', 'bitmall_query_order',      '订单查询',     2, 'bitmall_order',     NULL, 2, 'query_order',      0, 50, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000031', 'bitmall_query_logistics',  '物流查询',     2, 'bitmall_logistics', NULL, 2, 'query_logistics',  0, 10, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000041', 'bitmall_apply_after_sale', '售后申请',     2, 'bitmall_service',   NULL, 2, 'apply_after_sale', 1, 10, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000042', 'bitmall_query_after_sale', '售后进度查询', 2, 'bitmall_service',   NULL, 2, 'query_after_sale', 0, 20, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000043', 'bitmall_submit_ticket',    '转人工工单',   2, 'bitmall_service',   NULL, 2, 'submit_ticket',    1, 30, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000051', 'general_tools',            '通用工具',     0, NULL,                NULL, 2, NULL,               0, 90, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000052', 'general_current_date',     '当前日期',     1, 'general_tools',     NULL, 2, 'current_date',     0, 10, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0)
+('2099000000000000001', 'bitmall',              '比特严选',     0, NULL,                '比特严选商城业务工具', 2, NULL,               0,  10, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000002', 'bitmall_goods',        '商品与购物车', 1, 'bitmall',           NULL, 2, NULL,               0,  10, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000003', 'bitmall_order',        '订单与支付',   1, 'bitmall',           NULL, 2, NULL,               0,  20, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000004', 'bitmall_logistics',    '物流',         1, 'bitmall',           NULL, 2, NULL,               0,  30, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000005', 'bitmall_service',      '售后与客服',   1, 'bitmall',           NULL, 2, NULL,               0,  40, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000011', 'bitmall_search_product',   '商品搜索',     2, 'bitmall_goods',     NULL, 2, 'search_product',   0, 10, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000012', 'bitmall_query_cart',       '购物车查询',   2, 'bitmall_goods',     NULL, 2, 'query_cart',       0, 20, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000013', 'bitmall_update_cart_item', '购物车调整',   2, 'bitmall_goods',     NULL, 2, 'update_cart_item', 1, 30, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000014', 'bitmall_query_coupons',    '优惠券查询',   2, 'bitmall_goods',     NULL, 2, 'query_coupons',    0, 40, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000021', 'bitmall_create_order',     '下单',         2, 'bitmall_order',     NULL, 2, 'create_order',     1, 10, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000022', 'bitmall_pay_order',        '订单支付',     2, 'bitmall_order',     NULL, 2, 'pay_order',        1, 20, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000023', 'bitmall_cancel_order',     '取消订单',     2, 'bitmall_order',     NULL, 2, 'cancel_order',     1, 30, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000024', 'bitmall_change_address',   '修改收货信息', 2, 'bitmall_order',     NULL, 2, 'change_address',   1, 40, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000025', 'bitmall_query_order',      '订单查询',     2, 'bitmall_order',     NULL, 2, 'query_order',      0, 50, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000031', 'bitmall_query_logistics',  '物流查询',     2, 'bitmall_logistics', NULL, 2, 'query_logistics',  0, 10, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000041', 'bitmall_apply_after_sale', '售后申请',     2, 'bitmall_service',   NULL, 2, 'apply_after_sale', 1, 10, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000042', 'bitmall_query_after_sale', '售后进度查询', 2, 'bitmall_service',   NULL, 2, 'query_after_sale', 0, 20, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000043', 'bitmall_submit_ticket',    '转人工工单',   2, 'bitmall_service',   NULL, 2, 'submit_ticket',    1, 30, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000051', 'general_tools',            '通用工具',     0, NULL,                NULL, 2, NULL,               0, 90, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000052', 'general_current_date',     '当前日期',     1, 'general_tools',     NULL, 2, 'current_date',     0, 10, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0)
 ON CONFLICT (id) DO UPDATE SET
   intent_code = EXCLUDED.intent_code, name = EXCLUDED.name, level = EXCLUDED.level, parent_code = EXCLUDED.parent_code,
   description = EXCLUDED.description, kind = EXCLUDED.kind, mcp_tool_id = EXCLUDED.mcp_tool_id,
   require_confirm = EXCLUDED.require_confirm, sort_order = EXCLUDED.sort_order, enabled = 1, deleted = 0,
-  update_by = 'admin', update_time = CURRENT_TIMESTAMP;
+  update_time = CURRENT_TIMESTAMP;
 
 -- ---------- 技能手册：tool_ids 是"加载本手册后才解锁"的 MCP 工具名 ----------
 UPDATE t_agent_skill SET deleted = 1, update_time = CURRENT_TIMESTAMP
@@ -364,7 +355,7 @@ UPDATE t_agent_skill SET deleted = 1, update_time = CURRENT_TIMESTAMP
    AND id NOT IN ('2099000000000000101','2099000000000000102','2099000000000000103');
 
 INSERT INTO t_agent_skill (id, skill_code, name, description, content, tool_ids, sort_order, enabled,
-                           create_by, update_by, create_time, update_time, deleted)
+                           create_time, update_time, deleted)
 VALUES
 ('2099000000000000101', 'place_order', '选购下单',
  '用户要买东西时使用：确定买哪个配置、加入购物车、挑可用优惠券、确认收货信息、创建订单和付款。只问商品参数、价格、库存或优惠规则而没打算现在买的，不用本手册。',
@@ -391,7 +382,7 @@ VALUES
 - 下单会占用库存并核销所选的券；支付是演示环境的模拟支付，不产生真实扣款
 - 支付只对待支付订单有效，订单已被超时取消时支付会失败，需要重新下单
 $seed$,
- '["create_order","pay_order"]'::jsonb, 10, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+ '["create_order","pay_order"]'::jsonb, 10, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
 ('2099000000000000102', 'order_change', '订单变更',
  '用户要取消订单，或修改订单的收货人、手机号、收货地址时使用。只问"多久不付款自动取消""发货后能不能改地址"这类规则的，不用本手册。',
  $seed$## 什么时候用
@@ -421,7 +412,7 @@ $seed$,
 - 手机号格式不合法、地址太短会被直接回绝，与其被打回不如先问清楚
 - 提交时若返回「状态刚发生变化」，说明这单在两次操作之间被改了，重新查一次订单再决定，不要反复重试
 $seed$,
- '["cancel_order","change_address"]'::jsonb, 20, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+ '["cancel_order","change_address"]'::jsonb, 20, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
 ('2099000000000000103', 'after_sale', '售后办理',
  '用户要对已签收的商品申请退货退款、换货或仅退款时使用，比如商品坏了、有质量问题、不想要了、想换一个。只问售后政策，或只查已有售后单进度的，不用本手册。',
  $seed$## 什么时候用
@@ -452,28 +443,27 @@ $seed$,
 - 工具只校验订单状态、受理档位、商品归属和重复申请，判断不了是不是质量问题、商品是否完好。提交后以人工审核为准，不要向用户承诺一定能退或能换
 - 超出受理范围、用户坚持要办、或需要线下检测时，主动提出用 submit_ticket 转人工，并说明会带上哪些信息
 $seed$,
- '["apply_after_sale"]'::jsonb, 30, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0)
+ '["apply_after_sale"]'::jsonb, 30, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0)
 ON CONFLICT (id) DO UPDATE SET
   skill_code = EXCLUDED.skill_code, name = EXCLUDED.name, description = EXCLUDED.description,
   content = EXCLUDED.content, tool_ids = EXCLUDED.tool_ids, sort_order = EXCLUDED.sort_order,
-  enabled = 1, deleted = 0, update_by = 'admin', update_time = CURRENT_TIMESTAMP;
+  enabled = 1, deleted = 0, update_time = CURRENT_TIMESTAMP;
 
 -- ---------- 比特严选 Agent 人设：只覆盖 AGENT_MAIN，其余槽位回落内置人设 ----------
--- 正文取自仓库 upgrades/v2.0.0/261009_agent_skill_rule.sql 里的比特严选 AGENT_MAIN
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM t_agent_profile WHERE name = '比特严选 Agent' AND deleted = 0 AND id <> '2099000000000000201') THEN
     RAISE NOTICE '已存在另一个名为"比特严选 Agent"的人设，跳过创建，沿用它';
   ELSE
-    INSERT INTO t_agent_profile (id, name, description, avatar, builtin, active, create_by, update_by, create_time, update_time, deleted)
+    INSERT INTO t_agent_profile (id, name, description, avatar, builtin, active, create_time, update_time, deleted)
     VALUES ('2099000000000000201', '比特严选 Agent', '比特严选商城的导购与售后助手（种子数据）', 'orbit-indigo', 0, 0,
-            'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0)
+            CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0)
     ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description, deleted = 0,
                                    update_time = CURRENT_TIMESTAMP;
   END IF;
 END $$;
 
-INSERT INTO t_agent_prompt (id, agent_id, slot_key, content, create_by, update_by, create_time, update_time, deleted)
+INSERT INTO t_agent_prompt (id, agent_id, slot_key, content, create_time, update_time, deleted)
 SELECT '2099000000000000211', p.id, 'AGENT_MAIN', $seed$# 身份
 你是比特严选 Agent，比特严选的智能助手。比特严选是 Apple 授权经销商，在售的是 Apple 全线产品与精选第三方配件，不做自有品牌产品。
 你既回答问题，也直接替用户把事办了：查商品、查订单、查物流、加购下单、改单取消、申请售后。
@@ -522,7 +512,7 @@ SELECT '2099000000000000211', p.id, 'AGENT_MAIN', $seed$# 身份
 
 Think in Chinese.
 $seed$,
-       'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0
+       CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0
   FROM t_agent_profile p
  WHERE p.name = '比特严选 Agent' AND p.deleted = 0
 ON CONFLICT (agent_id, slot_key) DO UPDATE SET content = EXCLUDED.content, deleted = 0, update_time = CURRENT_TIMESTAMP;
@@ -666,9 +656,9 @@ wait_chunk() {
     status="$(q_ragent "SELECT status FROM t_knowledge_document WHERE id = '${doc_id}'")"
     case "$status" in
       success) log "  ${name} 切段完成，$(q_ragent "SELECT chunk_count FROM t_knowledge_document WHERE id = '${doc_id}'") 个分段"; return ;;
-      failed)  die "${name} 切段失败。到管理台「知识库 → 文档 → 分块日志」看原因，常见是向量模型未配置或 RocketMQ 未启动" ;;
+      failed)  die "${name} 切段失败。到管理台「知识库 → 文档 → 分块日志」看原因，常见是向量模型未配置" ;;
     esac
-    [ "$waited" -ge "$CHUNK_TIMEOUT" ] && die "${name} 等待切段超过 ${CHUNK_TIMEOUT}s（当前 ${status}），检查 RocketMQ 和向量模型"
+    [ "$waited" -ge "$CHUNK_TIMEOUT" ] && die "${name} 等待切段超过 ${CHUNK_TIMEOUT}s（当前 ${status}），检查 Ragent 后端和向量模型"
     sleep 3; waited=$((waited + 3))
   done
 }
@@ -910,7 +900,7 @@ step_summary() {
   转人工
     - 发票抬头开错了，帮我转人工处理
 
-提示：订单 1990000000000000101 是待支付，灌数后约 5 分钟会被 mcp-server 自动取消（可顺带演示超时释放）
+提示：订单 1990000000000000101 是待支付，灌数后约 5 分钟会被 agent-py 自动取消（可顺带演示超时释放）
 TXT
 }
 

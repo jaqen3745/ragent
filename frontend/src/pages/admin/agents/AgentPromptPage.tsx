@@ -3,26 +3,19 @@ import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Copy, Info, Lock, RotateCcw, Save } from "lucide-react";
 import { toast } from "sonner";
 
+import { PageHeader } from "@/components/admin/ListPage";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import type { OrchestrationMode, AgentPromptSlot, SlotGroup } from "@/services/agentProfileService";
+import type { AgentPromptSlot } from "@/services/agentProfileService";
 import {
   getAgentPrompts,
   getDefaultPrompt,
   saveAgentPrompt
 } from "@/services/agentProfileService";
-import { getErrorMessage } from "@/utils/error";
-import { AgentModeLabel } from "@/components/admin/AgentModeLabel";
+import { useSaveShortcut } from "@/hooks/useSaveShortcut";
+import { showError } from "@/utils/error";
 import { cn } from "@/lib/utils";
-
-const GROUP_ORDER: SlotGroup[] = ["WORKFLOW", "AGENT", "COMMON"];
-
-const GROUP_HINT: Record<SlotGroup, string> = {
-  WORKFLOW: "仅 WorkFlow 架构下生效",
-  AGENT: "仅 Agent 架构下生效",
-  COMMON: "两种架构下都生效"
-};
 
 export function AgentPromptPage() {
   const { agentId } = useParams<{ agentId: string }>();
@@ -30,7 +23,6 @@ export function AgentPromptPage() {
 
   const [agentName, setAgentName] = useState("");
   const [defaultName, setDefaultName] = useState("默认助手");
-  const [mode, setMode] = useState<OrchestrationMode>("WORKFLOW");
   const [builtin, setBuiltin] = useState(false);
   const [slots, setSlots] = useState<AgentPromptSlot[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -47,19 +39,14 @@ export function AgentPromptPage() {
       const config = await getAgentPrompts(agentId);
       setAgentName(config.agentName || "");
       setDefaultName(config.defaultAgentName || "默认助手");
-      setMode(config.mode);
       setBuiltin(config.builtin);
       setSlots(config.slots || []);
       setDrafts(
         Object.fromEntries((config.slots || []).map((slot) => [slot.slotKey, slot.content || ""]))
       );
-      setActiveKey(
-        (config.slots || []).find((slot) => slot.effective)?.slotKey ||
-          config.slots?.[0]?.slotKey ||
-          null
-      );
+      setActiveKey(config.slots?.[0]?.slotKey || null);
     } catch (error) {
-      toast.error(getErrorMessage(error, "加载提示词配置失败"));
+      showError(error, "加载提示词配置失败");
     } finally {
       setLoading(false);
     }
@@ -68,15 +55,6 @@ export function AgentPromptPage() {
   useEffect(() => {
     void load();
   }, [load]);
-
-  const grouped = useMemo(
-    () =>
-      GROUP_ORDER.map((group) => ({
-        group,
-        slots: slots.filter((slot) => slot.group === group)
-      })).filter((entry) => entry.slots.length > 0),
-    [slots]
-  );
 
   const activeSlot = useMemo(
     () => slots.find((slot) => slot.slotKey === activeKey) || null,
@@ -98,7 +76,7 @@ export function AgentPromptPage() {
     return activeSlot.requiredPlaceholders.filter((placeholder) => !draft.includes(placeholder));
   }, [activeSlot, draft]);
 
-  const handleSave = useCallback(async () => {
+  const handleSave = async () => {
     if (!agentId || !activeSlot || builtin) {
       return;
     }
@@ -112,24 +90,13 @@ export function AgentPromptPage() {
       );
       toast.success(`「${activeSlot.displayName}」已保存`);
     } catch (error) {
-      toast.error(getErrorMessage(error, "保存失败"));
+      showError(error, "保存失败");
     } finally {
       setSaving(false);
     }
-  }, [agentId, activeSlot, builtin, drafts]);
+  };
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
-        event.preventDefault();
-        if (dirty && !saving) {
-          void handleSave();
-        }
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [dirty, saving, handleSave]);
+  useSaveShortcut(() => dirty && !saving && void handleSave());
 
   const handleCopyDefault = async () => {
     if (!activeSlot) {
@@ -144,7 +111,7 @@ export function AgentPromptPage() {
       setDrafts((prev) => ({ ...prev, [activeSlot.slotKey]: content }));
       toast.success(`已填入「${defaultName}」的内容，确认后点击保存`);
     } catch (error) {
-      toast.error(getErrorMessage(error, "读取默认内容失败"));
+      showError(error, "读取默认内容失败");
     }
   };
 
@@ -163,78 +130,50 @@ export function AgentPromptPage() {
 
   return (
     <div className="agent-prompt-page">
-      <div className="admin-page-header agent-prompt-page__header">
-        <div className="min-w-0">
-          <h1 className="admin-page-title truncate">{agentName || "提示词配置"}</h1>
-          <p className="admin-page-subtitle truncate">
-            <AgentModeLabel mode={mode} />
-            {builtin
-              ? "这里是所有智能体的默认内容，不可编辑；如需调整请复制一份新建"
-              : `清空即恢复为「${defaultName}」的内容，⌘/Ctrl + S 保存当前这条`}
-          </p>
-        </div>
-        <div className="admin-page-actions">
-          <Button variant="outline" onClick={() => navigate("/admin/agents")}>
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            返回列表
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        className="agent-prompt-page__header"
+        singleLine
+        title={agentName || "提示词配置"}
+        subtitle={
+          builtin
+            ? "这里是所有智能体的默认内容，不可编辑；如需调整请复制一份新建"
+            : `清空即恢复为「${defaultName}」的内容，⌘/Ctrl + S 保存当前这条`
+        }
+      >
+        <Button variant="outline" onClick={() => navigate("/admin/agents")}>
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          返回列表
+        </Button>
+      </PageHeader>
 
       <div className="agent-prompt-layout">
         <aside className="agent-prompt-rail">
-          {grouped.map(({ group, slots: groupSlots }) => (
-            <div key={group} className="agent-prompt-rail__group">
-              <div className="agent-prompt-rail__group-title" title={GROUP_HINT[group]}>
-                {groupSlots[0].groupName}
-              </div>
-              {groupSlots.map((slot) => {
-                const covered = Boolean((drafts[slot.slotKey] ?? slot.content ?? "").trim());
-                return (
-                  <button
-                    key={slot.slotKey}
-                    type="button"
-                    onClick={() => setActiveKey(slot.slotKey)}
-                    className={cn(
-                      "agent-prompt-rail__item",
-                      slot.slotKey === activeKey && "agent-prompt-rail__item--active"
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "agent-prompt-dot",
-                        slot.effective ? "agent-prompt-dot--on" : "agent-prompt-dot--off"
-                      )}
-                      title={slot.effective ? "当前架构下生效" : slot.inactiveReason || "当前架构下不生效"}
-                    />
-                    <span className="flex-1 truncate">{slot.displayName}</span>
-                    {isDirty(slot) ? (
-                      <span className="agent-prompt-rail__flag" title="有未保存的改动">
-                        未保存
-                      </span>
-                    ) : covered ? null : (
-                      <span
-                        className="agent-prompt-rail__fallback"
-                        title={`未自定义，沿用「${defaultName}」`}
-                      >
-                        默认
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-
-          <div className="agent-prompt-rail__legend">
-            <span>
-              <span className="agent-prompt-dot agent-prompt-dot--on" />
-              当前架构下生效
-            </span>
-            <span>
-              <span className="agent-prompt-dot agent-prompt-dot--off" />
-              当前架构下不生效
-            </span>
+          <div className="agent-prompt-rail__group">
+            {slots.map((slot) => {
+              const covered = Boolean((drafts[slot.slotKey] ?? slot.content ?? "").trim());
+              return (
+                <button
+                  key={slot.slotKey}
+                  type="button"
+                  onClick={() => setActiveKey(slot.slotKey)}
+                  className={cn(
+                    "agent-prompt-rail__item",
+                    slot.slotKey === activeKey && "agent-prompt-rail__item--active"
+                  )}
+                >
+                  <span className="flex-1 truncate">{slot.displayName}</span>
+                  {isDirty(slot) ? (
+                    <span className="agent-prompt-rail__flag" title="有未保存的改动">
+                      未保存
+                    </span>
+                  ) : covered ? null : (
+                    <span className="agent-prompt-rail__fallback" title={`未自定义，沿用「${defaultName}」`}>
+                      默认
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </aside>
 
@@ -244,13 +183,6 @@ export function AgentPromptPage() {
               <header className="agent-prompt-pane__header">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <h2 className="text-sm font-semibold text-slate-900">{activeSlot.displayName}</h2>
-                  {activeSlot.effective ? (
-                    <Badge className="text-[11px] font-normal">当前生效</Badge>
-                  ) : (
-                    <Badge variant="secondary" className="text-[11px] font-normal">
-                      当前不生效{activeSlot.inactiveReason ? `·${activeSlot.inactiveReason}` : ""}
-                    </Badge>
-                  )}
                   {draft.trim() ? null : (
                     <Badge variant="outline" className="text-[11px] font-normal">
                       沿用{defaultName}

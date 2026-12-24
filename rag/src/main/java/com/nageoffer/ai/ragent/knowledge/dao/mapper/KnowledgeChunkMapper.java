@@ -19,6 +19,14 @@ package com.nageoffer.ai.ragent.knowledge.dao.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.nageoffer.ai.ragent.knowledge.dao.entity.KnowledgeChunkDO;
+import org.apache.ibatis.annotations.Delete;
+import org.apache.ibatis.annotations.Param;
 
 public interface KnowledgeChunkMapper extends BaseMapper<KnowledgeChunkDO> {
+
+    /**
+     * 真删，连同单独删过、只打了删除标记的行
+     */
+    @Delete("DELETE FROM t_knowledge_chunk WHERE doc_id = #{docId}")
+    int physicalDeleteByDocId(@Param("docId") String docId);
 }

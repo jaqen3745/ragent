@@ -51,12 +51,7 @@ public class AgentMessageVO {
     private String content;
 
     /**
-     * 思考内容
-     */
-    private String thinkingContent;
-
-    /**
-     * 运行轨迹块，回放还原时间线；旧数据为 null 时由前端按 content/thinking 合成
+     * 运行轨迹块，回放还原时间线；模型什么都没输出时为 null
      */
     private List<AgentBlock> blocks;
 
@@ -66,7 +61,7 @@ public class AgentMessageVO {
     private String messageStatus;
 
     /**
-     * 本轮 run 的服务端耗时，assistant 才有，旧数据为 null
+     * 本轮 run 的服务端耗时，assistant 才有
      */
     private Long durationMs;
 

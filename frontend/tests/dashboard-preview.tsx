@@ -10,13 +10,11 @@ import { DashboardPage } from "../src/pages/admin/dashboard/DashboardPage";
 import { api } from "../src/services/api";
 import type {
   AgentDashboardPerformance,
-  DashboardOverview,
-  DashboardPerformance
+  DashboardOverview
 } from "../src/services/dashboardService";
 import "../src/styles/globals.css";
 
 const params = new URLSearchParams(location.search);
-const engine = params.get("engine") === "workflow" ? "workflow" : "agent";
 const scenario = params.get("scenario") ?? "sample";
 /** console 复刻真实控制台外壳（含 256px 左栏），bare 为无左栏的裸预览 */
 const chrome = params.get("chrome") === "console" ? "console" : "bare";
@@ -58,13 +56,11 @@ const confirmToolRows: Array<[string, string, number, number, number]> = [
 ];
 
 const agentData: AgentDashboardPerformance = {
-  engine: "agent",
   window: "24h",
   updatedAt: end,
   replies: {
     total: n(468),
     // (468 - 415) / 415 = 12.8%，与概览四个 KPI 走同一个环比口径
-    previousTotal: n(415),
     deltaPct: empty ? null : 12.8,
     normal: n(438),
     interrupted: n(21),
@@ -176,78 +172,34 @@ api.defaults.adapter = async (config) => {
   let data: unknown;
   if (config.url.endsWith("/overview")) {
     data = {
-      engine,
       window: windowValue,
-      compareWindow: `prev_${windowValue}`,
       updatedAt: end,
       kpis: {
         totalUsers: kpi(218),
         activeUsers: kpi(72, 8.4),
-        totalSessions: kpi(2630),
         sessions24h: kpi(156, -79.4),
-        totalMessages: kpi(18420),
         messages24h: kpi(964, 12.8),
         // 无对比期：验证涨跌行整行不渲染，而不是画一个占位破折号
         activeSessions: kpi(184, null)
       }
     } satisfies DashboardOverview;
   } else if (config.url.endsWith("/performance")) {
-    data =
-      engine === "agent"
-        ? { ...agentData, window: windowValue }
-        : ({
-            engine: "workflow",
-            window: windowValue,
-            avgLatencyMs: n(2360),
-            p95LatencyMs: n(5800),
-            successRate: n(99.2),
-            errorRate: n(0.8),
-            noDocRate: n(4.2),
-            slowRate: n(1.2),
-            sampleCount: n(468)
-          } satisfies DashboardPerformance);
+    data = { ...agentData, window: windowValue };
   } else {
     if (scenario === "trend-error") throw new Error("测试：趋势读取失败");
     const metric = config.params?.metric;
-    if (engine === "agent" && ["avgLatency", "quality"].includes(metric))
-      throw new Error("Agent 不应请求 RAG 性能指标");
-    if (engine === "workflow" && ["tools", "replies"].includes(metric))
-      throw new Error("Workflow 不应请求 Agent 专属指标");
-    /*
-     * Agent 分支对 sessions/messages/activeusers 下发两条序列（当前周期 + 上周期），
-     * Workflow 分支只有一条：流量图必须两种形状都能画
-     */
-    const compared = engine === "agent" && ["messages", "sessions", "activeusers"].includes(metric);
     const definitions: Record<string, Array<[string, number]>> = {
-      messages: compared
-        ? [
-            ["当前周期", n(964)],
-            ["上周期", n(855)]
-          ]
-        : [["消息数", n(964)]],
-      sessions: compared
-        ? [
-            ["当前周期", n(156)],
-            ["上周期", n(757)]
-          ]
-        : [["会话数", n(156)]],
-      activeusers: compared
-        ? [
-            ["当前周期", n(72)],
-            ["上周期", n(66)]
-          ]
-        : [["活跃用户", n(72)]],
-      tools: [["已记录工具调用", agentData.tools.total]],
-      replies: [
-        ["正常", agentData.replies.normal],
-        ["待确认", agentData.replies.awaitingConfirm],
-        ["中断", agentData.replies.interrupted],
-        ["其他状态", 0]
+      messages: [
+        ["当前周期", n(964)],
+        ["上周期", n(855)]
       ],
-      avgLatency: [["平均响应时间", n(2360)]],
-      quality: [
-        ["错误率", n(0.8)],
-        ["无知识率", n(4.2)]
+      sessions: [
+        ["当前周期", n(156)],
+        ["上周期", n(757)]
+      ],
+      activeusers: [
+        ["当前周期", n(72)],
+        ["上周期", n(66)]
       ]
     };
     const length = windowValue === "24h" ? 25 : windowValue === "7d" ? 8 : 31;
@@ -265,12 +217,9 @@ api.defaults.adapter = async (config) => {
         );
         const weightSum = weights.reduce((a, b) => a + b, 0);
         const values = weights.map((w) =>
-          metric === "quality" || metric === "avgLatency"
-            ? total
-            : Math.floor((total * w) / weightSum)
+          Math.floor((total * w) / weightSum)
         );
-        if (!["quality", "avgLatency"].includes(metric))
-          values[values.length - 1] += total - values.reduce((a, b) => a + b, 0);
+        values[values.length - 1] += total - values.reduce((a, b) => a + b, 0);
         return {
           name,
           data: values.map((value, index) => ({ ts: end - (length - 1 - index) * step, value }))
@@ -284,14 +233,12 @@ api.defaults.adapter = async (config) => {
 const scenarioNav = (
   <nav aria-label="测试场景" className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
     <span className="font-semibold">隔离预览 · 全部为测试数据</span>
-    <a href={`?engine=agent&chrome=${chrome}`}>Agent</a>
-    <a href={`?engine=workflow&chrome=${chrome}`}>Workflow</a>
     {["sample", "empty", "missing", "error", "trend-error"].map((value) => (
-      <a key={value} href={`?engine=${engine}&scenario=${value}&chrome=${chrome}`}>
+      <a key={value} href={`?scenario=${value}&chrome=${chrome}`}>
         {value}
       </a>
     ))}
-    <a href={`?engine=${engine}&scenario=${scenario}&chrome=${chrome === "console" ? "bare" : "console"}`}>
+    <a href={`?scenario=${scenario}&chrome=${chrome === "console" ? "bare" : "console"}`}>
       chrome: {chrome}
     </a>
   </nav>

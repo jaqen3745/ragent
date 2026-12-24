@@ -17,7 +17,6 @@
 
 package com.nageoffer.ai.ragent.agent.controller;
 
-import com.nageoffer.ai.ragent.agent.config.ConditionalOnAgentEngine;
 import com.nageoffer.ai.ragent.agent.controller.vo.AgentConversationVO;
 import com.nageoffer.ai.ragent.agent.controller.vo.AgentMessageVO;
 import com.nageoffer.ai.ragent.agent.service.AgentConversationService;
@@ -36,10 +35,9 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * Agent 会话最小 CRUD，与 workflow 会话接口两套分立
+ * Agent 会话管理
  */
 @RestController
-@ConditionalOnAgentEngine
 @RequiredArgsConstructor
 public class AgentConversationController {
 

@@ -105,6 +105,17 @@ class AgentRunGateTest {
     }
 
     @Test
+    void shouldGiveBackUserPermitWhenGlobalPermitsAreFull() {
+        properties.setMaxConcurrentRuns(1);
+        when(lock("ragent:agent:global-permit:0").tryLockAsync(9001))
+                .thenReturn(new CompletableFutureWrapper<>(false));
+        assertThatThrownBy(() -> gate.acquire(USER, TASK, "c-1"))
+                .isInstanceOf(ClientException.class).hasMessage("系统繁忙，请稍后再试");
+        verify(lock("ragent:agent:run-permit:" + USER + ":0")).unlockAsync(9001);
+        verify(lock("ragent:agent:run-lock:" + USER + ":c-1")).unlockAsync(9001);
+    }
+
+    @Test
     void shouldAllowRepeatedReleaseAcrossThreads() throws Exception {
         Runnable release = gate.acquire(USER, TASK, "c-1");
         RLock conversation = lock("ragent:agent:run-lock:" + USER + ":c-1");
@@ -211,14 +222,14 @@ class AgentRunGateTest {
     }
 
     @Test
-    void shouldValidateTimeoutAgainstTaskRetention() {
+    void shouldValidateLimits() {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var validator = factory.getValidator();
             assertThat(validator.validate(properties)).isEmpty();
             properties.setSseTimeoutMs(1_800_000L);
             assertThat(validator.validate(properties)).singleElement()
                     .satisfies(violation -> assertThat(violation.getPropertyPath().toString())
-                            .isEqualTo("sseTimeoutWithinTaskRetention"));
+                            .isEqualTo("sseTimeoutMs"));
             properties.setSseTimeoutMs(900_000L);
             properties.setMaxConcurrentRunsPerUser(0);
             assertThat(validator.validate(properties)).singleElement()

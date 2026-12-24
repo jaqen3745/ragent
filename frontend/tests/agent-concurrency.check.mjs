@@ -29,7 +29,7 @@ try {
   const histories = {
     B: [
       { id: "saved-B", role: "assistant", content: "B 服务端版本", durationMs: 123,
-        blocks: [{ kind: "answer", text: "B 服务端版本", at: "10:20:30" }] },
+        blocks: [{ kind: "answer", text: "B 服务端版本", at: "2026-01-01T10:20:30" }] },
       { id: "other-device", role: "assistant", content: "其他设备新增的一轮" }
     ],
     late: [{ id: "saved-late", role: "assistant", content: "后台生成（服务端）" }]

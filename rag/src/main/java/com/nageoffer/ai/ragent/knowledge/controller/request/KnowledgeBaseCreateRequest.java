@@ -33,7 +33,7 @@ public class KnowledgeBaseCreateRequest {
     private String embeddingModel;
 
     /**
-     * Milvus Collection 名称
+     * Collection 名称，向量和存储目录按它区分知识库
      */
     private String collectionName;
 }

@@ -53,11 +53,6 @@ public class KnowledgeChunkVO {
     private String content;
 
     /**
-     * 内容哈希（用于幂等/去重）
-     */
-    private String contentHash;
-
-    /**
      * 字符数
      */
     private Integer charCount;

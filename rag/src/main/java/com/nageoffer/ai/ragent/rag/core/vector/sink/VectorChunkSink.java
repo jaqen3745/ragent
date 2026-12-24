@@ -17,10 +17,10 @@
 
 package com.nageoffer.ai.ragent.rag.core.vector.sink;
 
-import com.nageoffer.ai.ragent.core.chunk.model.EmbeddedChunk;
+import com.nageoffer.ai.ragent.core.ingest.EmbeddedChunk;
 import com.nageoffer.ai.ragent.core.ingest.DocumentRef;
 import com.nageoffer.ai.ragent.core.ingest.VectorTarget;
-import com.nageoffer.ai.ragent.core.ingest.sink.ChunkSink;
+import com.nageoffer.ai.ragent.core.ingest.ChunkSink;
 import com.nageoffer.ai.ragent.rag.core.vector.VectorStoreService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.Ordered;
@@ -31,10 +31,6 @@ import java.util.List;
 
 /**
  * 向量落点：委托既有的向量写入服务
- * <p>
- * 注入的 {@link VectorStoreService} 是一条装饰器链（图谱同步 → 关键词同步 → PG / Milvus），未启用的
- * 后端不注册装饰器；要把关键词或图谱从向量写入的副作用提升为一等落点，各加一个 {@link ChunkSink}
- * bean、删掉对应装饰器即可，内核与写入器都不用改
  */
 @Component
 @RequiredArgsConstructor
@@ -45,8 +41,7 @@ public class VectorChunkSink implements ChunkSink {
 
     @Override
     public void replaceDocument(VectorTarget target, DocumentRef doc, List<EmbeddedChunk> chunks) {
-        // 先删后建：装饰器链的图谱同步正是依赖这个顺序构成 upsert 语义，
-        // 顺序留在实现内部，不暴露给调用方
+        // 先删后建，等于整体替换
         vectorStoreService.deleteDocumentVectors(target.partition(), doc.docId());
         if (!chunks.isEmpty()) {
             vectorStoreService.indexDocumentChunks(target.partition(), doc.docId(), chunks);

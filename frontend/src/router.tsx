@@ -1,8 +1,7 @@
 import { Navigate, createBrowserRouter } from "react-router-dom";
 
 import { LoginPage } from "@/pages/LoginPage";
-import { EngineGate } from "@/components/common/EngineGate";
-import { ChangeLogsPage } from "@/pages/ChangeLogsPage";
+import { AgentChatPage } from "@/pages/AgentChatPage";
 import { DocPreviewPage } from "@/pages/DocPreviewPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { AdminLayout } from "@/pages/admin/AdminLayout";
@@ -10,14 +9,11 @@ import { DashboardPage } from "@/pages/admin/dashboard/DashboardPage";
 import { KnowledgeListPage } from "@/pages/admin/knowledge/KnowledgeListPage";
 import { KnowledgeDocumentsPage } from "@/pages/admin/knowledge/KnowledgeDocumentsPage";
 import { KnowledgeChunksPage } from "@/pages/admin/knowledge/KnowledgeChunksPage";
-import { KnowledgeGraphPage } from "@/pages/admin/knowledge-graph/KnowledgeGraphPage";
 import { BizChangeLogPage } from "@/pages/admin/change-logs/BizChangeLogPage";
 import { IntentTreePage } from "@/pages/admin/intent-tree/IntentTreePage";
 import { IntentListPage } from "@/pages/admin/intent-tree/IntentListPage";
 import { IntentEditPage } from "@/pages/admin/intent-tree/IntentEditPage";
 import { IngestionPage } from "@/pages/admin/ingestion/IngestionPage";
-import { RagTracePage } from "@/pages/admin/traces/RagTracePage";
-import { RagTraceDetailPage } from "@/pages/admin/traces/RagTraceDetailPage";
 import { SystemSettingsPage } from "@/pages/admin/settings/SystemSettingsPage";
 import { SampleQuestionPage } from "@/pages/admin/sample-questions/SampleQuestionPage";
 import { QueryTermMappingPage } from "@/pages/admin/query-term-mapping/QueryTermMappingPage";
@@ -81,7 +77,7 @@ export const router = createBrowserRouter([
     path: "/chat",
     element: (
       <RequireAuth>
-        <EngineGate />
+        <AgentChatPage />
       </RequireAuth>
     )
   },
@@ -89,15 +85,7 @@ export const router = createBrowserRouter([
     path: "/chat/:sessionId",
     element: (
       <RequireAuth>
-        <EngineGate />
-      </RequireAuth>
-    )
-  },
-  {
-    path: "/change-logs",
-    element: (
-      <RequireAuth>
-        <ChangeLogsPage />
+        <AgentChatPage />
       </RequireAuth>
     )
   },
@@ -138,10 +126,6 @@ export const router = createBrowserRouter([
         element: <KnowledgeChunksPage />
       },
       {
-        path: "knowledge-graph",
-        element: <KnowledgeGraphPage />
-      },
-      {
         path: "intent-tree",
         element: <IntentTreePage />
       },
@@ -156,14 +140,6 @@ export const router = createBrowserRouter([
       {
         path: "ingestion",
         element: <IngestionPage />
-      },
-      {
-        path: "traces",
-        element: <RagTracePage />
-      },
-      {
-        path: "traces/:traceId",
-        element: <RagTraceDetailPage />
       },
       {
         path: "change-logs",

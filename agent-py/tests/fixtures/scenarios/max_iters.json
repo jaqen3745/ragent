@@ -1,0 +1,1010 @@
+{
+ "chat": {
+  "status": 200,
+  "contentType": "text/event-stream",
+  "events": [
+   [
+    "meta",
+    {
+     "conversationId": "<id1>",
+     "taskId": "<id2>"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "pending",
+     "toolCallId": "call_0_0",
+     "callIndex": 0
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "running",
+     "toolCallId": "call_0_0",
+     "callIndex": 0,
+     "batchId": "<task>-0"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "done",
+     "toolCallId": "call_0_0",
+     "callIndex": 0,
+     "batchId": "<task>-0",
+     "result": "【近 1 个月共 8 笔订单，已全部列出】\n\n1. 订单 1990000000000000101 | 已取消 | 应付 5999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 17 256GB 黑色 ×1\n2. 订单 1990000000000000102 | 已支付待发货 | 实付 7799.00 | 下单 0000-00-00 00:00\n   商品: MacBook Air 13 英寸 16GB+256GB 午夜色 ×1\n3. 订单 1990000000000000103 | 已发货 | 实付 4948.00 | 下单 0000-00-00 00:00\n   商品: iPad Air 11 英寸 128GB 蓝色 ×1、Apple 20W USB-C 电源适配器 ×1\n   运单号: SEEDSF0000000103\n4. 订单 1990000000000000108 | 已取消 | 应付 9999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro Max 256GB 深空黑色 ×1\n5. 订单 1990000000000000104 | 已签收 | 实付 1899.00 | 下单 0000-00-00 00:00\n   商品: AirPods Pro 3 ×1\n   运单号: SEEDSF0000000104\n6. 订单 1990000000000000105 | 已签收 | 实付 3499.00 | 下单 0000-00-00 00:00\n   商品: Apple Watch Series 11 46 毫米 亮黑色 ×1\n   运单号: SEEDYT0000000105\n7. 订单 1990000000000000107 | 已签收 | 实付 749.00 | 下单 0000-00-00 00:00\n   商品: HomePod mini 白色 ×1\n   运单号: SEEDYT0000000107\n8. 订单 1990000000000000106 | 已签收 | 实付 9697.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro 256GB 深空黑色 ×1、iPhone 18 Pro MagSafe 硅胶保护壳 黑色 ×1、Anker 65W 氮化镓三口充电器 ×1\n   运单号: SEEDSF0000000106",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "pending",
+     "toolCallId": "call_1_0",
+     "callIndex": 1
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "running",
+     "toolCallId": "call_1_0",
+     "callIndex": 1,
+     "batchId": "<task>-1"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "done",
+     "toolCallId": "call_1_0",
+     "callIndex": 1,
+     "batchId": "<task>-1",
+     "result": "【近 2 个月共 8 笔订单，已全部列出】\n\n1. 订单 1990000000000000101 | 已取消 | 应付 5999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 17 256GB 黑色 ×1\n2. 订单 1990000000000000102 | 已支付待发货 | 实付 7799.00 | 下单 0000-00-00 00:00\n   商品: MacBook Air 13 英寸 16GB+256GB 午夜色 ×1\n3. 订单 1990000000000000103 | 已发货 | 实付 4948.00 | 下单 0000-00-00 00:00\n   商品: iPad Air 11 英寸 128GB 蓝色 ×1、Apple 20W USB-C 电源适配器 ×1\n   运单号: SEEDSF0000000103\n4. 订单 1990000000000000108 | 已取消 | 应付 9999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro Max 256GB 深空黑色 ×1\n5. 订单 1990000000000000104 | 已签收 | 实付 1899.00 | 下单 0000-00-00 00:00\n   商品: AirPods Pro 3 ×1\n   运单号: SEEDSF0000000104\n6. 订单 1990000000000000105 | 已签收 | 实付 3499.00 | 下单 0000-00-00 00:00\n   商品: Apple Watch Series 11 46 毫米 亮黑色 ×1\n   运单号: SEEDYT0000000105\n7. 订单 1990000000000000107 | 已签收 | 实付 749.00 | 下单 0000-00-00 00:00\n   商品: HomePod mini 白色 ×1\n   运单号: SEEDYT0000000107\n8. 订单 1990000000000000106 | 已签收 | 实付 9697.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro 256GB 深空黑色 ×1、iPhone 18 Pro MagSafe 硅胶保护壳 黑色 ×1、Anker 65W 氮化镓三口充电器 ×1\n   运单号: SEEDSF0000000106",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "pending",
+     "toolCallId": "call_2_0",
+     "callIndex": 2
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "running",
+     "toolCallId": "call_2_0",
+     "callIndex": 2,
+     "batchId": "<task>-2"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "done",
+     "toolCallId": "call_2_0",
+     "callIndex": 2,
+     "batchId": "<task>-2",
+     "result": "【近 3 个月共 8 笔订单，已全部列出】\n\n1. 订单 1990000000000000101 | 已取消 | 应付 5999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 17 256GB 黑色 ×1\n2. 订单 1990000000000000102 | 已支付待发货 | 实付 7799.00 | 下单 0000-00-00 00:00\n   商品: MacBook Air 13 英寸 16GB+256GB 午夜色 ×1\n3. 订单 1990000000000000103 | 已发货 | 实付 4948.00 | 下单 0000-00-00 00:00\n   商品: iPad Air 11 英寸 128GB 蓝色 ×1、Apple 20W USB-C 电源适配器 ×1\n   运单号: SEEDSF0000000103\n4. 订单 1990000000000000108 | 已取消 | 应付 9999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro Max 256GB 深空黑色 ×1\n5. 订单 1990000000000000104 | 已签收 | 实付 1899.00 | 下单 0000-00-00 00:00\n   商品: AirPods Pro 3 ×1\n   运单号: SEEDSF0000000104\n6. 订单 1990000000000000105 | 已签收 | 实付 3499.00 | 下单 0000-00-00 00:00\n   商品: Apple Watch Series 11 46 毫米 亮黑色 ×1\n   运单号: SEEDYT0000000105\n7. 订单 1990000000000000107 | 已签收 | 实付 749.00 | 下单 0000-00-00 00:00\n   商品: HomePod mini 白色 ×1\n   运单号: SEEDYT0000000107\n8. 订单 1990000000000000106 | 已签收 | 实付 9697.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro 256GB 深空黑色 ×1、iPhone 18 Pro MagSafe 硅胶保护壳 黑色 ×1、Anker 65W 氮化镓三口充电器 ×1\n   运单号: SEEDSF0000000106",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "pending",
+     "toolCallId": "call_3_0",
+     "callIndex": 3
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "running",
+     "toolCallId": "call_3_0",
+     "callIndex": 3,
+     "batchId": "<task>-3"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "done",
+     "toolCallId": "call_3_0",
+     "callIndex": 3,
+     "batchId": "<task>-3",
+     "result": "【近 4 个月共 8 笔订单，已全部列出】\n\n1. 订单 1990000000000000101 | 已取消 | 应付 5999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 17 256GB 黑色 ×1\n2. 订单 1990000000000000102 | 已支付待发货 | 实付 7799.00 | 下单 0000-00-00 00:00\n   商品: MacBook Air 13 英寸 16GB+256GB 午夜色 ×1\n3. 订单 1990000000000000103 | 已发货 | 实付 4948.00 | 下单 0000-00-00 00:00\n   商品: iPad Air 11 英寸 128GB 蓝色 ×1、Apple 20W USB-C 电源适配器 ×1\n   运单号: SEEDSF0000000103\n4. 订单 1990000000000000108 | 已取消 | 应付 9999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro Max 256GB 深空黑色 ×1\n5. 订单 1990000000000000104 | 已签收 | 实付 1899.00 | 下单 0000-00-00 00:00\n   商品: AirPods Pro 3 ×1\n   运单号: SEEDSF0000000104\n6. 订单 1990000000000000105 | 已签收 | 实付 3499.00 | 下单 0000-00-00 00:00\n   商品: Apple Watch Series 11 46 毫米 亮黑色 ×1\n   运单号: SEEDYT0000000105\n7. 订单 1990000000000000107 | 已签收 | 实付 749.00 | 下单 0000-00-00 00:00\n   商品: HomePod mini 白色 ×1\n   运单号: SEEDYT0000000107\n8. 订单 1990000000000000106 | 已签收 | 实付 9697.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro 256GB 深空黑色 ×1、iPhone 18 Pro MagSafe 硅胶保护壳 黑色 ×1、Anker 65W 氮化镓三口充电器 ×1\n   运单号: SEEDSF0000000106",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "pending",
+     "toolCallId": "call_4_0",
+     "callIndex": 4
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "running",
+     "toolCallId": "call_4_0",
+     "callIndex": 4,
+     "batchId": "<task>-4"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "done",
+     "toolCallId": "call_4_0",
+     "callIndex": 4,
+     "batchId": "<task>-4",
+     "result": "【近 5 个月共 8 笔订单，已全部列出】\n\n1. 订单 1990000000000000101 | 已取消 | 应付 5999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 17 256GB 黑色 ×1\n2. 订单 1990000000000000102 | 已支付待发货 | 实付 7799.00 | 下单 0000-00-00 00:00\n   商品: MacBook Air 13 英寸 16GB+256GB 午夜色 ×1\n3. 订单 1990000000000000103 | 已发货 | 实付 4948.00 | 下单 0000-00-00 00:00\n   商品: iPad Air 11 英寸 128GB 蓝色 ×1、Apple 20W USB-C 电源适配器 ×1\n   运单号: SEEDSF0000000103\n4. 订单 1990000000000000108 | 已取消 | 应付 9999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro Max 256GB 深空黑色 ×1\n5. 订单 1990000000000000104 | 已签收 | 实付 1899.00 | 下单 0000-00-00 00:00\n   商品: AirPods Pro 3 ×1\n   运单号: SEEDSF0000000104\n6. 订单 1990000000000000105 | 已签收 | 实付 3499.00 | 下单 0000-00-00 00:00\n   商品: Apple Watch Series 11 46 毫米 亮黑色 ×1\n   运单号: SEEDYT0000000105\n7. 订单 1990000000000000107 | 已签收 | 实付 749.00 | 下单 0000-00-00 00:00\n   商品: HomePod mini 白色 ×1\n   运单号: SEEDYT0000000107\n8. 订单 1990000000000000106 | 已签收 | 实付 9697.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro 256GB 深空黑色 ×1、iPhone 18 Pro MagSafe 硅胶保护壳 黑色 ×1、Anker 65W 氮化镓三口充电器 ×1\n   运单号: SEEDSF0000000106",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "pending",
+     "toolCallId": "call_5_0",
+     "callIndex": 5
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "running",
+     "toolCallId": "call_5_0",
+     "callIndex": 5,
+     "batchId": "<task>-5"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "done",
+     "toolCallId": "call_5_0",
+     "callIndex": 5,
+     "batchId": "<task>-5",
+     "result": "【近 6 个月共 8 笔订单，已全部列出】\n\n1. 订单 1990000000000000101 | 已取消 | 应付 5999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 17 256GB 黑色 ×1\n2. 订单 1990000000000000102 | 已支付待发货 | 实付 7799.00 | 下单 0000-00-00 00:00\n   商品: MacBook Air 13 英寸 16GB+256GB 午夜色 ×1\n3. 订单 1990000000000000103 | 已发货 | 实付 4948.00 | 下单 0000-00-00 00:00\n   商品: iPad Air 11 英寸 128GB 蓝色 ×1、Apple 20W USB-C 电源适配器 ×1\n   运单号: SEEDSF0000000103\n4. 订单 1990000000000000108 | 已取消 | 应付 9999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro Max 256GB 深空黑色 ×1\n5. 订单 1990000000000000104 | 已签收 | 实付 1899.00 | 下单 0000-00-00 00:00\n   商品: AirPods Pro 3 ×1\n   运单号: SEEDSF0000000104\n6. 订单 1990000000000000105 | 已签收 | 实付 3499.00 | 下单 0000-00-00 00:00\n   商品: Apple Watch Series 11 46 毫米 亮黑色 ×1\n   运单号: SEEDYT0000000105\n7. 订单 1990000000000000107 | 已签收 | 实付 749.00 | 下单 0000-00-00 00:00\n   商品: HomePod mini 白色 ×1\n   运单号: SEEDYT0000000107\n8. 订单 1990000000000000106 | 已签收 | 实付 9697.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro 256GB 深空黑色 ×1、iPhone 18 Pro MagSafe 硅胶保护壳 黑色 ×1、Anker 65W 氮化镓三口充电器 ×1\n   运单号: SEEDSF0000000106",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "pending",
+     "toolCallId": "call_6_0",
+     "callIndex": 6
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "running",
+     "toolCallId": "call_6_0",
+     "callIndex": 6,
+     "batchId": "<task>-6"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "done",
+     "toolCallId": "call_6_0",
+     "callIndex": 6,
+     "batchId": "<task>-6",
+     "result": "【近 7 个月共 8 笔订单，已全部列出】\n\n1. 订单 1990000000000000101 | 已取消 | 应付 5999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 17 256GB 黑色 ×1\n2. 订单 1990000000000000102 | 已支付待发货 | 实付 7799.00 | 下单 0000-00-00 00:00\n   商品: MacBook Air 13 英寸 16GB+256GB 午夜色 ×1\n3. 订单 1990000000000000103 | 已发货 | 实付 4948.00 | 下单 0000-00-00 00:00\n   商品: iPad Air 11 英寸 128GB 蓝色 ×1、Apple 20W USB-C 电源适配器 ×1\n   运单号: SEEDSF0000000103\n4. 订单 1990000000000000108 | 已取消 | 应付 9999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro Max 256GB 深空黑色 ×1\n5. 订单 1990000000000000104 | 已签收 | 实付 1899.00 | 下单 0000-00-00 00:00\n   商品: AirPods Pro 3 ×1\n   运单号: SEEDSF0000000104\n6. 订单 1990000000000000105 | 已签收 | 实付 3499.00 | 下单 0000-00-00 00:00\n   商品: Apple Watch Series 11 46 毫米 亮黑色 ×1\n   运单号: SEEDYT0000000105\n7. 订单 1990000000000000107 | 已签收 | 实付 749.00 | 下单 0000-00-00 00:00\n   商品: HomePod mini 白色 ×1\n   运单号: SEEDYT0000000107\n8. 订单 1990000000000000106 | 已签收 | 实付 9697.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro 256GB 深空黑色 ×1、iPhone 18 Pro MagSafe 硅胶保护壳 黑色 ×1、Anker 65W 氮化镓三口充电器 ×1\n   运单号: SEEDSF0000000106",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "pending",
+     "toolCallId": "call_7_0",
+     "callIndex": 7
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "running",
+     "toolCallId": "call_7_0",
+     "callIndex": 7,
+     "batchId": "<task>-7"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "done",
+     "toolCallId": "call_7_0",
+     "callIndex": 7,
+     "batchId": "<task>-7",
+     "result": "【近 8 个月共 8 笔订单，已全部列出】\n\n1. 订单 1990000000000000101 | 已取消 | 应付 5999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 17 256GB 黑色 ×1\n2. 订单 1990000000000000102 | 已支付待发货 | 实付 7799.00 | 下单 0000-00-00 00:00\n   商品: MacBook Air 13 英寸 16GB+256GB 午夜色 ×1\n3. 订单 1990000000000000103 | 已发货 | 实付 4948.00 | 下单 0000-00-00 00:00\n   商品: iPad Air 11 英寸 128GB 蓝色 ×1、Apple 20W USB-C 电源适配器 ×1\n   运单号: SEEDSF0000000103\n4. 订单 1990000000000000108 | 已取消 | 应付 9999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro Max 256GB 深空黑色 ×1\n5. 订单 1990000000000000104 | 已签收 | 实付 1899.00 | 下单 0000-00-00 00:00\n   商品: AirPods Pro 3 ×1\n   运单号: SEEDSF0000000104\n6. 订单 1990000000000000105 | 已签收 | 实付 3499.00 | 下单 0000-00-00 00:00\n   商品: Apple Watch Series 11 46 毫米 亮黑色 ×1\n   运单号: SEEDYT0000000105\n7. 订单 1990000000000000107 | 已签收 | 实付 749.00 | 下单 0000-00-00 00:00\n   商品: HomePod mini 白色 ×1\n   运单号: SEEDYT0000000107\n8. 订单 1990000000000000106 | 已签收 | 实付 9697.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro 256GB 深空黑色 ×1、iPhone 18 Pro MagSafe 硅胶保护壳 黑色 ×1、Anker 65W 氮化镓三口充电器 ×1\n   运单号: SEEDSF0000000106",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "pending",
+     "toolCallId": "call_8_0",
+     "callIndex": 8
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "running",
+     "toolCallId": "call_8_0",
+     "callIndex": 8,
+     "batchId": "<task>-8"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "done",
+     "toolCallId": "call_8_0",
+     "callIndex": 8,
+     "batchId": "<task>-8",
+     "result": "【近 9 个月共 8 笔订单，已全部列出】\n\n1. 订单 1990000000000000101 | 已取消 | 应付 5999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 17 256GB 黑色 ×1\n2. 订单 1990000000000000102 | 已支付待发货 | 实付 7799.00 | 下单 0000-00-00 00:00\n   商品: MacBook Air 13 英寸 16GB+256GB 午夜色 ×1\n3. 订单 1990000000000000103 | 已发货 | 实付 4948.00 | 下单 0000-00-00 00:00\n   商品: iPad Air 11 英寸 128GB 蓝色 ×1、Apple 20W USB-C 电源适配器 ×1\n   运单号: SEEDSF0000000103\n4. 订单 1990000000000000108 | 已取消 | 应付 9999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro Max 256GB 深空黑色 ×1\n5. 订单 1990000000000000104 | 已签收 | 实付 1899.00 | 下单 0000-00-00 00:00\n   商品: AirPods Pro 3 ×1\n   运单号: SEEDSF0000000104\n6. 订单 1990000000000000105 | 已签收 | 实付 3499.00 | 下单 0000-00-00 00:00\n   商品: Apple Watch Series 11 46 毫米 亮黑色 ×1\n   运单号: SEEDYT0000000105\n7. 订单 1990000000000000107 | 已签收 | 实付 749.00 | 下单 0000-00-00 00:00\n   商品: HomePod mini 白色 ×1\n   运单号: SEEDYT0000000107\n8. 订单 1990000000000000106 | 已签收 | 实付 9697.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro 256GB 深空黑色 ×1、iPhone 18 Pro MagSafe 硅胶保护壳 黑色 ×1、Anker 65W 氮化镓三口充电器 ×1\n   运单号: SEEDSF0000000106",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "pending",
+     "toolCallId": "call_9_0",
+     "callIndex": 9
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "running",
+     "toolCallId": "call_9_0",
+     "callIndex": 9,
+     "batchId": "<task>-9"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "done",
+     "toolCallId": "call_9_0",
+     "callIndex": 9,
+     "batchId": "<task>-9",
+     "result": "【近 10 个月共 8 笔订单，已全部列出】\n\n1. 订单 1990000000000000101 | 已取消 | 应付 5999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 17 256GB 黑色 ×1\n2. 订单 1990000000000000102 | 已支付待发货 | 实付 7799.00 | 下单 0000-00-00 00:00\n   商品: MacBook Air 13 英寸 16GB+256GB 午夜色 ×1\n3. 订单 1990000000000000103 | 已发货 | 实付 4948.00 | 下单 0000-00-00 00:00\n   商品: iPad Air 11 英寸 128GB 蓝色 ×1、Apple 20W USB-C 电源适配器 ×1\n   运单号: SEEDSF0000000103\n4. 订单 1990000000000000108 | 已取消 | 应付 9999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro Max 256GB 深空黑色 ×1\n5. 订单 1990000000000000104 | 已签收 | 实付 1899.00 | 下单 0000-00-00 00:00\n   商品: AirPods Pro 3 ×1\n   运单号: SEEDSF0000000104\n6. 订单 1990000000000000105 | 已签收 | 实付 3499.00 | 下单 0000-00-00 00:00\n   商品: Apple Watch Series 11 46 毫米 亮黑色 ×1\n   运单号: SEEDYT0000000105\n7. 订单 1990000000000000107 | 已签收 | 实付 749.00 | 下单 0000-00-00 00:00\n   商品: HomePod mini 白色 ×1\n   运单号: SEEDYT0000000107\n8. 订单 1990000000000000106 | 已签收 | 实付 9697.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro 256GB 深空黑色 ×1、iPhone 18 Pro MagSafe 硅胶保护壳 黑色 ×1、Anker 65W 氮化镓三口充电器 ×1\n   运单号: SEEDSF0000000106",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "hint",
+    {
+     "code": "MAX_ITERATIONS",
+     "text": "已达到最大迭代次数，正在生成当前执行结果的总结"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "先总结"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "到这里。"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "finish",
+    {
+     "messageId": "<id3>",
+     "title": "一直查订单，直到查清楚",
+     "durationMs": "<ms>",
+     "messageStatus": "NORMAL"
+    }
+   ],
+   [
+    "done",
+    "[DONE]"
+   ]
+  ]
+ },
+ "messages": [
+  {
+   "id": "<id4>",
+   "role": "user",
+   "content": "一直查订单，直到查清楚",
+   "blocks": null,
+   "messageStatus": "NORMAL",
+   "durationMs": null,
+   "createTime": "0000-00-00T00:00:00.000Z"
+  },
+  {
+   "id": "<id3>",
+   "role": "assistant",
+   "content": "先总结到这里。",
+   "blocks": [
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "done",
+     "result": "【近 1 个月共 8 笔订单，已全部列出】\n\n1. 订单 1990000000000000101 | 已取消 | 应付 5999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 17 256GB 黑色 ×1\n2. 订单 1990000000000000102 | 已支付待发货 | 实付 7799.00 | 下单 0000-00-00 00:00\n   商品: MacBook Air 13 英寸 16GB+256GB 午夜色 ×1\n3. 订单 1990000000000000103 | 已发货 | 实付 4948.00 | 下单 0000-00-00 00:00\n   商品: iPad Air 11 英寸 128GB 蓝色 ×1、Apple 20W USB-C 电源适配器 ×1\n   运单号: SEEDSF0000000103\n4. 订单 1990000000000000108 | 已取消 | 应付 9999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro Max 256GB 深空黑色 ×1\n5. 订单 1990000000000000104 | 已签收 | 实付 1899.00 | 下单 0000-00-00 00:00\n   商品: AirPods Pro 3 ×1\n   运单号: SEEDSF0000000104\n6. 订单 1990000000000000105 | 已签收 | 实付 3499.00 | 下单 0000-00-00 00:00\n   商品: Apple Watch Series 11 46 毫米 亮黑色 ×1\n   运单号: SEEDYT0000000105\n7. 订单 1990000000000000107 | 已签收 | 实付 749.00 | 下单 0000-00-00 00:00\n   商品: HomePod mini 白色 ×1\n   运单号: SEEDYT0000000107\n8. 订单 1990000000000000106 | 已签收 | 实付 9697.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro 256GB 深空黑色 ×1、iPhone 18 Pro MagSafe 硅胶保护壳 黑色 ×1、Anker 65W 氮化镓三口充电器 ×1\n   运单号: SEEDSF0000000106",
+     "toolCallId": "call_0_0",
+     "batchId": "<task>-0",
+     "callIndex": 0,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "done",
+     "result": "【近 2 个月共 8 笔订单，已全部列出】\n\n1. 订单 1990000000000000101 | 已取消 | 应付 5999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 17 256GB 黑色 ×1\n2. 订单 1990000000000000102 | 已支付待发货 | 实付 7799.00 | 下单 0000-00-00 00:00\n   商品: MacBook Air 13 英寸 16GB+256GB 午夜色 ×1\n3. 订单 1990000000000000103 | 已发货 | 实付 4948.00 | 下单 0000-00-00 00:00\n   商品: iPad Air 11 英寸 128GB 蓝色 ×1、Apple 20W USB-C 电源适配器 ×1\n   运单号: SEEDSF0000000103\n4. 订单 1990000000000000108 | 已取消 | 应付 9999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro Max 256GB 深空黑色 ×1\n5. 订单 1990000000000000104 | 已签收 | 实付 1899.00 | 下单 0000-00-00 00:00\n   商品: AirPods Pro 3 ×1\n   运单号: SEEDSF0000000104\n6. 订单 1990000000000000105 | 已签收 | 实付 3499.00 | 下单 0000-00-00 00:00\n   商品: Apple Watch Series 11 46 毫米 亮黑色 ×1\n   运单号: SEEDYT0000000105\n7. 订单 1990000000000000107 | 已签收 | 实付 749.00 | 下单 0000-00-00 00:00\n   商品: HomePod mini 白色 ×1\n   运单号: SEEDYT0000000107\n8. 订单 1990000000000000106 | 已签收 | 实付 9697.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro 256GB 深空黑色 ×1、iPhone 18 Pro MagSafe 硅胶保护壳 黑色 ×1、Anker 65W 氮化镓三口充电器 ×1\n   运单号: SEEDSF0000000106",
+     "toolCallId": "call_1_0",
+     "batchId": "<task>-1",
+     "callIndex": 1,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "done",
+     "result": "【近 3 个月共 8 笔订单，已全部列出】\n\n1. 订单 1990000000000000101 | 已取消 | 应付 5999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 17 256GB 黑色 ×1\n2. 订单 1990000000000000102 | 已支付待发货 | 实付 7799.00 | 下单 0000-00-00 00:00\n   商品: MacBook Air 13 英寸 16GB+256GB 午夜色 ×1\n3. 订单 1990000000000000103 | 已发货 | 实付 4948.00 | 下单 0000-00-00 00:00\n   商品: iPad Air 11 英寸 128GB 蓝色 ×1、Apple 20W USB-C 电源适配器 ×1\n   运单号: SEEDSF0000000103\n4. 订单 1990000000000000108 | 已取消 | 应付 9999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro Max 256GB 深空黑色 ×1\n5. 订单 1990000000000000104 | 已签收 | 实付 1899.00 | 下单 0000-00-00 00:00\n   商品: AirPods Pro 3 ×1\n   运单号: SEEDSF0000000104\n6. 订单 1990000000000000105 | 已签收 | 实付 3499.00 | 下单 0000-00-00 00:00\n   商品: Apple Watch Series 11 46 毫米 亮黑色 ×1\n   运单号: SEEDYT0000000105\n7. 订单 1990000000000000107 | 已签收 | 实付 749.00 | 下单 0000-00-00 00:00\n   商品: HomePod mini 白色 ×1\n   运单号: SEEDYT0000000107\n8. 订单 1990000000000000106 | 已签收 | 实付 9697.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro 256GB 深空黑色 ×1、iPhone 18 Pro MagSafe 硅胶保护壳 黑色 ×1、Anker 65W 氮化镓三口充电器 ×1\n   运单号: SEEDSF0000000106",
+     "toolCallId": "call_2_0",
+     "batchId": "<task>-2",
+     "callIndex": 2,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "done",
+     "result": "【近 4 个月共 8 笔订单，已全部列出】\n\n1. 订单 1990000000000000101 | 已取消 | 应付 5999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 17 256GB 黑色 ×1\n2. 订单 1990000000000000102 | 已支付待发货 | 实付 7799.00 | 下单 0000-00-00 00:00\n   商品: MacBook Air 13 英寸 16GB+256GB 午夜色 ×1\n3. 订单 1990000000000000103 | 已发货 | 实付 4948.00 | 下单 0000-00-00 00:00\n   商品: iPad Air 11 英寸 128GB 蓝色 ×1、Apple 20W USB-C 电源适配器 ×1\n   运单号: SEEDSF0000000103\n4. 订单 1990000000000000108 | 已取消 | 应付 9999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro Max 256GB 深空黑色 ×1\n5. 订单 1990000000000000104 | 已签收 | 实付 1899.00 | 下单 0000-00-00 00:00\n   商品: AirPods Pro 3 ×1\n   运单号: SEEDSF0000000104\n6. 订单 1990000000000000105 | 已签收 | 实付 3499.00 | 下单 0000-00-00 00:00\n   商品: Apple Watch Series 11 46 毫米 亮黑色 ×1\n   运单号: SEEDYT0000000105\n7. 订单 1990000000000000107 | 已签收 | 实付 749.00 | 下单 0000-00-00 00:00\n   商品: HomePod mini 白色 ×1\n   运单号: SEEDYT0000000107\n8. 订单 1990000000000000106 | 已签收 | 实付 9697.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro 256GB 深空黑色 ×1、iPhone 18 Pro MagSafe 硅胶保护壳 黑色 ×1、Anker 65W 氮化镓三口充电器 ×1\n   运单号: SEEDSF0000000106",
+     "toolCallId": "call_3_0",
+     "batchId": "<task>-3",
+     "callIndex": 3,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "done",
+     "result": "【近 5 个月共 8 笔订单，已全部列出】\n\n1. 订单 1990000000000000101 | 已取消 | 应付 5999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 17 256GB 黑色 ×1\n2. 订单 1990000000000000102 | 已支付待发货 | 实付 7799.00 | 下单 0000-00-00 00:00\n   商品: MacBook Air 13 英寸 16GB+256GB 午夜色 ×1\n3. 订单 1990000000000000103 | 已发货 | 实付 4948.00 | 下单 0000-00-00 00:00\n   商品: iPad Air 11 英寸 128GB 蓝色 ×1、Apple 20W USB-C 电源适配器 ×1\n   运单号: SEEDSF0000000103\n4. 订单 1990000000000000108 | 已取消 | 应付 9999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro Max 256GB 深空黑色 ×1\n5. 订单 1990000000000000104 | 已签收 | 实付 1899.00 | 下单 0000-00-00 00:00\n   商品: AirPods Pro 3 ×1\n   运单号: SEEDSF0000000104\n6. 订单 1990000000000000105 | 已签收 | 实付 3499.00 | 下单 0000-00-00 00:00\n   商品: Apple Watch Series 11 46 毫米 亮黑色 ×1\n   运单号: SEEDYT0000000105\n7. 订单 1990000000000000107 | 已签收 | 实付 749.00 | 下单 0000-00-00 00:00\n   商品: HomePod mini 白色 ×1\n   运单号: SEEDYT0000000107\n8. 订单 1990000000000000106 | 已签收 | 实付 9697.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro 256GB 深空黑色 ×1、iPhone 18 Pro MagSafe 硅胶保护壳 黑色 ×1、Anker 65W 氮化镓三口充电器 ×1\n   运单号: SEEDSF0000000106",
+     "toolCallId": "call_4_0",
+     "batchId": "<task>-4",
+     "callIndex": 4,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "done",
+     "result": "【近 6 个月共 8 笔订单，已全部列出】\n\n1. 订单 1990000000000000101 | 已取消 | 应付 5999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 17 256GB 黑色 ×1\n2. 订单 1990000000000000102 | 已支付待发货 | 实付 7799.00 | 下单 0000-00-00 00:00\n   商品: MacBook Air 13 英寸 16GB+256GB 午夜色 ×1\n3. 订单 1990000000000000103 | 已发货 | 实付 4948.00 | 下单 0000-00-00 00:00\n   商品: iPad Air 11 英寸 128GB 蓝色 ×1、Apple 20W USB-C 电源适配器 ×1\n   运单号: SEEDSF0000000103\n4. 订单 1990000000000000108 | 已取消 | 应付 9999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro Max 256GB 深空黑色 ×1\n5. 订单 1990000000000000104 | 已签收 | 实付 1899.00 | 下单 0000-00-00 00:00\n   商品: AirPods Pro 3 ×1\n   运单号: SEEDSF0000000104\n6. 订单 1990000000000000105 | 已签收 | 实付 3499.00 | 下单 0000-00-00 00:00\n   商品: Apple Watch Series 11 46 毫米 亮黑色 ×1\n   运单号: SEEDYT0000000105\n7. 订单 1990000000000000107 | 已签收 | 实付 749.00 | 下单 0000-00-00 00:00\n   商品: HomePod mini 白色 ×1\n   运单号: SEEDYT0000000107\n8. 订单 1990000000000000106 | 已签收 | 实付 9697.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro 256GB 深空黑色 ×1、iPhone 18 Pro MagSafe 硅胶保护壳 黑色 ×1、Anker 65W 氮化镓三口充电器 ×1\n   运单号: SEEDSF0000000106",
+     "toolCallId": "call_5_0",
+     "batchId": "<task>-5",
+     "callIndex": 5,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "done",
+     "result": "【近 7 个月共 8 笔订单，已全部列出】\n\n1. 订单 1990000000000000101 | 已取消 | 应付 5999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 17 256GB 黑色 ×1\n2. 订单 1990000000000000102 | 已支付待发货 | 实付 7799.00 | 下单 0000-00-00 00:00\n   商品: MacBook Air 13 英寸 16GB+256GB 午夜色 ×1\n3. 订单 1990000000000000103 | 已发货 | 实付 4948.00 | 下单 0000-00-00 00:00\n   商品: iPad Air 11 英寸 128GB 蓝色 ×1、Apple 20W USB-C 电源适配器 ×1\n   运单号: SEEDSF0000000103\n4. 订单 1990000000000000108 | 已取消 | 应付 9999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro Max 256GB 深空黑色 ×1\n5. 订单 1990000000000000104 | 已签收 | 实付 1899.00 | 下单 0000-00-00 00:00\n   商品: AirPods Pro 3 ×1\n   运单号: SEEDSF0000000104\n6. 订单 1990000000000000105 | 已签收 | 实付 3499.00 | 下单 0000-00-00 00:00\n   商品: Apple Watch Series 11 46 毫米 亮黑色 ×1\n   运单号: SEEDYT0000000105\n7. 订单 1990000000000000107 | 已签收 | 实付 749.00 | 下单 0000-00-00 00:00\n   商品: HomePod mini 白色 ×1\n   运单号: SEEDYT0000000107\n8. 订单 1990000000000000106 | 已签收 | 实付 9697.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro 256GB 深空黑色 ×1、iPhone 18 Pro MagSafe 硅胶保护壳 黑色 ×1、Anker 65W 氮化镓三口充电器 ×1\n   运单号: SEEDSF0000000106",
+     "toolCallId": "call_6_0",
+     "batchId": "<task>-6",
+     "callIndex": 6,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "done",
+     "result": "【近 8 个月共 8 笔订单，已全部列出】\n\n1. 订单 1990000000000000101 | 已取消 | 应付 5999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 17 256GB 黑色 ×1\n2. 订单 1990000000000000102 | 已支付待发货 | 实付 7799.00 | 下单 0000-00-00 00:00\n   商品: MacBook Air 13 英寸 16GB+256GB 午夜色 ×1\n3. 订单 1990000000000000103 | 已发货 | 实付 4948.00 | 下单 0000-00-00 00:00\n   商品: iPad Air 11 英寸 128GB 蓝色 ×1、Apple 20W USB-C 电源适配器 ×1\n   运单号: SEEDSF0000000103\n4. 订单 1990000000000000108 | 已取消 | 应付 9999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro Max 256GB 深空黑色 ×1\n5. 订单 1990000000000000104 | 已签收 | 实付 1899.00 | 下单 0000-00-00 00:00\n   商品: AirPods Pro 3 ×1\n   运单号: SEEDSF0000000104\n6. 订单 1990000000000000105 | 已签收 | 实付 3499.00 | 下单 0000-00-00 00:00\n   商品: Apple Watch Series 11 46 毫米 亮黑色 ×1\n   运单号: SEEDYT0000000105\n7. 订单 1990000000000000107 | 已签收 | 实付 749.00 | 下单 0000-00-00 00:00\n   商品: HomePod mini 白色 ×1\n   运单号: SEEDYT0000000107\n8. 订单 1990000000000000106 | 已签收 | 实付 9697.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro 256GB 深空黑色 ×1、iPhone 18 Pro MagSafe 硅胶保护壳 黑色 ×1、Anker 65W 氮化镓三口充电器 ×1\n   运单号: SEEDSF0000000106",
+     "toolCallId": "call_7_0",
+     "batchId": "<task>-7",
+     "callIndex": 7,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "done",
+     "result": "【近 9 个月共 8 笔订单，已全部列出】\n\n1. 订单 1990000000000000101 | 已取消 | 应付 5999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 17 256GB 黑色 ×1\n2. 订单 1990000000000000102 | 已支付待发货 | 实付 7799.00 | 下单 0000-00-00 00:00\n   商品: MacBook Air 13 英寸 16GB+256GB 午夜色 ×1\n3. 订单 1990000000000000103 | 已发货 | 实付 4948.00 | 下单 0000-00-00 00:00\n   商品: iPad Air 11 英寸 128GB 蓝色 ×1、Apple 20W USB-C 电源适配器 ×1\n   运单号: SEEDSF0000000103\n4. 订单 1990000000000000108 | 已取消 | 应付 9999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro Max 256GB 深空黑色 ×1\n5. 订单 1990000000000000104 | 已签收 | 实付 1899.00 | 下单 0000-00-00 00:00\n   商品: AirPods Pro 3 ×1\n   运单号: SEEDSF0000000104\n6. 订单 1990000000000000105 | 已签收 | 实付 3499.00 | 下单 0000-00-00 00:00\n   商品: Apple Watch Series 11 46 毫米 亮黑色 ×1\n   运单号: SEEDYT0000000105\n7. 订单 1990000000000000107 | 已签收 | 实付 749.00 | 下单 0000-00-00 00:00\n   商品: HomePod mini 白色 ×1\n   运单号: SEEDYT0000000107\n8. 订单 1990000000000000106 | 已签收 | 实付 9697.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro 256GB 深空黑色 ×1、iPhone 18 Pro MagSafe 硅胶保护壳 黑色 ×1、Anker 65W 氮化镓三口充电器 ×1\n   运单号: SEEDSF0000000106",
+     "toolCallId": "call_8_0",
+     "batchId": "<task>-8",
+     "callIndex": 8,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "query_order",
+     "displayName": "订单查询",
+     "status": "done",
+     "result": "【近 10 个月共 8 笔订单，已全部列出】\n\n1. 订单 1990000000000000101 | 已取消 | 应付 5999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 17 256GB 黑色 ×1\n2. 订单 1990000000000000102 | 已支付待发货 | 实付 7799.00 | 下单 0000-00-00 00:00\n   商品: MacBook Air 13 英寸 16GB+256GB 午夜色 ×1\n3. 订单 1990000000000000103 | 已发货 | 实付 4948.00 | 下单 0000-00-00 00:00\n   商品: iPad Air 11 英寸 128GB 蓝色 ×1、Apple 20W USB-C 电源适配器 ×1\n   运单号: SEEDSF0000000103\n4. 订单 1990000000000000108 | 已取消 | 应付 9999.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro Max 256GB 深空黑色 ×1\n5. 订单 1990000000000000104 | 已签收 | 实付 1899.00 | 下单 0000-00-00 00:00\n   商品: AirPods Pro 3 ×1\n   运单号: SEEDSF0000000104\n6. 订单 1990000000000000105 | 已签收 | 实付 3499.00 | 下单 0000-00-00 00:00\n   商品: Apple Watch Series 11 46 毫米 亮黑色 ×1\n   运单号: SEEDYT0000000105\n7. 订单 1990000000000000107 | 已签收 | 实付 749.00 | 下单 0000-00-00 00:00\n   商品: HomePod mini 白色 ×1\n   运单号: SEEDYT0000000107\n8. 订单 1990000000000000106 | 已签收 | 实付 9697.00 | 下单 0000-00-00 00:00\n   商品: iPhone 18 Pro 256GB 深空黑色 ×1、iPhone 18 Pro MagSafe 硅胶保护壳 黑色 ×1、Anker 65W 氮化镓三口充电器 ×1\n   运单号: SEEDSF0000000106",
+     "toolCallId": "call_9_0",
+     "batchId": "<task>-9",
+     "callIndex": 9,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "text": "先总结到这里。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   "messageStatus": "NORMAL",
+   "durationMs": "<ms>",
+   "createTime": "0000-00-00T00:00:00.000Z"
+  }
+ ]
+}

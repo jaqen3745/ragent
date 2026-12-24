@@ -18,51 +18,42 @@
 package com.nageoffer.ai.ragent.rag.service.impl;
 
 import cn.hutool.core.lang.Assert;
-import com.nageoffer.ai.ragent.framework.exception.ServiceException;
+import com.nageoffer.ai.ragent.core.ingest.MimeTypeDetector;
+import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import com.nageoffer.ai.ragent.rag.config.RagStorageProperties;
 import com.nageoffer.ai.ragent.rag.core.storage.ObjectStorageClient;
 import com.nageoffer.ai.ragent.rag.dto.StoredFileDTO;
 import com.nageoffer.ai.ragent.rag.service.FileStorageService;
 import com.nageoffer.ai.ragent.rag.util.DisplayType;
 import lombok.SneakyThrows;
-import lombok.extern.slf4j.Slf4j;
 import org.apache.tika.Tika;
-import org.redisson.api.RLock;
-import org.redisson.api.RedissonClient;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 
 /**
- * 后端无关的文件存储实现
+ * 文件存储实现
  * <p>
  * 负责 namespace/key 组装、桶的语义归属（私有文档 → kbBucket，公共资产 → assetBucket）、Tika 类型探测
- * 与 {@link StoredFileDTO} 装配，底层裸操作委托给 {@link ObjectStorageClient}（S3 或 OSS，由
- * {@code rag.storage.type} 决定）；存储引用只保留裸 key，桶是部署级配置常量、不写进数据，改桶名不会令
+ * 与 {@link StoredFileDTO} 装配，底层裸操作委托给 {@link ObjectStorageClient}；存储引用只保留裸 key，桶是部署级配置常量、不写进数据，改桶名不会令
  * 历史引用失联
  */
-@Slf4j
 @Service
 public class DefaultFileStorageService implements FileStorageService {
 
     private static final Tika TIKA = new Tika();
-    private static final String LOCK_KEY_PREFIX = "ragent:kb:space:init:";
-    private static final long LOCK_WAIT_SECONDS = 30;
 
     private final ObjectStorageClient objectStorageClient;
-    private final RedissonClient redissonClient;
     private final String kbBucket;
     private final String assetBucket;
 
     public DefaultFileStorageService(ObjectStorageClient objectStorageClient,
-                                     RedissonClient redissonClient,
                                      RagStorageProperties properties) {
         this.objectStorageClient = objectStorageClient;
-        this.redissonClient = redissonClient;
         this.kbBucket = properties.getKbBucket();
         this.assetBucket = properties.getAssetBucket();
     }
@@ -71,16 +62,13 @@ public class DefaultFileStorageService implements FileStorageService {
     @SneakyThrows
     public StoredFileDTO upload(String namespace, MultipartFile file) {
         validateNamespace(namespace);
-        Assert.isFalse(file == null || file.isEmpty(), "上传文件不能为空");
+        Assert.isFalse(file == null || file.isEmpty(), () -> new ClientException("上传文件不能为空"));
 
         String originalFilename = file.getOriginalFilename();
         long size = file.getSize();
 
         // TIKA 只读流的前几 KB 来探测类型，不会加载整个文件
-        String detectedContentType;
-        try (InputStream is = file.getInputStream()) {
-            detectedContentType = TIKA.detect(is, originalFilename);
-        }
+        String detectedContentType = MimeTypeDetector.detect(file, originalFilename);
 
         // MultipartFile.getInputStream() 每次调用都返回新流（从底层临时文件重新打开），无需再创建临时文件
         try (InputStream is = file.getInputStream()) {
@@ -103,37 +91,15 @@ public class DefaultFileStorageService implements FileStorageService {
     }
 
     @Override
-    @SneakyThrows
-    public StoredFileDTO upload(String namespace, byte[] content, String originalFilename, String contentType) {
-        validateNamespace(namespace);
-        Assert.notNull(content, "上传内容不能为空");
-        String detected = resolveContentType(originalFilename, contentType);
-        String key = documentKey(namespace, originalFilename);
-        // byte[] 本身已在内存中，ByteArrayInputStream 不产生额外拷贝
-        objectStorageClient.streamPut(kbBucket, key, new ByteArrayInputStream(content), content.length, detected);
-        return buildStoredFileDTO(key, originalFilename, detected, content.length);
+    public void putAsset(String key, byte[] content, String contentType) {
+        Assert.notBlank(key, "对象 key 不能为空");
+        objectStorageClient.streamPut(assetBucket, key, new ByteArrayInputStream(content), content.length, contentType);
     }
 
     @Override
-    @SneakyThrows
-    public StoredFileDTO reliableUpload(String namespace, InputStream content, long size, String originalFilename, String contentType) {
-        validateNamespace(namespace);
-        Assert.notNull(content, "上传内容不能为空");
-        Assert.isTrue(size >= 0, "上传内容大小不能小于 0");
-        String detected = resolveContentType(originalFilename, contentType);
-        String key = documentKey(namespace, originalFilename);
-        objectStorageClient.reliablePut(kbBucket, key, content, size, detected);
-        return buildStoredFileDTO(key, originalFilename, detected, size);
-    }
-
-    @Override
-    @SneakyThrows
-    public StoredFileDTO uploadAsset(byte[] content, String originalFilename, String contentType) {
-        Assert.notNull(content, "上传内容不能为空");
-        String detected = resolveContentType(originalFilename, contentType);
-        String key = randomKey(originalFilename);
-        objectStorageClient.streamPut(assetBucket, key, new ByteArrayInputStream(content), content.length, detected);
-        return buildStoredFileDTO(key, originalFilename, detected, content.length);
+    public void deleteAssets(String docId, Set<String> keep) {
+        Assert.notBlank(docId, "文档 ID 不能为空");
+        objectStorageClient.deleteByPrefix(assetBucket, docId + "/", keep);
     }
 
     @Override
@@ -149,50 +115,14 @@ public class DefaultFileStorageService implements FileStorageService {
     }
 
     @Override
-    public String getPublicUrl(String key) {
-        Assert.notBlank(key, "对象 key 不能为空");
-        return objectStorageClient.buildPublicUrl(assetBucket, key);
-    }
-
-    @Override
-    public void createKnowledgeSpace(String namespace) {
-        validateNamespace(namespace);
-        String markerKey = namespace + "/";
-        if (objectStorageClient.objectExists(kbBucket, markerKey)) {
-            return;
-        }
-
-        // 集群下用分布式锁 + 双重检查保证目录只建一次，替代旧 createBucket 的冲突保证
-        RLock lock = redissonClient.getLock(LOCK_KEY_PREFIX + namespace);
-        boolean locked;
-        try {
-            locked = lock.tryLock(LOCK_WAIT_SECONDS, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new ServiceException("知识库目录初始化获取分布式锁被中断 namespace=" + namespace);
-        }
-        if (!locked) {
-            throw new ServiceException("知识库目录初始化获取分布式锁超时 namespace=" + namespace);
-        }
-
-        try {
-            if (objectStorageClient.objectExists(kbBucket, markerKey)) {
-                return;
-            }
-            // 写一个 0 字节标记对象，使空知识库目录在控制台可见
-            objectStorageClient.streamPut(kbBucket, markerKey, new ByteArrayInputStream(new byte[0]), 0, null);
-            log.info("知识库目录创建成功 bucket={}, namespace={}", kbBucket, namespace);
-        } finally {
-            if (lock.isHeldByCurrentThread()) {
-                lock.unlock();
-            }
-        }
+    public String assetBaseUrl() {
+        return objectStorageClient.buildPublicUrl(assetBucket, "");
     }
 
     @Override
     public void deleteKnowledgeSpace(String namespace) {
         validateNamespace(namespace);
-        objectStorageClient.deleteByPrefix(kbBucket, namespace + "/");
+        objectStorageClient.deleteByPrefix(kbBucket, namespace + "/", Set.of());
     }
 
     /**

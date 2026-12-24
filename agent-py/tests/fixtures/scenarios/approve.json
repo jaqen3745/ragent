@@ -1,0 +1,387 @@
+{
+ "chat": {
+  "status": 200,
+  "contentType": "text/event-stream",
+  "events": [
+   [
+    "meta",
+    {
+     "conversationId": "<id1>",
+     "taskId": "<id2>"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "我来提交工单。"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "submit_ticket",
+     "displayName": "转人工工单",
+     "status": "pending",
+     "toolCallId": "call_0_0",
+     "callIndex": 0
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "confirm",
+    {
+     "messageId": "<id3>",
+     "title": "手机壳颜色发错了，帮我转人工",
+     "durationMs": "<ms>",
+     "calls": [
+      {
+       "toolCallId": "call_0_0",
+       "name": "submit_ticket",
+       "displayName": "转人工工单",
+       "fields": [
+        {
+         "name": "category",
+         "label": "问题分类",
+         "value": "其他"
+        },
+        {
+         "name": "content",
+         "label": "问题描述",
+         "value": "收到的手机壳颜色不对"
+        }
+       ],
+       "arguments": "{\n    \"category\": \"其他\",\n    \"content\": \"收到的手机壳颜色不对\"\n}"
+      }
+     ]
+    }
+   ],
+   [
+    "done",
+    "[DONE]"
+   ]
+  ]
+ },
+ "waiting": [
+  {
+   "id": "<id4>",
+   "role": "user",
+   "content": "手机壳颜色发错了，帮我转人工",
+   "blocks": null,
+   "messageStatus": "NORMAL",
+   "durationMs": null,
+   "createTime": "0000-00-00T00:00:00.000Z"
+  },
+  {
+   "id": "<id3>",
+   "role": "assistant",
+   "content": "我来提交工单。",
+   "blocks": [
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "text": "我来提交工单。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "submit_ticket",
+     "displayName": "转人工工单",
+     "status": "awaiting",
+     "toolCallId": "call_0_0",
+     "callIndex": 0
+    },
+    {
+     "kind": "confirm",
+     "at": "0000-00-00T00:00:00",
+     "status": "pending",
+     "calls": [
+      {
+       "toolCallId": "call_0_0",
+       "name": "submit_ticket",
+       "displayName": "转人工工单",
+       "fields": [
+        {
+         "name": "category",
+         "label": "问题分类",
+         "value": "其他"
+        },
+        {
+         "name": "content",
+         "label": "问题描述",
+         "value": "收到的手机壳颜色不对"
+        }
+       ],
+       "arguments": "{\n    \"category\": \"其他\",\n    \"content\": \"收到的手机壳颜色不对\"\n}"
+      }
+     ]
+    }
+   ],
+   "messageStatus": "AWAITING_CONFIRM",
+   "durationMs": "<ms>",
+   "createTime": "0000-00-00T00:00:00.000Z"
+  }
+ ],
+ "confirm": {
+  "status": 200,
+  "contentType": "text/event-stream",
+  "events": [
+   [
+    "meta",
+    {
+     "conversationId": "<id1>",
+     "taskId": "<id5>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "submit_ticket",
+     "displayName": "转人工工单",
+     "status": "running",
+     "toolCallId": "call_0_0",
+     "callIndex": 0,
+     "batchId": "<task>-0"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "submit_ticket",
+     "displayName": "转人工工单",
+     "status": "done",
+     "toolCallId": "call_0_0",
+     "callIndex": 0,
+     "batchId": "<task>-0",
+     "result": "已提交人工客服工单\n\n工单号: <工单号>\n分类: 其他\n状态: 待受理\n描述: 收到的手机壳颜色不对\n\n工单将由人工客服跟进。工单提交后不能修改，也查不了进度",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "工单"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "已提交。"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "finish",
+    {
+     "messageId": "<id6>",
+     "title": "手机壳颜色发错了，帮我转人工",
+     "durationMs": "<ms>",
+     "messageStatus": "NORMAL"
+    }
+   ],
+   [
+    "done",
+    "[DONE]"
+   ]
+  ]
+ },
+ "messages": [
+  {
+   "id": "<id4>",
+   "role": "user",
+   "content": "手机壳颜色发错了，帮我转人工",
+   "blocks": null,
+   "messageStatus": "NORMAL",
+   "durationMs": null,
+   "createTime": "0000-00-00T00:00:00.000Z"
+  },
+  {
+   "id": "<id3>",
+   "role": "assistant",
+   "content": "我来提交工单。",
+   "blocks": [
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "text": "我来提交工单。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "submit_ticket",
+     "displayName": "转人工工单",
+     "status": "awaiting",
+     "toolCallId": "call_0_0",
+     "callIndex": 0
+    },
+    {
+     "kind": "confirm",
+     "at": "0000-00-00T00:00:00",
+     "status": "approved",
+     "calls": [
+      {
+       "toolCallId": "call_0_0",
+       "name": "submit_ticket",
+       "displayName": "转人工工单",
+       "fields": [
+        {
+         "name": "category",
+         "label": "问题分类",
+         "value": "其他"
+        },
+        {
+         "name": "content",
+         "label": "问题描述",
+         "value": "收到的手机壳颜色不对"
+        }
+       ],
+       "arguments": "{\n    \"category\": \"其他\",\n    \"content\": \"收到的手机壳颜色不对\"\n}"
+      }
+     ]
+    }
+   ],
+   "messageStatus": "NORMAL",
+   "durationMs": "<ms>",
+   "createTime": "0000-00-00T00:00:00.000Z"
+  },
+  {
+   "id": "<id6>",
+   "role": "assistant",
+   "content": "工单已提交。",
+   "blocks": [
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "submit_ticket",
+     "displayName": "转人工工单",
+     "status": "done",
+     "result": "已提交人工客服工单\n\n工单号: <工单号>\n分类: 其他\n状态: 待受理\n描述: 收到的手机壳颜色不对\n\n工单将由人工客服跟进。工单提交后不能修改，也查不了进度",
+     "toolCallId": "call_0_0",
+     "batchId": "<task>-0",
+     "callIndex": 0,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "text": "工单已提交。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   "messageStatus": "NORMAL",
+   "durationMs": "<ms>",
+   "createTime": "0000-00-00T00:00:00.000Z"
+  }
+ ]
+}

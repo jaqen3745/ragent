@@ -27,17 +27,10 @@ import com.nageoffer.ai.ragent.agent.skill.AgentSkillProperties;
 import com.nageoffer.ai.ragent.agent.trace.AgentTraceProperties;
 import com.nageoffer.ai.ragent.framework.convention.Result;
 import com.nageoffer.ai.ragent.framework.web.Results;
-import com.nageoffer.ai.ragent.infra.config.AIModelProperties;
-import com.nageoffer.ai.ragent.rag.config.GraphProperties;
-import com.nageoffer.ai.ragent.rag.config.KeywordProperties;
-import com.nageoffer.ai.ragent.rag.config.MemoryProperties;
-import com.nageoffer.ai.ragent.rag.config.OrchestrationMode;
-import com.nageoffer.ai.ragent.rag.config.OrchestrationProperties;
+import com.nageoffer.ai.ragent.agent.config.AIModelProperties;
 import com.nageoffer.ai.ragent.rag.config.RAGConfigProperties;
 import com.nageoffer.ai.ragent.rag.config.RAGDefaultProperties;
-import com.nageoffer.ai.ragent.rag.config.RAGRateLimitProperties;
 import com.nageoffer.ai.ragent.rag.config.RagStorageProperties;
-import com.nageoffer.ai.ragent.rag.config.RagTraceProperties;
 import com.nageoffer.ai.ragent.rag.config.SearchChannelProperties;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -48,12 +41,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * 系统配置只读入口，两种引擎模式下均可查询
+ * 系统配置只读入口
  */
 @RestController
 @RequiredArgsConstructor
@@ -63,20 +55,11 @@ public class SystemSettingsController {
     private final AgentMemoryProperties agentMemoryProperties;
     private final AgentTraceProperties agentTraceProperties;
     private final AgentSkillProperties agentSkillProperties;
-    private final OrchestrationProperties orchestrationProperties;
     private final RagStorageProperties ragStorageProperties;
-    private final KeywordProperties keywordProperties;
-    private final GraphProperties graphProperties;
     private final RAGDefaultProperties ragDefaultProperties;
     private final RAGConfigProperties ragConfigProperties;
-    private final RagTraceProperties ragTraceProperties;
     private final SearchChannelProperties searchChannelProperties;
-    private final RAGRateLimitProperties ragRateLimitProperties;
-    private final MemoryProperties memoryProperties;
     private final AIModelProperties aiModelProperties;
-
-    @Value("${rag.vector.type:milvus}")
-    private String vectorType;
 
     @Value("${spring.servlet.multipart.max-file-size:50MB}")
     private DataSize maxFileSize;
@@ -85,15 +68,12 @@ public class SystemSettingsController {
     private DataSize maxRequestSize;
 
     /**
-     * 汇总已绑定配置，Agent 专属参数仅在该引擎启用时返回
+     * 汇总已绑定配置。agent-py 读的是同一份 application.yaml，所以这里显示的值就是它用的值
      */
     @GetMapping("/system/settings")
     public Result<SystemSettingsVO> settings() {
         SystemSettingsVO response = SystemSettingsVO.builder()
-                .engine(SystemSettingsVO.EngineSettings.builder()
-                        .type(orchestrationProperties.getMode().name().toLowerCase(Locale.ROOT))
-                        .build())
-                .agent(orchestrationProperties.getMode() == OrchestrationMode.AGENT ? toAgentSettings() : null)
+                .agent(toAgentSettings())
                 .backends(toBackendSettings())
                 .rag(toRagSettings())
                 .ai(toAISettings(aiModelProperties))
@@ -111,6 +91,7 @@ public class SystemSettingsController {
                         agentProperties.getChat().getModel(), agentProperties.getChat().getReasoningEffort()),
                 agentProperties.getMaxIters(), agentProperties.getMaxRetries(),
                 agentProperties.getSseTimeoutMs(), agentProperties.getMaxConcurrentRunsPerUser(),
+                agentProperties.getMaxConcurrentRuns(),
                 new SystemSettingsVO.AgentMemory(agentMemoryProperties.getContextWindowChars(),
                         agentMemoryProperties.isSummaryEnabled(), agentMemoryProperties.isLongTermEnabled(),
                         List.copyOf(agentMemoryProperties.getEvictableTools()),
@@ -122,75 +103,33 @@ public class SystemSettingsController {
     private BackendSettings toBackendSettings() {
         return BackendSettings.builder()
                 .storage(toStorageBackend(ragStorageProperties))
-                .vector(BackendSettings.VectorBackend.builder()
-                        .type(vectorType)
-                        .build())
-                .keyword(BackendSettings.KeywordBackend.builder()
-                        .type(keywordProperties.getType())
-                        .uris(keywordProperties.getEs().getUris())
-                        .index(keywordProperties.getEs().getIndex())
-                        .analyzer(keywordProperties.getEs().getAnalyzer())
-                        .searchAnalyzer(keywordProperties.getEs().getSearchAnalyzer())
-                        .build())
-                .graph(BackendSettings.GraphBackend.builder()
-                        .type(graphProperties.getType())
-                        .baseUrl(graphProperties.getLightrag().getBaseUrl())
-                        .queryMode(graphProperties.getLightrag().getQueryMode())
-                        .embeddingModel(graphProperties.getEmbeddingModel())
-                        .build())
                 .build();
     }
 
     private BackendSettings.StorageBackend toStorageBackend(RagStorageProperties props) {
-        boolean oss = "oss".equalsIgnoreCase(props.getType());
         return BackendSettings.StorageBackend.builder()
-                .type(props.getType())
                 .kbBucket(props.getKbBucket())
                 .assetBucket(props.getAssetBucket())
-                .endpoint(oss ? props.getOss().getEndpoint() : props.getS3().getEndpoint())
-                .publicUrl(oss ? props.getOss().getPublicUrl() : props.getS3().resolvePublicUrl())
-                .region(oss ? props.getOss().getRegion() : props.getS3().getRegion())
+                .endpoint(props.getS3().getEndpoint())
+                .publicUrl(props.getS3().resolvePublicUrl())
+                .region(props.getS3().getRegion())
                 .build();
     }
 
     private SystemSettingsVO.RagSettings toRagSettings() {
         return SystemSettingsVO.RagSettings.builder()
                 .defaultConfig(SystemSettingsVO.DefaultSettings.builder()
-                        .collectionName(ragDefaultProperties.getCollectionName())
                         .dimension(ragDefaultProperties.getDimension())
-                        .metricType(ragDefaultProperties.getMetricType())
-                        .sseTimeoutMs(ragDefaultProperties.getSseTimeoutMs())
                         .build())
                 .features(SystemSettingsVO.FeatureSettings.builder()
                         .queryRewrite(ragConfigProperties.getQueryRewriteEnabled())
                         .rerank(ragConfigProperties.getRerankEnabled())
-                        .citation(ragConfigProperties.getCitationEnabled())
-                        .contextEnrich(ragConfigProperties.getContextEnrichEnabled())
-                        .trace(ragTraceProperties.isEnabled())
                         .build())
                 .search(toSearchSettings(searchChannelProperties))
-                .rateLimit(SystemSettingsVO.RateLimitSettings.builder()
-                        .global(SystemSettingsVO.GlobalRateLimit.builder()
-                                .enabled(ragRateLimitProperties.getGlobalEnabled())
-                                .maxConcurrent(ragRateLimitProperties.getGlobalMaxConcurrent())
-                                .maxWaitSeconds(ragRateLimitProperties.getGlobalMaxWaitSeconds())
-                                .leaseSeconds(ragRateLimitProperties.getGlobalLeaseSeconds())
-                                .pollIntervalMs(ragRateLimitProperties.getGlobalPollIntervalMs())
-                                .build())
-                        .build())
-                .memory(SystemSettingsVO.MemorySettings.builder()
-                        .historyKeepTurns(memoryProperties.getHistoryKeepTurns())
-                        .summaryEnabled(memoryProperties.getSummaryEnabled())
-                        .summaryStartTurns(memoryProperties.getSummaryStartTurns())
-                        .summaryMaxChars(memoryProperties.getSummaryMaxChars())
-                        .titleMaxLength(memoryProperties.getTitleMaxLength())
-                        .build())
                 .build();
     }
 
     private SearchSettings toSearchSettings(SearchChannelProperties props) {
-        SearchChannelProperties.Channels channels = props.getChannels();
-        SearchChannelProperties.ChannelWeights weights = props.getFusion().getChannelWeights();
         return SearchSettings.builder()
                 .defaultTopK(props.getDefaultTopK())
                 .recallBudget(props.resolveRecallBudget(props.getDefaultTopK()))
@@ -200,30 +139,9 @@ public class SystemSettingsController {
                         .supplementRatio(props.getScope().getSupplementRatio())
                         .build())
                 .channels(SearchSettings.ChannelSettings.builder()
-                        .timeoutMs(channels.getTimeoutMs())
-                        .vector(SearchSettings.Channel.builder()
-                                .enabled(channels.getVector().isEnabled())
-                                .weight(weights.getVector())
-                                .build())
-                        .keyword(SearchSettings.Channel.builder()
-                                .enabled(channels.getKeyword().isEnabled())
-                                .weight(weights.getKeyword())
-                                .build())
-                        .graph(SearchSettings.Channel.builder()
-                                .enabled(channels.getGraph().isEnabled())
-                                .weight(weights.getGraph())
-                                .build())
-                        .webSearch(SearchSettings.WebSearchChannel.builder()
-                                .enabled(channels.getWebSearch().isEnabled())
-                                .weight(weights.getWebSearch())
-                                .count(channels.getWebSearch().getCount())
-                                .timeoutSeconds(channels.getWebSearch().getTimeoutSeconds())
-                                .apiKeyConfigured(StringUtils.hasText(channels.getWebSearch().getApiKey()))
-                                .build())
+                        .timeoutMs(props.getChannels().getTimeoutMs())
                         .build())
                 .fusion(SearchSettings.FusionSettings.builder()
-                        .strategy(props.getFusion().getStrategy())
-                        .rrfK(props.getFusion().getRrfK())
                         .rerankCandidateLimit(props.getFusion().getRerankCandidateLimit())
                         .build())
                 .build();
@@ -251,11 +169,6 @@ public class SystemSettingsController {
                           .failureThreshold(props.getSelection().getFailureThreshold())
                           .openDurationMs(props.getSelection().getOpenDurationMs())
                           .build())
-                .stream(props.getStream() == null
-                        ? null
-                        : AISettings.Stream.builder()
-                          .messageChunkSize(props.getStream().getMessageChunkSize())
-                          .build())
                 .build();
     }
 
@@ -272,15 +185,12 @@ public class SystemSettingsController {
                                     .id(c.getId())
                                     .provider(c.getProvider())
                                     .model(c.getModel())
-                                    .url(c.getUrl())
                                     .dimension(c.getDimension())
                                     .priority(c.getPriority())
                                     .enabled(c.getEnabled())
-                                    .supportsThinking(c.getSupportsThinking())
                                     .build())
                           .collect(Collectors.toList()))
                 .defaultTier(group.getDefaultTier())
-                .deepThinkingTier(group.getDeepThinkingTier())
                 .tiers(toTiers(group.getTiers()))
                 .build();
     }

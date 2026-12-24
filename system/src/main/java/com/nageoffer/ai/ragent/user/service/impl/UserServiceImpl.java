@@ -17,6 +17,7 @@
 
 package com.nageoffer.ai.ragent.user.service.impl;
 
+import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.lang.Assert;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.metadata.IPage;
@@ -38,6 +39,7 @@ import com.nageoffer.ai.ragent.user.dao.entity.UserDO;
 import com.nageoffer.ai.ragent.user.dao.mapper.UserMapper;
 import com.nageoffer.ai.ragent.user.enums.UserRole;
 import com.nageoffer.ai.ragent.user.service.UserService;
+import com.nageoffer.ai.ragent.user.support.Passwords;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -46,6 +48,10 @@ import org.springframework.stereotype.Service;
 public class UserServiceImpl implements UserService {
 
     private static final String DEFAULT_ADMIN_USERNAME = "admin";
+    /**
+     * 和 t_user.username 以及各表里存用户名的列一样长
+     */
+    private static final int MAX_USERNAME_LENGTH = 64;
 
     private final UserMapper userMapper;
     private final BizChangeLogContext bizChangeLogContext;
@@ -57,7 +63,6 @@ public class UserServiceImpl implements UserService {
         IPage<UserDO> result = userMapper.selectPage(
                 page,
                 Wrappers.lambdaQuery(UserDO.class)
-                        .eq(UserDO::getDeleted, 0)
                         .and(StrUtil.isNotBlank(keyword), wrapper -> wrapper
                                 .like(UserDO::getUsername, keyword)
                                 .or()
@@ -93,13 +98,13 @@ public class UserServiceImpl implements UserService {
 
         UserDO record = UserDO.builder()
                 .username(username)
-                .password(password)
+                .password(Passwords.hash(password))
                 .role(role)
                 .avatar(StrUtil.trimToNull(requestParam.getAvatar()))
                 .build();
         userMapper.insert(record);
-        bizChangeLogContext.put(String.valueOf(record.getId()), null, toVO(record));
-        return String.valueOf(record.getId());
+        bizChangeLogContext.put(record.getId(), null, toVO(record));
+        return record.getId();
     }
 
     @Override
@@ -141,10 +146,13 @@ public class UserServiceImpl implements UserService {
         if (requestParam.getPassword() != null) {
             String password = StrUtil.trimToNull(requestParam.getPassword());
             Assert.notBlank(password, () -> new ClientException("新密码不能为空"));
-            record.setPassword(password);
+            record.setPassword(Passwords.hash(password));
         }
 
         userMapper.updateById(record);
+        if (requestParam.getPassword() != null) {
+            StpUtil.logout(record.getId());
+        }
         bizChangeLogContext.put(id, before, toVO(userMapper.selectById(id)));
     }
 
@@ -163,6 +171,7 @@ public class UserServiceImpl implements UserService {
         ensureNotDefaultAdmin(record);
         UserVO before = toVO(record);
         userMapper.deleteById(record.getId());
+        StpUtil.logout(record.getId());
         bizChangeLogContext.put(id, before, null);
     }
 
@@ -184,27 +193,23 @@ public class UserServiceImpl implements UserService {
         Assert.notBlank(next, () -> new ClientException("新密码不能为空"));
 
         LoginUser loginUser = UserContext.requireUser();
-        UserDO record = userMapper.selectOne(
-                Wrappers.lambdaQuery(UserDO.class)
-                        .eq(UserDO::getId, loginUser.getUserId())
-                        .eq(UserDO::getDeleted, 0)
-        );
-        Assert.notNull(record, () -> new ClientException("用户不存在"));
+        UserDO record = loadById(loginUser.getUserId());
         UserVO before = toVO(record);
-        if (!passwordMatches(current, record.getPassword())) {
+        if (!Passwords.matches(current, record.getPassword())) {
             throw new ClientException("当前密码不正确");
         }
-        record.setPassword(next);
+        record.setPassword(Passwords.hash(next));
         userMapper.updateById(record);
+        // 别处的登录全部失效，只留当前这个
+        String currentToken = StpUtil.getTokenValue();
+        StpUtil.getTokenValueListByLoginId(record.getId()).stream()
+                .filter(token -> !token.equals(currentToken))
+                .forEach(StpUtil::logoutByTokenValue);
         bizChangeLogContext.put(loginUser.getUserId(), before, toVO(userMapper.selectById(loginUser.getUserId())));
     }
 
     private UserDO loadById(String id) {
-        UserDO record = userMapper.selectOne(
-                Wrappers.lambdaQuery(UserDO.class)
-                        .eq(UserDO::getId, id)
-                        .eq(UserDO::getDeleted, 0)
-        );
+        UserDO record = userMapper.selectById(id);
         Assert.notNull(record, () -> new ClientException("用户不存在"));
         return record;
     }
@@ -216,10 +221,12 @@ public class UserServiceImpl implements UserService {
     }
 
     private void ensureUsernameAvailable(String username, String excludeId) {
+        if (username.length() > MAX_USERNAME_LENGTH) {
+            throw new ClientException("用户名不能超过 " + MAX_USERNAME_LENGTH + " 个字");
+        }
         UserDO existing = userMapper.selectOne(
                 Wrappers.lambdaQuery(UserDO.class)
                         .eq(UserDO::getUsername, username)
-                        .eq(UserDO::getDeleted, 0)
                         .ne(excludeId != null, UserDO::getId, excludeId)
         );
         if (existing != null) {
@@ -241,16 +248,9 @@ public class UserServiceImpl implements UserService {
         throw new ClientException("角色类型不合法");
     }
 
-    private boolean passwordMatches(String input, String stored) {
-        if (stored == null) {
-            return input == null;
-        }
-        return stored.equals(input);
-    }
-
     private UserVO toVO(UserDO record) {
         return UserVO.builder()
-                .id(String.valueOf(record.getId()))
+                .id(record.getId())
                 .username(record.getUsername())
                 .role(record.getRole())
                 .avatar(record.getAvatar())

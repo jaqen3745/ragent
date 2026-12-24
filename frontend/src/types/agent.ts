@@ -52,12 +52,7 @@ export interface AgentSession {
 }
 
 /**
- * 耗时口径：tool 逐条 / batch 整批共享（老数据），缺省即 batch
- */
-export type AgentDurationSource = "tool" | "batch";
-
-/**
- * 后端回放的时间线块 batchId 起五个字段是服务端计时 老数据为空即不显示耗时
+ * 后端回放的时间线块 batchId 起五个字段是服务端计时 空即不显示耗时
  */
 export interface AgentBlock {
   kind: AgentBlockKind;
@@ -74,7 +69,6 @@ export interface AgentBlock {
   startedAt?: number | null;
   endedAt?: number | null;
   durationMs?: number | null;
-  durationSource?: AgentDurationSource | null;
 }
 
 // 前端时间线块 id 为客户端自增 open 为折叠面板展开态
@@ -87,7 +81,7 @@ export interface AgentBlockUI {
   displayName?: string;
   status?: AgentBlockStatus;
   result?: string;
-  // 确认卡靠它认领本轮的工具块 老会话的块没有 认不到就退回旧形态
+  // 确认卡靠它认领本轮的工具块
   toolCallId?: string;
   calls?: AgentConfirmCall[];
   open?: boolean;
@@ -98,15 +92,12 @@ export interface AgentBlockUI {
   startedAt?: number;
   endedAt?: number;
   durationMs?: number;
-  // 耗时口径 工具块用 文本块留空
-  durationSource?: AgentDurationSource;
 }
 
 export interface AgentMessage {
   id: string;
   role: AgentRole;
   content: string;
-  thinking?: string;
   blocks?: AgentBlockUI[];
   status?: AgentMessageUiStatus;
   // 服务端给出的失败原因 时间线优先展示它 不在服务端落库
@@ -143,20 +134,19 @@ export interface AgentMessageDelta {
  */
 export interface AgentToolProgress {
   kind: "tool";
-  toolCallId?: string | null;
+  toolCallId: string;
   name: string;
   displayName: string;
   status: AgentToolStatus;
   result?: string | null;
   // 只在终态有值
   ok?: boolean | null;
-  at?: string | null;
+  at: string;
   batchId?: string | null;
   callIndex?: number | null;
   startedAt?: number | null;
   endedAt?: number | null;
   durationMs?: number | null;
-  durationSource?: AgentDurationSource | null;
 }
 
 /**
@@ -195,14 +185,10 @@ export interface AgentCompletionPayload {
   durationMs?: number | null;
 }
 
-// 引擎探活身份 /agent/v1/meta
+// 对话页顶上显示的框架和模型 /agent/v1/meta
 export interface AgentEngineMeta {
   framework: string;
   model: string;
-  maxIters: number;
-  capabilities: string[];
-  toolProvider: string;
-  mcpConfigured: boolean;
 }
 
 // 原始帧抽屉逐条记录

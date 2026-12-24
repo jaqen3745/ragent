@@ -21,13 +21,13 @@ import com.nageoffer.ai.ragent.rag.dto.StoredFileDTO;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.InputStream;
+import java.util.Set;
 
 /**
- * 文件存储服务：后端无关的高层门面
+ * 文件存储服务
  * <p>
  * 所有知识库文档共用一个全局桶，按 {@code namespace}（= 知识库 collectionName）划分目录（key 前缀）；
- * 多模态资产落公共读资产桶。底层通过 {@link com.nageoffer.ai.ragent.rag.core.storage.ObjectStorageClient}
- * 在 S3 兼容存储与阿里云 OSS 间切换，业务代码只依赖本接口
+ * 多模态资产落公共读资产桶
  * <p>
  * 存储引用（{@link StoredFileDTO#getUrl()} / 文档 file_url）只保留裸 key（如 {@code {namespace}/{uuid}.ext}）：
  * 桶是部署级配置常量、不写进数据，读写时按操作语义回退到对应桶（文档→知识库桶，资产→资产桶）
@@ -37,8 +37,7 @@ public interface FileStorageService {
     /**
      * 上传知识库文档（流式，低内存）
      * <p>
-     * 写入全局知识库桶，对象 key = {@code {namespace}/{uuid}.{ext}}
-     * 不具备 SDK 内置自动重试能力，失败需业务层自行重试
+     * 写入全局知识库桶，对象 key = {@code {namespace}/{uuid}.{ext}}，失败不会自动重试
      *
      * @param namespace 知识库命名空间（collectionName）
      */
@@ -52,27 +51,18 @@ public interface FileStorageService {
     StoredFileDTO upload(String namespace, InputStream content, long size, String originalFilename, String contentType);
 
     /**
-     * 上传知识库文档（流式，低内存）
+     * 按指定名字存一张图片到资产桶，浏览器用 {@link #assetBaseUrl()} 加名字就能打开
      *
-     * @param namespace 知识库命名空间（collectionName）
+     * @param key {@code {文档 ID}/{内容摘要}.{ext}}，由入库服务起名
      */
-    StoredFileDTO upload(String namespace, byte[] content, String originalFilename, String contentType);
+    void putAsset(String key, byte[] content, String contentType);
 
     /**
-     * 上传知识库文档（SDK 原生，带自动重试）
-     * <p>
-     * 具备自动重试机制，代价是可能将 payload 缓冲到堆内存；适用于小文件或对可靠性敏感的场景
+     * 删除一篇文档的图片（幂等）
      *
-     * @param namespace 知识库命名空间（collectionName）
+     * @param keep 还在用、要留着的 key
      */
-    StoredFileDTO reliableUpload(String namespace, InputStream content, long size, String originalFilename, String contentType);
-
-    /**
-     * 上传多模态资产（公共读）
-     * <p>
-     * 写入资产桶，供 {@link #getPublicUrl} 转成浏览器可匿名直连的预览 URL
-     */
-    StoredFileDTO uploadAsset(byte[] content, String originalFilename, String contentType);
+    void deleteAssets(String docId, Set<String> keep);
 
     /**
      * 打开我方文档的输入流（落知识库桶）
@@ -89,21 +79,9 @@ public interface FileStorageService {
     void deleteByUrl(String key);
 
     /**
-     * 把我方资产裸 key 转为浏览器可匿名直连的公开预览 URL（落资产桶）
-     * <p>
-     * 要求资产桶已开公共读，仅用于多模态资产等可公开预览的对象
-     *
-     * @param key 资产对象裸 key
-     * @return 公开 HTTP URL
+     * 资产桶的公开地址前缀，以 / 结尾。要求资产桶已开公共读
      */
-    String getPublicUrl(String key);
-
-    /**
-     * 创建知识库空间（幂等）：在全局知识库桶下建立目录（写 {@code {namespace}/} 标记对象）
-     *
-     * @param namespace 知识库命名空间（collectionName）
-     */
-    void createKnowledgeSpace(String namespace);
+    String assetBaseUrl();
 
     /**
      * 删除知识库空间（幂等）：清空全局知识库桶下 {@code {namespace}/} 前缀的所有对象

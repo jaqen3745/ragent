@@ -52,14 +52,6 @@ public class QueryTermMappingController {
     }
 
     /**
-     * 查询映射规则详情
-     */
-    @GetMapping("/mappings/{id}")
-    public Result<QueryTermMappingVO> queryById(@PathVariable String id) {
-        return Results.success(queryTermMappingAdminService.queryById(id));
-    }
-
-    /**
      * 创建映射规则
      */
     @PostMapping("/mappings")

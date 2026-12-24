@@ -17,7 +17,9 @@
 
 package com.nageoffer.ai.ragent.user.dao.entity;
 
+import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -47,6 +49,7 @@ public class UserDO {
     /**
      * 用户头像 URL
      */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String avatar;
 
     /**
@@ -62,4 +65,11 @@ public class UserDO {
 
     @TableLogic
     private Integer deleted;
+
+    /**
+     * 没设头像的显示默认头像
+     */
+    public String avatarOrDefault() {
+        return StrUtil.blankToDefault(avatar, "https://avatars.githubusercontent.com/u/583231?v=4");
+    }
 }

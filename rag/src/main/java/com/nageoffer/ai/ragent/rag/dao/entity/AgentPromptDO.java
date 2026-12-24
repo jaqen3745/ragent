@@ -52,9 +52,6 @@ public class AgentPromptDO {
      */
     private String content;
 
-    private String createBy;
-    private String updateBy;
-
     @TableField(fill = FieldFill.INSERT)
     private Date createTime;
 

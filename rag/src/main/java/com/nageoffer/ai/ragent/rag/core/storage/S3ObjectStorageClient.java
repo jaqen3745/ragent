@@ -20,16 +20,13 @@ package com.nageoffer.ai.ragent.rag.core.storage;
 import com.nageoffer.ai.ragent.rag.config.RagStorageProperties;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
-import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.BucketAlreadyOwnedByYouException;
 import software.amazon.awssdk.services.s3.model.Delete;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
-import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.ObjectIdentifier;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
@@ -44,16 +41,13 @@ import java.net.HttpURLConnection;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 
 /**
- * S3 兼容存储（rustfs / minio）的 {@link ObjectStorageClient} 实现
- * <p>
- * {@code rag.storage.type=s3}（默认）时注册。承接原 S3FileStorageService 的裸 S3 逻辑，
- * 不含 namespace/key 组装与 DTO 装配
+ * 用 S3 协议读写 RustFS，不含 namespace/key 组装与 DTO 装配
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(name = "rag.storage.type", havingValue = "s3", matchIfMissing = true)
 public class S3ObjectStorageClient implements ObjectStorageClient {
 
     private static final Duration PRESIGN_DURATION = Duration.ofMinutes(10);
@@ -102,17 +96,6 @@ public class S3ObjectStorageClient implements ObjectStorageClient {
     }
 
     @Override
-    public void reliablePut(String bucket, String key, InputStream content, long size, String contentType) {
-        s3Client.putObject(
-                PutObjectRequest.builder()
-                        .bucket(bucket)
-                        .key(key)
-                        .contentType(contentType)
-                        .build(),
-                RequestBody.fromInputStream(content, size));
-    }
-
-    @Override
     public InputStream getObject(String bucket, String key) {
         return s3Client.getObject(b -> b.bucket(bucket).key(key));
     }
@@ -123,7 +106,7 @@ public class S3ObjectStorageClient implements ObjectStorageClient {
     }
 
     @Override
-    public void deleteByPrefix(String bucket, String prefix) {
+    public void deleteByPrefix(String bucket, String prefix, Set<String> keep) {
         if (!bucketExists(bucket)) {
             // 幂等：桶不存在视为前缀已清空
             return;
@@ -142,6 +125,7 @@ public class S3ObjectStorageClient implements ObjectStorageClient {
 
             List<ObjectIdentifier> toDelete = listResp.contents().stream()
                     .map(S3Object::key)
+                    .filter(k -> !keep.contains(k))
                     .map(k -> ObjectIdentifier.builder().key(k).build())
                     .toList();
             if (!toDelete.isEmpty()) {
@@ -152,22 +136,7 @@ public class S3ObjectStorageClient implements ObjectStorageClient {
             continuationToken = Boolean.TRUE.equals(listResp.isTruncated()) ? listResp.nextContinuationToken() : null;
         } while (continuationToken != null);
 
-        log.info("已清空前缀 bucket={}, prefix={}, 对象数={}", bucket, prefix, cleared);
-    }
-
-    @Override
-    public boolean objectExists(String bucket, String key) {
-        try {
-            s3Client.headObject(b -> b.bucket(bucket).key(key));
-            return true;
-        } catch (NoSuchKeyException e) {
-            return false;
-        } catch (S3Exception e) {
-            if (e.statusCode() == 404) {
-                return false;
-            }
-            throw e;
-        }
+        log.info("已清理前缀 bucket={}, prefix={}, 删除={}, 保留={}", bucket, prefix, cleared, keep.size());
     }
 
     @Override

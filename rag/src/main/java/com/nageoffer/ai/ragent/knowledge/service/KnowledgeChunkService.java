@@ -18,7 +18,7 @@
 package com.nageoffer.ai.ragent.knowledge.service;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.nageoffer.ai.ragent.core.chunk.model.EmbeddedChunk;
+import com.nageoffer.ai.ragent.core.ingest.EmbeddedChunk;
 import com.nageoffer.ai.ragent.core.ingest.VectorTarget;
 import com.nageoffer.ai.ragent.knowledge.controller.request.KnowledgeChunkBatchRequest;
 import com.nageoffer.ai.ragent.knowledge.controller.request.KnowledgeChunkCreateRequest;
@@ -107,11 +107,4 @@ public interface KnowledgeChunkService {
      * @return 已向量化的分片，按 chunkIndex 升序
      */
     List<EmbeddedChunk> embedPersistedChunks(String docId, VectorTarget target);
-
-    /**
-     * 删除指定文档的所有分片
-     *
-     * @param docId 文档 ID
-     */
-    void deleteByDocId(String docId);
 }

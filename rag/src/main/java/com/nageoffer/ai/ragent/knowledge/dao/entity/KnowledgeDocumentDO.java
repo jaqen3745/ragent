@@ -85,7 +85,7 @@ public class KnowledgeDocumentDO {
     private Integer chunkCount;
 
     /**
-     * 文件地址（存 OSS / NFS 等路径）
+     * 文件在知识库桶里的 key
      */
     private String fileUrl;
 
@@ -138,11 +138,6 @@ public class KnowledgeDocumentDO {
      * - success：向量化完成
      */
     private String status;
-
-    /**
-     * 创建人
-     */
-    private String createdBy;
 
     /**
      * 修改人

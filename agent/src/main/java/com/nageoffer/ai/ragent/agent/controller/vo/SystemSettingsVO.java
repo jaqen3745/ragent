@@ -32,7 +32,6 @@ import java.util.Map;
 @Builder
 public class SystemSettingsVO {
 
-    private EngineSettings engine;
     private AgentSettings agent;
     private BackendSettings backends;
     private RagSettings rag;
@@ -43,7 +42,7 @@ public class SystemSettingsVO {
      * @param skillResident 技能常驻（agent.skill.resident），测评启动后据此核对对照组开关
      */
     public record AgentSettings(AgentChat chat, Integer maxIters, Integer maxRetries, Long sseTimeoutMs,
-                                Integer maxConcurrentRunsPerUser, AgentMemory memory, boolean traceEnabled,
+                                Integer maxConcurrentRunsPerUser, Integer maxConcurrentRuns, AgentMemory memory, boolean traceEnabled,
                                 boolean skillResident) {
     }
 
@@ -57,82 +56,27 @@ public class SystemSettingsVO {
 
     @Data
     @Builder
-    public static class EngineSettings {
-
-        /**
-         * 执行架构档位：workflow（编排管线）/ agent（ReAct 架构）
-         */
-        private String type;
-    }
-
-    @Data
-    @Builder
     public static class UploadSettings {
         private Long maxFileSize;
         private Long maxRequestSize;
     }
 
     /**
-     * 后端组件选型，对应 yaml 里 rag.storage/vector/keyword/graph 四个 type 开关
+     * 对象存储（RustFS），对应 yaml 里 rag.storage
      */
     @Data
     @Builder
     public static class BackendSettings {
         private StorageBackend storage;
-        private VectorBackend vector;
-        private KeywordBackend keyword;
-        private GraphBackend graph;
 
         @Data
         @Builder
         public static class StorageBackend {
-
-            /**
-             * s3（rustfs / minio）/ oss（阿里云），连接信息取当前生效后端的值
-             */
-            private String type;
             private String kbBucket;
             private String assetBucket;
             private String endpoint;
             private String publicUrl;
             private String region;
-        }
-
-        @Data
-        @Builder
-        public static class VectorBackend {
-
-            /**
-             * pg / milvus
-             */
-            private String type;
-        }
-
-        @Data
-        @Builder
-        public static class KeywordBackend {
-
-            /**
-             * none / es，es 连接信息仅 type=es 时有意义
-             */
-            private String type;
-            private String uris;
-            private String index;
-            private String analyzer;
-            private String searchAnalyzer;
-        }
-
-        @Data
-        @Builder
-        public static class GraphBackend {
-
-            /**
-             * none / lightrag
-             */
-            private String type;
-            private String baseUrl;
-            private String queryMode;
-            private String embeddingModel;
         }
     }
 
@@ -144,17 +88,12 @@ public class SystemSettingsVO {
         private DefaultSettings defaultConfig;
         private FeatureSettings features;
         private SearchSettings search;
-        private RateLimitSettings rateLimit;
-        private MemorySettings memory;
     }
 
     @Data
     @Builder
     public static class DefaultSettings {
-        private String collectionName;
         private Integer dimension;
-        private String metricType;
-        private Long sseTimeoutMs;
     }
 
     /**
@@ -165,9 +104,6 @@ public class SystemSettingsVO {
     public static class FeatureSettings {
         private Boolean queryRewrite;
         private Boolean rerank;
-        private Boolean citation;
-        private Boolean contextEnrich;
-        private Boolean trace;
     }
 
     /**
@@ -194,65 +130,13 @@ public class SystemSettingsVO {
         @Builder
         public static class ChannelSettings {
             private Long timeoutMs;
-            private Channel vector;
-            private Channel keyword;
-            private Channel graph;
-            private WebSearchChannel webSearch;
-        }
-
-        /**
-         * 权重在 yaml 里配置于 fusion.channel-weights 下，展示上归属各通道
-         */
-        @Data
-        @Builder
-        public static class Channel {
-            private Boolean enabled;
-            private Double weight;
-        }
-
-        @Data
-        @Builder
-        public static class WebSearchChannel {
-            private Boolean enabled;
-            private Double weight;
-            private Integer count;
-            private Integer timeoutSeconds;
-            private Boolean apiKeyConfigured;
         }
 
         @Data
         @Builder
         public static class FusionSettings {
-            private String strategy;
-            private Integer rrfK;
             private Integer rerankCandidateLimit;
         }
-    }
-
-    @Data
-    @Builder
-    public static class MemorySettings {
-        private Integer historyKeepTurns;
-        private Boolean summaryEnabled;
-        private Integer summaryStartTurns;
-        private Integer summaryMaxChars;
-        private Integer titleMaxLength;
-    }
-
-    @Data
-    @Builder
-    public static class RateLimitSettings {
-        private GlobalRateLimit global;
-    }
-
-    @Data
-    @Builder
-    public static class GlobalRateLimit {
-        private Boolean enabled;
-        private Integer maxConcurrent;
-        private Integer maxWaitSeconds;
-        private Integer leaseSeconds;
-        private Integer pollIntervalMs;
     }
 
     @Data
@@ -264,8 +148,6 @@ public class SystemSettingsVO {
         private ModelGroup rerank;
         private ModelGroup vlm;
         private Selection selection;
-        private Stream stream;
-
         @Data
         @Builder
         public static class ProviderConfig {
@@ -284,7 +166,6 @@ public class SystemSettingsVO {
             private String defaultModel;
             private List<ModelCandidate> candidates;
             private String defaultTier;
-            private String deepThinkingTier;
             private Map<String, TierConfig> tiers;
         }
 
@@ -301,11 +182,9 @@ public class SystemSettingsVO {
             private String id;
             private String provider;
             private String model;
-            private String url;
             private Integer dimension;
             private Integer priority;
             private Boolean enabled;
-            private Boolean supportsThinking;
         }
 
         @Data
@@ -315,10 +194,5 @@ public class SystemSettingsVO {
             private Long openDurationMs;
         }
 
-        @Data
-        @Builder
-        public static class Stream {
-            private Integer messageChunkSize;
-        }
     }
 }

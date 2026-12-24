@@ -31,26 +31,24 @@ spring:
       host: 127.0.0.1
       port: 6379
       password: 123456
+      database: 0  # 要写在这里：agent-py 只认本文件里有的配置项，漏了会和 Java 用不同的库
 
 ragent:
-  engine:
-    type: agent  # 执行架构档位，可选 workflow（v1 编排管线）/ agent（v2 ReAct 架构，RAG 管线降级为主 Agent 的一个 Tool）
-  demo-mode: false
   eval:
     enabled: true
   input-guard:
-    type: llm  # 用户输入审核：llm（standard 档，首选 qwen3.8）/ aliyun（AI 安全护栏，控制台只开内容合规与提示词攻击）/ jev（ZenMux Jev，模型取 ai.jev）/ none（不审）
-    aliyun:
-      endpoint: green-cip.cn-shanghai.aliyuncs.com
-      region-id: cn-shanghai
-      access-key-id: ${ALIBABA_CLOUD_ACCESS_KEY_ID:}
-      access-key-secret: ${ALIBABA_CLOUD_ACCESS_KEY_SECRET:}
+    type: llm  # 用户输入审核，由 agent-py 执行：llm（standard 档，首选 qwen3.8）/ none（不审）
 
 agent:
+  service-url: http://localhost:9091  # Python Agent 服务（agent-py），Java 负责登录、加锁、限流和会话管理，对话交给它执行
   mcp:
-    servers:
-      - name: default
-        url: http://localhost:9099
+    servers: []  # 外部 MCP 服务，写 name 和 url。自己写的工具在 agent-py 的 tools 目录，不用配
+  mall:  # 比特严选演示商城，工具在 agent-py 的 tools/mall，库由它自己建
+    url: jdbc:postgresql://127.0.0.1:5432/ragent_bit
+    username: postgres
+    password: postgres
+    order-timeout-minutes: 5  # 待支付订单多久没付就自动取消
+    scan-seconds: 60
   chat:
     provider: deepseek
     model: deepseek-flash
@@ -59,6 +57,7 @@ agent:
   max-retries: 1
   sse-timeout-ms: 900000
   max-concurrent-runs-per-user: 5
+  max-concurrent-runs: 50  # 全部用户合计
   memory:
     context-window-chars: 100000
     summary-enabled: true
@@ -76,8 +75,7 @@ agent:
     environment:
 
 rag:
-  storage:
-    type: s3
+  storage:  # RustFS，走 S3 协议
     kb-bucket: ragent-sources
     asset-bucket: ragent-assets
     s3:
@@ -87,65 +85,15 @@ rag:
       region: us-east-1
       path-style: true
       public-url:
-    oss:
-      endpoint: https://oss-cn-hangzhou.aliyuncs.com
-      access-key: ${OSS_ACCESS_KEY:}
-      secret-key: ${OSS_SECRET_KEY:}
-      region: cn-hangzhou
-      public-url:
-
-  vector:
-    type: pg
-
-  intent:
-    type: llm
-    jev:
-      min-noul: 0.4
-
-  keyword:
-    type: none
-    es:
-      uris: http://127.0.0.1:9200
-      index: rag_keyword_store
-      analyzer: ik_max_word
-      search-analyzer: ik_smart
-
-  graph:
-    type: none
-    lightrag:
-      base-url: http://127.0.0.1:9621
-      query-mode: hybrid
-    embedding-model: qwen-emb-8b  # 与 LightRAG Compose 的百炼 text-embedding-v4 配置一致
 
   default:
-    collection-name: rag_default_store
     dimension: 1536
-    metric-type: COSINE
-    sse-timeout-ms: 300000
 
   query-rewrite:
     enabled: true
 
   rerank:
     enabled: true
-
-  citation:
-    enabled: true
-
-  rate-limit:
-    global:
-      enabled: true
-      max-concurrent: 10
-      max-wait-seconds: 15
-      lease-seconds: 30
-      poll-interval-ms: 200
-
-  memory:
-    history-keep-turns: 8
-    summary-enabled: true
-    summary-start-turns: 9
-    summary-max-chars: 400
-    title-max-length: 30
 
   semaphore:
     document-upload:
@@ -156,10 +104,14 @@ rag:
 
   knowledge:
     schedule:
-      scan-delay-ms: 10000
-      lock-seconds: 900
-      batch-size: 20
-      min-interval-seconds: 60
+      scan-delay-ms: 10000      # 多久找一次到点要刷新的文档
+      batch-size: 20            # 每次最多登记几篇，其余的下次再登记
+      min-interval-seconds: 60  # 两次刷新最少隔多久
+    task:                 # 文档分块、删库清理等后台任务，存在 t_knowledge_task 表
+      concurrency: 20     # 每个实例同时处理几条
+      write-concurrency: 4 # 其中同时写数据库的最多几篇，太多会占满数据库连接
+      poll-ms: 1000       # 多久查一次有没有新任务
+      lease-seconds: 120  # 服务崩溃后，任务最多隔这么久被重新领取
 
   search:
     default-top-k: 10
@@ -169,36 +121,19 @@ rag:
       confidence-threshold: 0.6
       supplement-ratio: 0.25
     channels:
-      timeout-ms: 15000
-      vector:
-        enabled: true
-      keyword:
-        enabled: false
-      graph:
-        enabled: false
-      web-search:
-        enabled: false
-        count: 5
-        timeout-seconds: 10
-        api-key: ${YDC_API_KEY:}
+      timeout-ms: 15000           # 单个子问题检索超时，超过按没有结果处理
     fusion:
-      strategy: rrf
-      rrf-k: 20                   # 候选池通常仅 20~40 条，k=60 会过度平滑名次；调低至 20 让头部更有区分度（配合「检索归因」日志校准）
-      rerank-candidate-limit: 40  # ② RRF 融合后送入 Rerank 的候选池上限，<=0 不截断（经验值 40~100）
-      channel-weights:
-        vector: 1.0
-        keyword: 1.0
-        graph: 0.8
-        web-search: 0.5
+      rerank-candidate-limit: 40  # 送入 Rerank 的候选池上限，<=0 不截断（经验值 40~100）
     # 证据相关性闸门：检索只保证返回最像的 N 条，库里没答案时照样满额返回，这里补一道相关度下限
     evidence:
-      min-rerank-score: 0.2   # 整批最高精排分低于此值则整批丢弃，0=关闭；随 reranker 而变，换模型看「检索归因 - 精排分布」重测
+      min-rerank-score: 0.2   # 整批最高精排分低于此值则整批丢弃，0=关闭；随 reranker 而变，换模型要重新评测
     # 精排与回答上下文带文档名（原样取 doc_name）：同模板文档的续块正文没有产品名，靠它分辨片段属于哪篇；来源摘录与测评 contexts 保留原文，但进上下文的片段和排名会变，测评分数随之变化
     include-doc-name: true
 
-  trace:
-    enabled: true
-    max-error-length: 1000
+  # 入库服务（agent-py 的 ragent_ingest），解析、分块、向量化都在那边
+  ingestion:
+    service-url: http://localhost:9092
+    service-token: ragent-ingest-local  # 两边用同一个口令，正式环境要换掉
 
   # 图片解析（图生文）配置
   image-parse:
@@ -251,27 +186,10 @@ ai:
       api-key: ${ZENMUX_API_KEY:}
       endpoints:
         chat: /api/v1/chat/completions
-        jev: /api/v1/systemone
-    zenmux-anthropic:
-      url: https://zenmux.ai
-      api-key: ${ZENMUX_API_KEY:}
-      endpoints:
-        chat: /api/anthropic/v1/messages
-
-  jev:
-    default-model: jev-stable
-    candidates:
-      - id: jev-stable
-        provider: zenmux
-        model: typesafe/jev-1.14
-        enabled: true
 
   selection:
     failure-threshold: 2
     open-duration-ms: 30000
-
-  stream:
-    message-chunk-size: 1
 
   chat:
     candidates:
@@ -294,18 +212,14 @@ ai:
       - id: deepseek-flash
         provider: deepseek
         model: deepseek-flash
-        supports-thinking: true
       - id: hy4
         provider: hunyuan
         model: hy4
-        supports-thinking: true
       - id: kimi-k3.1-pro
         provider: kimi
         model: kimi-k3.1-pro
-        supports-thinking: true
 
     default-tier: standard
-    deep-thinking-tier: deep
 
     tiers:
       fast:
@@ -314,9 +228,6 @@ ai:
       standard:
         candidates: [ qwen3.8, qwen-plus, deepseek-flash, qwen3-local ]
         timeout-ms: 120000
-      deep:
-        candidates: [ deepseek-flash ]
-        timeout-ms: 180000
 
   embedding:
     default-model: qwen-emb-8b
@@ -356,6 +267,7 @@ ai:
         provider: bailian
         model: qwen-vl-max
 
+# PDF、Word、PPT 的云端解析，由入库服务调用
 mineru:
   api-url: https://mineru.net/api/v4
   api-key: ${MINERU_API_KEY:}
@@ -365,25 +277,14 @@ mineru:
   enable-formula: true
   ocr: false
   language: ch
-  concurrency-limit: 5
-  semaphore-name: rag:mineru:parse
-  max-wait-seconds: 30
-  lease-seconds: 900
+  concurrency-limit: 5  # 每个入库服务进程同时解析几份，超过的排队
 
 sa-token:
   token-name: Authorization
+  is-read-cookie: false   # 登录态只从请求头取，登录时也不下发 cookie，免得别人上传的网页借它操作
   timeout: 2592000
   is-concurrent: true
   is-share: false
   token-style: simple-uuid
   is-log: false
   is-print: false
-
-rocketmq:
-  name-server: 127.0.0.1:9876
-  producer:
-    group: ragent-producer${unique-name:}_pg
-    send-message-timeout: 2000
-
-milvus:
-  uri: http://localhost:19530

@@ -36,20 +36,6 @@ import java.util.List;
 public class AgentBlock {
 
     /**
-     * durationSource 值：耗时量的是这条工具自己的执行体
-     */
-    public static final String DURATION_SOURCE_TOOL = "tool";
-
-    /**
-     * kind 取值，产出方与读取方共用这一套字面量
-     */
-    public static final String KIND_ANSWER = "answer";
-    public static final String KIND_REASONING = "reasoning";
-    public static final String KIND_ERROR = "error";
-    public static final String KIND_TOOL = "tool";
-    public static final String KIND_CONFIRM = "confirm";
-
-    /**
      * reasoning / answer / tool / confirm / error
      */
     private String kind;
@@ -116,11 +102,6 @@ public class AgentBlock {
      * 耗时，两端齐了才有
      */
     private Long durationMs;
-
-    /**
-     * 耗时口径 tool / batch，缺省即 batch（老数据整批共享）；文本块留空
-     */
-    private String durationSource;
 
     /**
      * confirm 块待用户裁决的工具调用，整卡一次决策，不逐条勾选

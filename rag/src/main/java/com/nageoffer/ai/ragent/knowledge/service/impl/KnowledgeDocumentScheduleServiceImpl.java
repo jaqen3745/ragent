@@ -19,33 +19,25 @@ package com.nageoffer.ai.ragent.knowledge.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.nageoffer.ai.ragent.framework.exception.ClientException;
+import com.nageoffer.ai.ragent.knowledge.config.KnowledgeScheduleProperties;
 import com.nageoffer.ai.ragent.knowledge.dao.entity.KnowledgeDocumentDO;
 import com.nageoffer.ai.ragent.knowledge.dao.entity.KnowledgeDocumentScheduleDO;
-import com.nageoffer.ai.ragent.knowledge.dao.entity.KnowledgeDocumentScheduleExecDO;
-import com.nageoffer.ai.ragent.knowledge.dao.mapper.KnowledgeDocumentScheduleExecMapper;
 import com.nageoffer.ai.ragent.knowledge.dao.mapper.KnowledgeDocumentScheduleMapper;
 import com.nageoffer.ai.ragent.knowledge.enums.SourceType;
 import com.nageoffer.ai.ragent.knowledge.schedule.CronScheduleHelper;
 import com.nageoffer.ai.ragent.knowledge.service.KnowledgeDocumentScheduleService;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.Date;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class KnowledgeDocumentScheduleServiceImpl implements KnowledgeDocumentScheduleService {
 
     private final KnowledgeDocumentScheduleMapper scheduleMapper;
-    private final KnowledgeDocumentScheduleExecMapper scheduleExecMapper;
-    @Value("${rag.knowledge.schedule.min-interval-seconds:60}")
-    private long scheduleMinIntervalSeconds;
+    private final KnowledgeScheduleProperties scheduleProperties;
 
     @Override
     public void upsertSchedule(KnowledgeDocumentDO documentDO) {
@@ -79,14 +71,8 @@ public class KnowledgeDocumentScheduleServiceImpl implements KnowledgeDocumentSc
 
         Date nextRunTime = null;
         if (enabled) {
-            try {
-                if (CronScheduleHelper.isIntervalLessThan(cron, new Date(), scheduleMinIntervalSeconds)) {
-                    throw new ClientException("定时周期不能小于 " + scheduleMinIntervalSeconds + " 秒");
-                }
-                nextRunTime = CronScheduleHelper.nextRunTime(cron, new Date());
-            } catch (IllegalArgumentException e) {
-                throw new ClientException("定时表达式不合法");
-            }
+            CronScheduleHelper.requireValid(cron, scheduleProperties.getMinIntervalSeconds());
+            nextRunTime = CronScheduleHelper.nextRunTime(cron, new Date());
         }
 
         KnowledgeDocumentScheduleDO existing = scheduleMapper.selectOne(
@@ -119,13 +105,19 @@ public class KnowledgeDocumentScheduleServiceImpl implements KnowledgeDocumentSc
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    public void forgetFingerprint(String docId) {
+        scheduleMapper.update(new LambdaUpdateWrapper<KnowledgeDocumentScheduleDO>()
+                .eq(KnowledgeDocumentScheduleDO::getDocId, docId)
+                .set(KnowledgeDocumentScheduleDO::getLastEtag, null)
+                .set(KnowledgeDocumentScheduleDO::getLastModified, null)
+                .set(KnowledgeDocumentScheduleDO::getLastContentHash, null));
+    }
+
+    @Override
     public void deleteByDocId(String docId) {
         if (!StringUtils.hasText(docId)) {
             return;
         }
-        scheduleExecMapper.delete(new LambdaQueryWrapper<KnowledgeDocumentScheduleExecDO>()
-                .eq(KnowledgeDocumentScheduleExecDO::getDocId, docId));
         scheduleMapper.delete(new LambdaQueryWrapper<KnowledgeDocumentScheduleDO>()
                 .eq(KnowledgeDocumentScheduleDO::getDocId, docId));
     }

@@ -22,8 +22,6 @@ import cn.hutool.core.lang.Assert;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mzt.logapi.starter.annotation.LogRecord;
 import com.nageoffer.ai.ragent.audit.constant.BizChangeBizType;
 import com.nageoffer.ai.ragent.audit.constant.BizChangeOperationType;
@@ -37,19 +35,27 @@ import com.nageoffer.ai.ragent.ingestion.dao.entity.IngestionPipelineDO;
 import com.nageoffer.ai.ragent.ingestion.dao.entity.IngestionPipelineNodeDO;
 import com.nageoffer.ai.ragent.ingestion.dao.mapper.IngestionPipelineMapper;
 import com.nageoffer.ai.ragent.ingestion.dao.mapper.IngestionPipelineNodeMapper;
+import com.nageoffer.ai.ragent.core.ingest.IngestServiceClient;
+import com.nageoffer.ai.ragent.core.ingest.IngestionPlan;
 import com.nageoffer.ai.ragent.framework.context.UserContext;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
-import com.nageoffer.ai.ragent.ingestion.domain.enums.IngestionNodeType;
-import com.nageoffer.ai.ragent.ingestion.domain.pipeline.NodeConfig;
-import com.nageoffer.ai.ragent.ingestion.domain.pipeline.PipelineDefinition;
+import com.nageoffer.ai.ragent.ingestion.IngestionNodeType;
 import com.nageoffer.ai.ragent.ingestion.service.IngestionPipelineService;
+import com.nageoffer.ai.ragent.knowledge.support.IngestionSpecCodec;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.util.StringUtils;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 数据清洗流水线业务逻辑实现
@@ -61,10 +67,12 @@ public class IngestionPipelineServiceImpl implements IngestionPipelineService {
     private final IngestionPipelineMapper pipelineMapper;
     private final IngestionPipelineNodeMapper nodeMapper;
     private final ObjectMapper objectMapper;
+    private final IngestServiceClient ingestServiceClient;
+    private final IngestionSpecCodec ingestionSpecCodec;
+    private final TransactionOperations transactionOperations;
     private final BizChangeLogContext bizChangeLogContext;
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     @LogRecord(
             success = "创建数据通道：{{#request.name}}",
             fail = "创建数据通道失败：{{#_errorMsg}}",
@@ -80,21 +88,18 @@ public class IngestionPipelineServiceImpl implements IngestionPipelineService {
                 .name(request.getName())
                 .description(request.getDescription())
                 .createdBy(UserContext.getUsername())
-                .updatedBy(UserContext.getUsername())
                 .build();
-        try {
+        validate(request.getNodes());
+        save(() -> {
             pipelineMapper.insert(pipeline);
-        } catch (DuplicateKeyException dke) {
-            throw new ClientException("流水线名称已存在");
-        }
-        upsertNodes(pipeline.getId(), request.getNodes());
+            replaceNodes(pipeline.getId(), request.getNodes());
+        });
         IngestionPipelineVO result = toVO(pipeline, fetchNodes(pipeline.getId()));
-        bizChangeLogContext.put(String.valueOf(pipeline.getId()), null, result);
+        bizChangeLogContext.put(pipeline.getId(), null, result);
         return result;
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     @LogRecord(
             success = "更新数据通道：{{#pipelineId}}",
             fail = "更新数据通道失败：{{#_errorMsg}}",
@@ -106,7 +111,7 @@ public class IngestionPipelineServiceImpl implements IngestionPipelineService {
     )
     public IngestionPipelineVO update(String pipelineId, IngestionPipelineUpdateRequest request) {
         IngestionPipelineDO pipeline = pipelineMapper.selectById(pipelineId);
-        Assert.notNull(pipeline, () -> new ClientException("未找到流水线"));
+        Assert.notNull(pipeline, () -> new ClientException("未找到数据通道"));
         IngestionPipelineVO before = toVO(BeanUtil.copyProperties(pipeline, IngestionPipelineDO.class), fetchNodes(pipeline.getId()));
 
         if (StringUtils.hasText(request.getName())) {
@@ -115,12 +120,11 @@ public class IngestionPipelineServiceImpl implements IngestionPipelineService {
         if (request.getDescription() != null) {
             pipeline.setDescription(request.getDescription());
         }
-        pipeline.setUpdatedBy(UserContext.getUsername());
-        pipelineMapper.updateById(pipeline);
-
-        if (request.getNodes() != null) {
-            upsertNodes(pipeline.getId(), request.getNodes());
-        }
+        validate(request.getNodes());
+        save(() -> {
+            pipelineMapper.updateById(pipeline);
+            replaceNodes(pipelineId, request.getNodes());
+        });
         IngestionPipelineVO result = toVO(pipelineMapper.selectById(pipelineId), fetchNodes(pipeline.getId()));
         bizChangeLogContext.put(pipelineId, before, result);
         return result;
@@ -129,7 +133,7 @@ public class IngestionPipelineServiceImpl implements IngestionPipelineService {
     @Override
     public IngestionPipelineVO get(String pipelineId) {
         IngestionPipelineDO pipeline = pipelineMapper.selectById(pipelineId);
-        Assert.notNull(pipeline, () -> new ClientException("未找到流水线"));
+        Assert.notNull(pipeline, () -> new ClientException("未找到数据通道"));
         return toVO(pipeline, fetchNodes(pipeline.getId()));
     }
 
@@ -137,7 +141,6 @@ public class IngestionPipelineServiceImpl implements IngestionPipelineService {
     public IPage<IngestionPipelineVO> page(Page<IngestionPipelineVO> page, String keyword) {
         Page<IngestionPipelineDO> mpPage = new Page<>(page.getCurrent(), page.getSize());
         LambdaQueryWrapper<IngestionPipelineDO> qw = new LambdaQueryWrapper<IngestionPipelineDO>()
-                .eq(IngestionPipelineDO::getDeleted, 0)
                 .like(StringUtils.hasText(keyword), IngestionPipelineDO::getName, keyword)
                 .orderByDesc(IngestionPipelineDO::getUpdateTime);
         IPage<IngestionPipelineDO> result = pipelineMapper.selectPage(mpPage, qw);
@@ -161,10 +164,8 @@ public class IngestionPipelineServiceImpl implements IngestionPipelineService {
     )
     public void delete(String pipelineId) {
         IngestionPipelineDO pipeline = pipelineMapper.selectById(pipelineId);
-        Assert.notNull(pipeline, () -> new ClientException("未找到流水线"));
+        Assert.notNull(pipeline, () -> new ClientException("未找到数据通道"));
         IngestionPipelineVO before = toVO(BeanUtil.copyProperties(pipeline, IngestionPipelineDO.class), fetchNodes(pipeline.getId()));
-        pipeline.setDeleted(1);
-        pipeline.setUpdatedBy(UserContext.getUsername());
         pipelineMapper.deleteById(pipeline);
 
         LambdaQueryWrapper<IngestionPipelineNodeDO> qw = new LambdaQueryWrapper<IngestionPipelineNodeDO>()
@@ -174,48 +175,89 @@ public class IngestionPipelineServiceImpl implements IngestionPipelineService {
     }
 
     @Override
-    public PipelineDefinition getDefinition(String pipelineId) {
-        IngestionPipelineDO pipeline = pipelineMapper.selectById(pipelineId);
-        Assert.notNull(pipeline, () -> new ClientException("未找到流水线"));
-
-        List<NodeConfig> nodes = fetchNodes(pipeline.getId()).stream()
-                .map(this::toNodeConfig)
-                .toList();
-        return PipelineDefinition.builder()
-                .id(String.valueOf(pipeline.getId()))
-                .name(pipeline.getName())
-                .description(pipeline.getDescription())
-                .nodes(nodes)
-                .build();
+    public IngestionPlan plan(String pipelineId) {
+        if (pipelineMapper.selectById(pipelineId) == null) {
+            throw new ClientException("文档选的数据通道已被删除，请重新选择");
+        }
+        return toPlan(fetchNodes(pipelineId).stream()
+                .map(node -> new Step(IngestionNodeType.fromValue(node.getNodeType()),
+                        parseJson(node.getSettingsJson()), parseJson(node.getConditionJson()))).toList());
     }
 
-    private void upsertNodes(String pipelineId, List<IngestionPipelineNodeRequest> nodes) {
+    /**
+     * 一个步骤的配置，来自请求或者数据库
+     */
+    private record Step(IngestionNodeType type, JsonNode settings, JsonNode condition) {
+    }
+
+    private IngestionPlan toPlan(List<Step> steps) {
+        Map<IngestionNodeType, Step> byType = new EnumMap<>(IngestionNodeType.class);
+        for (Step step : steps) {
+            if (byType.put(step.type(), step) != null) {
+                throw new ClientException("数据通道里“" + step.type().getLabel() + "”配了两次，请重新编辑");
+            }
+        }
+        JsonNode parser = settingsOf(byType.get(IngestionNodeType.PARSER));
+        // 分块参数和“直接分块”是同一套，默认值和校验也用同一份
+        ObjectNode chunker = settingsOf(byType.get(IngestionNodeType.CHUNKER)).put("parseProfile", parser.path("parseProfile").asString(""));
+        ObjectNode processing = objectMapper.createObjectNode();
+        if (parser.has("allowedTypes")) {
+            processing.set("allowedTypes", parser.get("allowedTypes"));
+        }
+        for (IngestionNodeType type : List.of(IngestionNodeType.ENHANCER, IngestionNodeType.ENRICHER)) {
+            Step step = byType.get(type);
+            if (step != null) {
+                ObjectNode settings = settingsOf(step);
+                settings.set("condition", step.condition());
+                processing.set(type.getValue(), settings);
+            }
+        }
+        return new IngestionPlan(ingestionSpecCodec.read(ingestionSpecCodec.normalize(chunker.toString())), processing);
+    }
+
+    private ObjectNode settingsOf(Step step) {
+        return step != null && step.settings() instanceof ObjectNode settings ? settings.deepCopy() : objectMapper.createObjectNode();
+    }
+
+    /**
+     * 步骤怎么配才算对，由入库服务判断，这里不另写一份规则
+     */
+    private void validate(List<IngestionPipelineNodeRequest> nodes) {
+        if (nodes != null) {
+            ingestServiceClient.validate(toPlan(nodes.stream()
+                    .map(node -> new Step(IngestionNodeType.fromValue(node.getNodeType()),
+                            objectMapper.valueToTree(node.getSettings()), objectMapper.valueToTree(node.getCondition())))
+                    .toList()).processing());
+        }
+    }
+
+    private void save(Runnable write) {
+        try {
+            transactionOperations.executeWithoutResult(status -> write.run());
+        } catch (DuplicateKeyException e) {
+            throw new ClientException("数据通道名称已存在");
+        }
+    }
+
+    private void replaceNodes(String pipelineId, List<IngestionPipelineNodeRequest> nodes) {
         if (nodes == null) {
             return;
         }
         nodeMapper.physicalDeleteByPipelineId(pipelineId);
         for (IngestionPipelineNodeRequest node : nodes) {
-            if (node == null) {
-                continue;
-            }
-            IngestionPipelineNodeDO entity = IngestionPipelineNodeDO.builder()
+            String type = IngestionNodeType.fromValue(node.getNodeType()).getValue();
+            nodeMapper.insert(IngestionPipelineNodeDO.builder()
                     .pipelineId(pipelineId)
-                    .nodeId(node.getNodeId())
-                    .nodeType(normalizeNodeType(node.getNodeType()))
-                    .nextNodeId(node.getNextNodeId())
+                    .nodeType(type)
                     .settingsJson(toJson(node.getSettings()))
                     .conditionJson(toJson(node.getCondition()))
-                    .createdBy(UserContext.getUsername())
-                    .updatedBy(UserContext.getUsername())
-                    .build();
-            nodeMapper.insert(entity);
+                    .build());
         }
     }
 
     private List<IngestionPipelineNodeDO> fetchNodes(String pipelineId) {
         LambdaQueryWrapper<IngestionPipelineNodeDO> qw = new LambdaQueryWrapper<IngestionPipelineNodeDO>()
-                .eq(IngestionPipelineNodeDO::getPipelineId, pipelineId)
-                .eq(IngestionPipelineNodeDO::getDeleted, 0);
+                .eq(IngestionPipelineNodeDO::getPipelineId, pipelineId);
         return nodeMapper.selectList(qw);
     }
 
@@ -226,28 +268,20 @@ public class IngestionPipelineServiceImpl implements IngestionPipelineService {
     }
 
     private IngestionPipelineNodeVO toNodeVO(IngestionPipelineNodeDO node) {
-        IngestionPipelineNodeVO vo = BeanUtil.toBean(node, IngestionPipelineNodeVO.class);
-        vo.setNodeType(normalizeNodeTypeForOutput(node.getNodeType()));
-        vo.setSettings(parseJson(node.getSettingsJson()));
-        vo.setCondition(parseJson(node.getConditionJson()));
+        IngestionPipelineNodeVO vo = new IngestionPipelineNodeVO();
+        vo.setNodeType(node.getNodeType());
+        JsonNode settings = parseJson(node.getSettingsJson());
+        if (settings instanceof ObjectNode) {
+            vo.setSettings(objectMapper.convertValue(settings, new TypeReference<>() {
+            }));
+        }
+        vo.setCondition(objectMapper.convertValue(parseJson(node.getConditionJson()), Object.class));
         return vo;
     }
 
-    private NodeConfig toNodeConfig(IngestionPipelineNodeDO node) {
-        return NodeConfig.builder()
-                .nodeId(node.getNodeId())
-                .nodeType(normalizeNodeType(node.getNodeType()))
-                .settings(parseJson(node.getSettingsJson()))
-                .condition(parseJson(node.getConditionJson()))
-                .nextNodeId(node.getNextNodeId())
-                .build();
-    }
-
-    private String toJson(JsonNode node) {
-        if (node == null || node.isNull()) {
-            return null;
-        }
-        return node.toString();
+    private String toJson(Object value) {
+        JsonNode node = objectMapper.valueToTree(value);
+        return node == null || node.isNull() ? null : node.toString();
     }
 
     private JsonNode parseJson(String raw) {
@@ -258,28 +292,6 @@ public class IngestionPipelineServiceImpl implements IngestionPipelineService {
             return objectMapper.readTree(raw);
         } catch (Exception e) {
             return null;
-        }
-    }
-
-    private String normalizeNodeType(String nodeType) {
-        if (!StringUtils.hasText(nodeType)) {
-            return nodeType;
-        }
-        try {
-            return IngestionNodeType.fromValue(nodeType).getValue();
-        } catch (IllegalArgumentException ex) {
-            throw new ClientException("未知节点类型: " + nodeType);
-        }
-    }
-
-    private String normalizeNodeTypeForOutput(String nodeType) {
-        if (!StringUtils.hasText(nodeType)) {
-            return nodeType;
-        }
-        try {
-            return IngestionNodeType.fromValue(nodeType).getValue();
-        } catch (IllegalArgumentException ex) {
-            return nodeType;
         }
     }
 }

@@ -44,32 +44,4 @@ public enum IntentLevel {
     TOPIC(2);
 
     private final int code;
-
-    /**
-     * 根据编码获取对应的意图层级
-     *
-     * @param code 层级编码
-     * @return 对应的IntentLevel枚举值，如果code为null或不存在则返回null
-     */
-    public static IntentLevel fromCode(Integer code) {
-        if (code == null) {
-            return null;
-        }
-        for (IntentLevel e : values()) {
-            if (e.code == code) {
-                return e;
-            }
-        }
-        return null;
-    }
-
-    /**
-     * 返回枚举的名称
-     *
-     * @return 枚举名称字符串
-     */
-    @Override
-    public String toString() {
-        return name();
-    }
 }

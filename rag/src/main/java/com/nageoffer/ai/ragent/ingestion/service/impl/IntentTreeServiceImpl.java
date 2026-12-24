@@ -21,7 +21,6 @@ import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.lang.Assert;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.google.gson.Gson;
 import com.mzt.logapi.starter.annotation.LogRecord;
 import com.nageoffer.ai.ragent.audit.constant.BizChangeBizType;
 import com.nageoffer.ai.ragent.audit.constant.BizChangeOperationType;
@@ -35,25 +34,24 @@ import com.nageoffer.ai.ragent.rag.dao.mapper.IntentNodeMapper;
 import com.nageoffer.ai.ragent.knowledge.dao.mapper.KnowledgeBaseMapper;
 import com.nageoffer.ai.ragent.rag.enums.IntentKind;
 import com.nageoffer.ai.ragent.rag.enums.IntentLevel;
-import com.nageoffer.ai.ragent.framework.context.UserContext;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import com.nageoffer.ai.ragent.framework.exception.ServiceException;
-import com.nageoffer.ai.ragent.rag.core.intent.IntentTreeCacheManager;
 import com.nageoffer.ai.ragent.ingestion.service.IntentTreeService;
 import lombok.RequiredArgsConstructor;
-import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
-import java.util.LinkedHashSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 @Service
@@ -62,49 +60,41 @@ public class IntentTreeServiceImpl implements IntentTreeService {
 
     private final IntentNodeMapper intentNodeMapper;
     private final KnowledgeBaseMapper knowledgeBaseMapper;
-    private final IntentTreeCacheManager intentTreeCacheManager;
     private final BizChangeLogContext bizChangeLogContext;
-
-    private static final Gson GSON = new Gson();
+    private final ObjectMapper objectMapper;
 
     @Override
     public List<IntentNodeTreeVO> getFullTree() {
         List<IntentNodeDO> list = intentNodeMapper.selectList(new LambdaQueryWrapper<IntentNodeDO>()
-                .eq(IntentNodeDO::getDeleted, 0)
                 .orderByAsc(IntentNodeDO::getSortOrder, IntentNodeDO::getId));
 
-        // 先按 parentCode 分组
-        Map<String, List<IntentNodeDO>> parentMap = list.stream()
-                .collect(Collectors.groupingBy(node -> {
-                    String parent = node.getParentCode();
-                    return parent == null ? "ROOT" : parent;
-                }));
+        Map<String, List<IntentNodeDO>> childrenMap = buildChildrenMap(list);
+        Set<String> codes = list.stream().map(IntentNodeDO::getIntentCode).collect(Collectors.toSet());
 
-        // 根节点：parentCode 为空
-        List<IntentNodeDO> roots = parentMap.getOrDefault("ROOT", Collections.emptyList());
+        // 父节点没了的也当顶层显示，它们问答时还在生效，藏起来就没人能处理
+        List<IntentNodeDO> roots = new ArrayList<>(list.stream().filter(node -> !codes.contains(node.getParentCode())).toList());
+        // 剩下没走到的是互为父子、绕成圈的，从圈里排在最前的开始显示
+        roots.addAll(list);
 
-        // 递归构建树
-        List<IntentNodeTreeVO> tree = new ArrayList<>();
-        for (IntentNodeDO root : roots) {
-            tree.add(buildTree(root, parentMap));
-        }
-        return tree;
+        Set<String> shown = new HashSet<>();
+        return roots.stream()
+                .filter(root -> shown.add(root.getIntentCode()))
+                .map(root -> buildTree(root, childrenMap, shown))
+                .toList();
     }
 
-    private IntentNodeTreeVO buildTree(IntentNodeDO current,
-                                       Map<String, List<IntentNodeDO>> parentMap) {
+    /**
+     * @param shown 已经放进树里的节点，绕成圈时靠它停下来
+     */
+    private IntentNodeTreeVO buildTree(IntentNodeDO current, Map<String, List<IntentNodeDO>> childrenMap, Set<String> shown) {
         IntentNodeTreeVO result = BeanUtil.toBean(current, IntentNodeTreeVO.class);
-        result.setCollectionNames(effectiveCollectionNames(current));
-        List<IntentNodeDO> children = parentMap.getOrDefault(current.getIntentCode(), Collections.emptyList());
-
-        if (!CollectionUtils.isEmpty(children)) {
-            List<IntentNodeTreeVO> childVOs = children.stream()
-                    .map(child -> buildTree(child, parentMap))
-                    .collect(Collectors.toList());
-
-            result.setChildren(childVOs);
+        List<IntentNodeTreeVO> children = childrenMap.getOrDefault(current.getIntentCode(), List.of()).stream()
+                .filter(child -> shown.add(child.getIntentCode()))
+                .map(child -> buildTree(child, childrenMap, shown))
+                .toList();
+        if (!children.isEmpty()) {
+            result.setChildren(children);
         }
-
         return result;
     }
 
@@ -121,39 +111,38 @@ public class IntentTreeServiceImpl implements IntentTreeService {
     public String createNode(IntentNodeCreateRequest requestParam) {
         // 简单重复校验：intentCode 不允许重复
         long count = intentNodeMapper.selectCount(new LambdaQueryWrapper<IntentNodeDO>()
-                .eq(IntentNodeDO::getIntentCode, requestParam.getIntentCode())
-                .eq(IntentNodeDO::getDeleted, 0));
+                .eq(IntentNodeDO::getIntentCode, requestParam.getIntentCode()));
         if (count > 0) {
             throw new ClientException("意图标识已存在: " + requestParam.getIntentCode());
         }
+        String parentCode = StrUtil.blankToDefault(requestParam.getParentCode(), null);
+        requireValidParent(parentCode, requestParam.getIntentCode());
 
         int kind = requestParam.getKind() == null ? IntentKind.KB.getCode() : requestParam.getKind();
         if (Objects.equals(kind, IntentKind.MCP.getCode())) {
             requireUniqueMcpToolId(StrUtil.trim(requestParam.getMcpToolId()), null);
         }
-        CollectionBinding collectionBinding = Objects.equals(kind, IntentKind.KB.getCode())
-                ? resolveCreateCollectionBinding(requestParam)
-                : CollectionBinding.empty();
+        List<String> collectionNames = Objects.equals(kind, IntentKind.KB.getCode())
+                ? requireCollections(requestParam.getCollectionNames())
+                : List.of();
         if (Objects.equals(requestParam.getLevel(), IntentLevel.TOPIC.getCode())
                 && Objects.equals(kind, IntentKind.KB.getCode())
-                && collectionBinding.collectionNames().isEmpty()) {
+                && collectionNames.isEmpty()) {
             throw new ClientException("TOPIC级别的RAG检索节点必须至少指定一个目标知识库");
         }
 
         IntentNodeDO node = IntentNodeDO.builder()
                 .intentCode(requestParam.getIntentCode())
-                .kbId(collectionBinding.primaryKbId())
-                .collectionName(firstOrNull(collectionBinding.collectionNames()))
-                .collectionNames(collectionBinding.collectionNames())
+                .collectionNames(collectionNames)
                 .name(requestParam.getName())
                 .level(requestParam.getLevel())
-                .parentCode(requestParam.getParentCode())
+                .parentCode(parentCode)
                 .description(requestParam.getDescription())
                 .mcpToolId(Objects.equals(kind, IntentKind.MCP.getCode())
                         ? StrUtil.trim(requestParam.getMcpToolId()) : null)
                 .requireConfirm(normalizeRequireConfirm(requestParam.getRequireConfirm(), kind))
                 .examples(
-                        requestParam.getExamples() == null ? null : GSON.toJson(requestParam.getExamples())
+                        requestParam.getExamples() == null ? null : toJson(requestParam.getExamples())
                 )
                 .topK(normalizeTopK(requestParam.getTopK()))
                 .kind(kind)
@@ -163,20 +152,13 @@ public class IntentTreeServiceImpl implements IntentTreeService {
                 .enabled(
                         requestParam.getEnabled() == null ? 1 : requestParam.getEnabled()
                 )
-                .createBy(UserContext.getUsername())
-                .updateBy(UserContext.getUsername())
                 .promptSnippet(Objects.equals(kind, IntentKind.MCP.getCode()) ? null : requestParam.getPromptSnippet())
-                .promptTemplate(Objects.equals(kind, IntentKind.MCP.getCode()) ? null : requestParam.getPromptTemplate())
-                .deleted(0)
                 .build();
 
         intentNodeMapper.insert(node);
 
-        // 清除Redis缓存，下次读取时会重新从数据库加载
-        intentTreeCacheManager.clearIntentTreeCache();
-
-        bizChangeLogContext.put(String.valueOf(node.getId()), null, node);
-        return String.valueOf(node.getId());
+        bizChangeLogContext.put(node.getId(), null, node);
+        return node.getId();
     }
 
     @Override
@@ -191,7 +173,7 @@ public class IntentTreeServiceImpl implements IntentTreeService {
     )
     public void updateNode(String id, IntentNodeUpdateRequest req) {
         IntentNodeDO node = intentNodeMapper.selectById(id);
-        if (node == null || Objects.equals(node.getDeleted(), 1)) {
+        if (node == null) {
             throw new ServiceException("节点不存在或已删除: id=" + id);
         }
         IntentNodeDO before = BeanUtil.copyProperties(node, IntentNodeDO.class);
@@ -202,29 +184,26 @@ public class IntentTreeServiceImpl implements IntentTreeService {
         if (req.getLevel() != null) {
             node.setLevel(req.getLevel());
         }
+        // 不传是不改，传空字符串是放到顶层
         if (req.getParentCode() != null) {
-            node.setParentCode(req.getParentCode());
+            String parentCode = StrUtil.blankToDefault(req.getParentCode(), null);
+            if (!Objects.equals(parentCode, node.getParentCode())) {
+                requireValidParent(parentCode, node.getIntentCode());
+                node.setParentCode(parentCode);
+            }
         }
         if (req.getDescription() != null) {
             node.setDescription(req.getDescription());
         }
         if (req.getExamples() != null) {
-            node.setExamples(GSON.toJson(req.getExamples()));
+            node.setExamples(toJson(req.getExamples()));
         }
         if (req.getMcpToolId() != null) {
             node.setMcpToolId(StrUtil.trim(req.getMcpToolId()));
         }
 
-        CollectionBinding collectionBinding = null;
         if (req.getCollectionNames() != null) {
-            collectionBinding = resolveCollectionBinding(req.getCollectionNames());
-        } else if (req.getCollectionName() != null) {
-            collectionBinding = resolveCollectionBinding(
-                    StrUtil.isBlank(req.getCollectionName()) ? List.of() : List.of(req.getCollectionName())
-            );
-        }
-        if (collectionBinding != null) {
-            applyCollectionBinding(node, collectionBinding);
+            node.setCollectionNames(requireCollections(req.getCollectionNames()));
         }
         if (req.getTopK() != null) {
             node.setTopK(normalizeTopK(req.getTopK()));
@@ -242,32 +221,27 @@ public class IntentTreeServiceImpl implements IntentTreeService {
             node.setRequireConfirm(0);
         }
         if (!Objects.equals(node.getKind(), IntentKind.KB.getCode())) {
-            applyCollectionBinding(node, CollectionBinding.empty());
+            node.setCollectionNames(List.of());
         }
         if (Objects.equals(node.getKind(), IntentKind.KB.getCode())
                 && Objects.equals(node.getLevel(), IntentLevel.TOPIC.getCode())
-                && effectiveCollectionNames(node).isEmpty()) {
+                && node.getCollectionNames().isEmpty()) {
             throw new ClientException("TOPIC级别的RAG检索节点必须至少指定一个目标知识库");
         }
         if (req.getSortOrder() != null) {
             node.setSortOrder(req.getSortOrder());
         }
         if (req.getEnabled() != null) {
+            if (Objects.equals(req.getEnabled(), 0) && !Objects.equals(node.getEnabled(), 0)) {
+                requireNoEnabledDescendants("停用失败", List.of(node));
+            }
             node.setEnabled(req.getEnabled());
         }
-        if (!Objects.equals(node.getKind(), IntentKind.MCP.getCode())) {
-            if (req.getPromptSnippet() != null) {
-                node.setPromptSnippet(req.getPromptSnippet());
-            }
-            if (req.getPromptTemplate() != null) {
-                node.setPromptTemplate(req.getPromptTemplate());
-            }
+        if (!Objects.equals(node.getKind(), IntentKind.MCP.getCode()) && req.getPromptSnippet() != null) {
+            node.setPromptSnippet(req.getPromptSnippet());
         }
-        node.setUpdateBy(UserContext.getUsername());
         intentNodeMapper.updateById(node);
 
-        // 清除Redis缓存，下次读取时会重新从数据库加载
-        intentTreeCacheManager.clearIntentTreeCache();
         bizChangeLogContext.put(id, before, intentNodeMapper.selectById(id));
     }
 
@@ -283,14 +257,13 @@ public class IntentTreeServiceImpl implements IntentTreeService {
     )
     public void deleteNode(String id) {
         IntentNodeDO node = intentNodeMapper.selectById(id);
-        if (node == null || Objects.equals(node.getDeleted(), 1)) {
+        if (node == null) {
             throw new ServiceException("节点不存在或已删除: id=" + id);
         }
+        requireNoOtherDescendants("删除失败", List.of(node));
         IntentNodeDO before = BeanUtil.copyProperties(node, IntentNodeDO.class);
         intentNodeMapper.deleteById(id);
 
-        // 清除Redis缓存，下次读取时会重新从数据库加载
-        intentTreeCacheManager.clearIntentTreeCache();
         bizChangeLogContext.put(id, before, null);
     }
 
@@ -308,13 +281,8 @@ public class IntentTreeServiceImpl implements IntentTreeService {
     public void batchEnableNodes(List<String> ids) {
         List<IntentNodeDO> targetNodes = listAndValidateTargetNodes(ids);
         List<IntentNodeDO> before = copyNodes(targetNodes);
-        String operator = UserContext.getUsername();
-        targetNodes.forEach(node -> {
-            node.setEnabled(1);
-            node.setUpdateBy(operator);
-        });
+        targetNodes.forEach(node -> node.setEnabled(1));
         intentNodeMapper.updateById(targetNodes);
-        intentTreeCacheManager.clearIntentTreeCache();
         bizChangeLogContext.put("BATCH", before, targetNodes);
     }
 
@@ -332,31 +300,9 @@ public class IntentTreeServiceImpl implements IntentTreeService {
     public void batchDisableNodes(List<String> ids) {
         List<IntentNodeDO> targetNodes = listAndValidateTargetNodes(ids);
         List<IntentNodeDO> before = copyNodes(targetNodes);
-        List<IntentNodeDO> allActiveNodes = listActiveNodes();
-        Map<String, List<IntentNodeDO>> childrenMap = buildChildrenMap(allActiveNodes);
-        Set<String> targetIdSet = targetNodes.stream().map(IntentNodeDO::getId).collect(Collectors.toSet());
-        for (IntentNodeDO targetNode : targetNodes) {
-            List<IntentNodeDO> descendants = collectDescendants(targetNode.getIntentCode(), childrenMap);
-            List<IntentNodeDO> enabledButNotSelected = descendants.stream()
-                    .filter(item -> Objects.equals(item.getEnabled(), 1) && !targetIdSet.contains(item.getId()))
-                    .collect(Collectors.toList());
-            if (CollectionUtils.isNotEmpty(enabledButNotSelected)) {
-                throw new ClientException(
-                        String.format(
-                                "批量停用失败：节点 [%s] 存在已启用的子节点未包含在本次操作中（如：%s），请先选择全量子节点",
-                                targetNode.getName(),
-                                summarizeNodeNames(enabledButNotSelected)
-                        )
-                );
-            }
-        }
-        String operator = UserContext.getUsername();
-        targetNodes.forEach(node -> {
-            node.setEnabled(0);
-            node.setUpdateBy(operator);
-        });
+        requireNoEnabledDescendants("批量停用失败", targetNodes);
+        targetNodes.forEach(node -> node.setEnabled(0));
         intentNodeMapper.updateById(targetNodes);
-        intentTreeCacheManager.clearIntentTreeCache();
         bizChangeLogContext.put("BATCH", before, targetNodes);
     }
 
@@ -374,51 +320,25 @@ public class IntentTreeServiceImpl implements IntentTreeService {
     public void batchDeleteNodes(List<String> ids) {
         List<IntentNodeDO> targetNodes = listAndValidateTargetNodes(ids);
         List<IntentNodeDO> before = copyNodes(targetNodes);
-        List<IntentNodeDO> allActiveNodes = listActiveNodes();
-        Map<String, List<IntentNodeDO>> childrenMap = buildChildrenMap(allActiveNodes);
-        Set<String> targetIdSet = targetNodes.stream().map(IntentNodeDO::getId).collect(Collectors.toSet());
-        for (IntentNodeDO targetNode : targetNodes) {
-            List<IntentNodeDO> descendants = collectDescendants(targetNode.getIntentCode(), childrenMap);
-            List<IntentNodeDO> notSelectedDescendants = descendants.stream()
-                    .filter(item -> !targetIdSet.contains(item.getId()))
-                    .collect(Collectors.toList());
-            if (CollectionUtils.isNotEmpty(notSelectedDescendants)) {
-                List<IntentNodeDO> enabledDescendants = notSelectedDescendants.stream()
-                        .filter(item -> Objects.equals(item.getEnabled(), 1))
-                        .collect(Collectors.toList());
-                if (CollectionUtils.isNotEmpty(enabledDescendants)) {
-                    throw new ClientException(
-                            String.format(
-                                    "批量删除失败：节点 [%s] 存在已启用的子节点未包含在本次操作中（如：%s），请先选择全量子节点",
-                                    targetNode.getName(),
-                                    summarizeNodeNames(enabledDescendants)
-                            )
-                    );
-                }
-                throw new ClientException(
-                        String.format(
-                                "批量删除失败：节点 [%s] 未包含全量子节点（如：%s），请先勾选完整子树后再删除",
-                                targetNode.getName(),
-                                summarizeNodeNames(notSelectedDescendants)
-                        )
-                );
-            }
-        }
-        intentNodeMapper.deleteByIds(targetIdSet);
-        intentTreeCacheManager.clearIntentTreeCache();
+        requireNoOtherDescendants("批量删除失败", targetNodes);
+        intentNodeMapper.deleteByIds(targetNodes.stream().map(IntentNodeDO::getId).toList());
         bizChangeLogContext.put("BATCH", before, null);
+    }
+
+    private String toJson(List<String> examples) {
+        return objectMapper.valueToTree(examples).toString();
     }
 
     /**
      * 规范化节点级 TopK：
-     * - null 表示未配置，回退全局默认
-     * - 仅允许正整数
+     * - null 或 0 表示未配置，回退全局默认
+     * - 不能是负数
      */
     private Integer normalizeTopK(Integer topK) {
-        if (topK == null) {
+        if (topK == null || topK == 0) {
             return null;
         }
-        if (topK <= 0) {
+        if (topK < 0) {
             throw new ClientException("节点级 TopK 必须大于 0");
         }
         return topK;
@@ -436,7 +356,6 @@ public class IntentTreeServiceImpl implements IntentTreeService {
         long count = intentNodeMapper.selectCount(new LambdaQueryWrapper<IntentNodeDO>()
                 .eq(IntentNodeDO::getKind, IntentKind.MCP.getCode())
                 .eq(IntentNodeDO::getMcpToolId, toolId)
-                .eq(IntentNodeDO::getDeleted, 0)
                 .ne(excludeId != null, IntentNodeDO::getId, excludeId));
         if (count > 0) {
             throw new ClientException("MCP 工具已被其他节点关联，一个工具只允许配置一个节点: " + toolId);
@@ -451,87 +370,70 @@ public class IntentTreeServiceImpl implements IntentTreeService {
     }
 
     /**
-     * 创建接口兼容旧的 kbId，同时将新的 collectionNames 作为明确的优先输入
+     * 去掉空的和重复的，保持前端选择顺序；每个都必须是现有的知识库
      */
-    private CollectionBinding resolveCreateCollectionBinding(IntentNodeCreateRequest request) {
-        if (request.getCollectionNames() != null) {
-            return resolveCollectionBinding(request.getCollectionNames());
-        }
-        if (StrUtil.isBlank(request.getKbId())) {
-            return CollectionBinding.empty();
-        }
-        KnowledgeBaseDO knowledgeBase = knowledgeBaseMapper.selectById(request.getKbId());
-        if (knowledgeBase == null || Objects.equals(knowledgeBase.getDeleted(), 1)) {
-            throw new ClientException("知识库不存在或已删除: " + request.getKbId());
-        }
-        return new CollectionBinding(List.of(knowledgeBase.getCollectionName()), knowledgeBase.getId());
-    }
-
-    /**
-     * 校验 Collection 均来自有效知识库，并保持前端选择顺序
-     */
-    private CollectionBinding resolveCollectionBinding(List<String> requestedCollectionNames) {
-        List<String> collectionNames = normalizeCollectionNames(requestedCollectionNames);
-        if (collectionNames.isEmpty()) {
-            return CollectionBinding.empty();
-        }
-
-        List<KnowledgeBaseDO> knowledgeBases = knowledgeBaseMapper.selectList(
-                new LambdaQueryWrapper<KnowledgeBaseDO>()
-                        .in(KnowledgeBaseDO::getCollectionName, collectionNames)
-                        .eq(KnowledgeBaseDO::getDeleted, 0)
-        );
-        Map<String, KnowledgeBaseDO> byCollectionName = knowledgeBases.stream()
-                .collect(Collectors.toMap(KnowledgeBaseDO::getCollectionName, item -> item));
-        List<String> missing = collectionNames.stream()
-                .filter(collectionName -> !byCollectionName.containsKey(collectionName))
+    private List<String> requireCollections(List<String> requested) {
+        List<String> collectionNames = requested == null ? List.of() : requested.stream()
+                .filter(StrUtil::isNotBlank)
+                .map(String::trim)
+                .distinct()
                 .toList();
+        if (collectionNames.isEmpty()) {
+            return collectionNames;
+        }
+        Set<String> existing = knowledgeBaseMapper.selectList(new LambdaQueryWrapper<KnowledgeBaseDO>()
+                        .in(KnowledgeBaseDO::getCollectionName, collectionNames))
+                .stream().map(KnowledgeBaseDO::getCollectionName).collect(Collectors.toSet());
+        List<String> missing = collectionNames.stream().filter(name -> !existing.contains(name)).toList();
         if (!missing.isEmpty()) {
             throw new ClientException("知识库 Collection 不存在或已删除: " + missing);
         }
-
-        return new CollectionBinding(
-                collectionNames,
-                byCollectionName.get(collectionNames.get(0)).getId()
-        );
+        return collectionNames;
     }
 
-    private List<String> normalizeCollectionNames(List<String> collectionNames) {
-        if (collectionNames == null) {
-            return List.of();
+    /**
+     * 停用父节点不会连带停用子节点，它们问答时还在生效
+     */
+    private void requireNoEnabledDescendants(String action, List<IntentNodeDO> targets) {
+        requireNoDescendants(targets, node -> Objects.equals(node.getEnabled(), 1),
+                action + "：节点 [%s] 下面还有启用的子节点（如：%s），请先停用它们，或者一起选中");
+    }
+
+    private void requireNoOtherDescendants(String action, List<IntentNodeDO> targets) {
+        requireNoDescendants(targets, node -> true,
+                action + "：节点 [%s] 下面还有子节点（如：%s），请先移走或删除它们，或者一起选中");
+    }
+
+    /**
+     * 要操作的节点下面，不能有没选中、又符合条件的节点
+     */
+    private void requireNoDescendants(List<IntentNodeDO> targets, Predicate<IntentNodeDO> matches, String message) {
+        Map<String, List<IntentNodeDO>> childrenMap = buildChildrenMap(listActiveNodes());
+        Set<String> selected = targets.stream().map(IntentNodeDO::getId).collect(Collectors.toSet());
+        for (IntentNodeDO target : targets) {
+            List<IntentNodeDO> left = collectDescendants(target.getIntentCode(), childrenMap).stream()
+                    .filter(node -> !selected.contains(node.getId()) && matches.test(node))
+                    .toList();
+            if (!left.isEmpty()) {
+                throw new ClientException(String.format(message, target.getName(), summarizeNodeNames(left)));
+            }
         }
-        LinkedHashSet<String> normalized = collectionNames.stream()
-                .filter(Objects::nonNull)
-                .map(String::trim)
-                .filter(StrUtil::isNotBlank)
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-        return List.copyOf(normalized);
     }
 
-    private void applyCollectionBinding(IntentNodeDO node, CollectionBinding binding) {
-        node.setCollectionNames(binding.collectionNames());
-        node.setCollectionName(firstOrNull(binding.collectionNames()));
-        node.setKbId(binding.primaryKbId());
-    }
-
-    private List<String> effectiveCollectionNames(IntentNodeDO node) {
-        if (CollectionUtils.isNotEmpty(node.getCollectionNames())) {
-            return normalizeCollectionNames(node.getCollectionNames());
+    /**
+     * 父节点要存在，而且不能是自己或自己的下级，否则整条分支会从页面上消失
+     */
+    private void requireValidParent(String parentCode, String intentCode) {
+        if (parentCode == null) {
+            return;
         }
-        if (StrUtil.isNotBlank(node.getCollectionName())) {
-            return List.of(node.getCollectionName().trim());
+        List<IntentNodeDO> nodes = listActiveNodes();
+        if (nodes.stream().noneMatch(node -> node.getIntentCode().equals(parentCode))) {
+            throw new ClientException("父节点不存在或已删除: " + parentCode);
         }
-        return List.of();
-    }
-
-    private String firstOrNull(List<String> values) {
-        return CollectionUtils.isEmpty(values) ? null : values.get(0);
-    }
-
-    private record CollectionBinding(List<String> collectionNames, String primaryKbId) {
-
-        private static CollectionBinding empty() {
-            return new CollectionBinding(List.of(), null);
+        if (parentCode.equals(intentCode) || collectDescendants(intentCode, buildChildrenMap(nodes)).stream()
+                .anyMatch(node -> node.getIntentCode().equals(parentCode))) {
+            throw new ClientException("父节点不能是自己或自己的下级: " + parentCode);
         }
     }
 
@@ -540,8 +442,7 @@ public class IntentTreeServiceImpl implements IntentTreeService {
         List<String> normalizedIds = ids.stream().filter(Objects::nonNull).distinct().collect(Collectors.toList());
         Assert.notEmpty(normalizedIds, () -> new ClientException("节点ID不能为空"));
         List<IntentNodeDO> targetNodes = intentNodeMapper.selectList(new LambdaQueryWrapper<IntentNodeDO>()
-                .in(IntentNodeDO::getId, normalizedIds)
-                .eq(IntentNodeDO::getDeleted, 0));
+                .in(IntentNodeDO::getId, normalizedIds));
         if (targetNodes.size() != normalizedIds.size()) {
             Set<String> existingIds = targetNodes.stream().map(IntentNodeDO::getId).collect(Collectors.toSet());
             List<String> missingIds = normalizedIds.stream()
@@ -554,15 +455,12 @@ public class IntentTreeServiceImpl implements IntentTreeService {
     }
 
     private List<IntentNodeDO> listActiveNodes() {
-        return intentNodeMapper.selectList(new LambdaQueryWrapper<IntentNodeDO>()
-                .eq(IntentNodeDO::getDeleted, 0));
+        return intentNodeMapper.selectList(new LambdaQueryWrapper<IntentNodeDO>());
     }
 
     private Map<String, List<IntentNodeDO>> buildChildrenMap(List<IntentNodeDO> nodes) {
-        return nodes.stream().collect(Collectors.groupingBy(node -> {
-            String parentCode = node.getParentCode();
-            return parentCode == null ? "ROOT" : parentCode;
-        }));
+        return nodes.stream().filter(node -> node.getParentCode() != null)
+                .collect(Collectors.groupingBy(IntentNodeDO::getParentCode));
     }
 
     private List<IntentNodeDO> collectDescendants(String intentCode, Map<String, List<IntentNodeDO>> childrenMap) {
@@ -570,11 +468,16 @@ public class IntentTreeServiceImpl implements IntentTreeService {
             return Collections.emptyList();
         }
         List<IntentNodeDO> result = new ArrayList<>();
+        // 两个人同时改父节点可能绕成圈，走过的不再走
+        Set<String> seen = new HashSet<>(Set.of(intentCode));
         Deque<IntentNodeDO> stack = new ArrayDeque<>(
                 childrenMap.getOrDefault(intentCode, Collections.emptyList())
         );
         while (!stack.isEmpty()) {
             IntentNodeDO current = stack.pop();
+            if (!seen.add(current.getIntentCode())) {
+                continue;
+            }
             result.add(current);
             List<IntentNodeDO> children = childrenMap.getOrDefault(current.getIntentCode(), Collections.emptyList());
             for (int i = children.size() - 1; i >= 0; i--) {

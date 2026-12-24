@@ -1,0 +1,129 @@
+# 一键部署：
+#   cp .env.example .env            填模型的 key
+#   docker compose up -d --build --wait
+# 打开 http://localhost:8080，默认管理员 admin / admin，登录后先改密码。
+#
+# 只起依赖、在本机调代码：docker compose up -d postgres redis rustfs
+name: ragent
+
+# Java 和 Python 读的是同一份 application.yaml，这里只改成容器里的地址，其他要改的写进 .env
+x-app: &app
+  env_file: .env
+  restart: unless-stopped
+  environment: &addresses
+    TZ: Asia/Shanghai
+    SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ragent?client_encoding=UTF8
+    SPRING_DATA_REDIS_HOST: redis
+    AGENT_SERVICEURL: http://agent:9091
+    AGENT_MALL_URL: jdbc:postgresql://postgres:5432/ragent_bit
+    RAG_INGESTION_SERVICEURL: http://ingest:9092
+    RAG_STORAGE_S3_ENDPOINT: http://rustfs:9000
+    RAG_STORAGE_S3_PUBLICURL: /  # 图片也走网页的端口，由 nginx 转给 rustfs
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    depends_on:
+      java: { condition: service_healthy }
+
+  java:
+    <<: *app
+    build:
+      context: .
+      dockerfile: bootstrap/Dockerfile
+    stop_grace_period: 40s
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rustfs: { condition: service_healthy }
+      agent: { condition: service_healthy }
+      ingest: { condition: service_healthy }
+
+  # 对话
+  agent:
+    <<: *app
+    image: ragent-python
+    build: &python
+      context: .
+      dockerfile: agent-py/Dockerfile
+    stop_grace_period: 40s
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  # 文档入库，和对话是同一个镜像
+  ingest:
+    <<: *app
+    image: ragent-python
+    build: *python
+    command: uvicorn ragent_ingest.main:app --host 0.0.0.0 --port 9092 --timeout-graceful-shutdown 10
+    stop_grace_period: 15s
+    mem_limit: 4g  # 解析大文件吃内存，超了只重启它自己
+    healthcheck:
+      test: python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9092/healthz', timeout=4)"
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+
+  # 下面三个的端口只对本机开放，灌演示数据和本机调代码时用
+  postgres:
+    image: pgvector/pgvector:pg16
+    command: postgres -c timezone=Asia/Shanghai
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: ragent
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      # 第一次启动时建表、写初始数据
+      - ./resources/database/schema_pg.sql:/docker-entrypoint-initdb.d/1-schema.sql:ro
+      - ./resources/database/init_data_pg.sql:/docker-entrypoint-initdb.d/2-init.sql:ro
+    healthcheck:
+      # 建表时数据库只监听 socket，要按 TCP 查
+      test: pg_isready -q -h 127.0.0.1 -U postgres
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:8-alpine
+    command: redis-server --requirepass 123456
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: redis-cli -a 123456 --no-auth-warning ping | grep -q PONG
+      interval: 5s
+      retries: 20
+
+  # 对象存储，存知识库的原始文档和图片
+  rustfs:
+    image: rustfs/rustfs:1.0.0-alpha.72
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: rustfsadmin
+      RUSTFS_SECRET_KEY: rustfsadmin
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"  # 管理页面
+    volumes:
+      - rustfs-data:/data
+    healthcheck:
+      test: nc -z 127.0.0.1 9000
+      interval: 5s
+      retries: 20
+
+volumes:
+  postgres-data:
+  redis-data:
+  rustfs-data:

@@ -17,16 +17,16 @@
 
 package com.nageoffer.ai.ragent.knowledge.support;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nageoffer.ai.ragent.core.chunk.model.ChunkBudget;
+import com.nageoffer.ai.ragent.core.ingest.ChunkBudget;
 import com.nageoffer.ai.ragent.core.ingest.IngestionSpec;
-import com.nageoffer.ai.ragent.core.parser.registry.ParseProfile;
+import com.nageoffer.ai.ragent.core.ingest.ParseProfile;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.Map;
 
@@ -126,8 +126,7 @@ public class IngestionSpecCodec {
     /**
      * 四个整数 → 分块预算：哨兵翻译与缺失回落只有这一份
      * <p>
-     * 前端提交的扁平键与库里回读的嵌套 {@code budget} 都收在这里；旧数据里的 {@code Integer.MAX_VALUE}
-     * 同样落回整篇不分块，它正是 {@link ChunkBudget#wholeDocument()} 的内部取值
+     * 前端提交的扁平键与库里回读的嵌套 {@code budget} 都收在这里
      */
     private static ChunkBudget toBudget(Integer maxChars, Integer overlap, Integer rows, Integer tolerance) {
         if (maxChars != null && maxChars == WHOLE_DOCUMENT_SENTINEL) {
@@ -170,15 +169,14 @@ public class IngestionSpecCodec {
      * 线路上进出必须是同一个值：直接序列化领域对象的话，前端提交 {@code -1}、库里躺着
      * {@code 2147483647}、出参再原样送回，重新打开编辑弹窗就会在"块大小"里看见一个天文数字
      *
-     * @param version      结构版本，缺失按当前版本
      * @param parseProfile 解析档位
      * @param budget       分块预算
      */
-    private record SpecWire(int version, ParseProfile parseProfile, BudgetWire budget) {
+    private record SpecWire(ParseProfile parseProfile, BudgetWire budget) {
 
         static SpecWire of(IngestionSpec spec) {
             ChunkBudget budget = spec.budget();
-            return new SpecWire(spec.version(), spec.parseProfile(), budget.isWholeDocument()
+            return new SpecWire(spec.parseProfile(), budget.isWholeDocument()
                     ? new BudgetWire(WHOLE_DOCUMENT_SENTINEL, 0, WHOLE_DOCUMENT_SENTINEL, budget.toleranceFactor())
                     : new BudgetWire(budget.maxChars(), budget.overlapChars(),
                     budget.rowsPerChunk(), budget.toleranceFactor()));
@@ -186,7 +184,6 @@ public class IngestionSpecCodec {
 
         IngestionSpec toDomain() {
             return new IngestionSpec(
-                    version > 0 ? version : IngestionSpec.CURRENT_VERSION,
                     parseProfile,
                     budget == null
                             ? ChunkBudget.defaults()

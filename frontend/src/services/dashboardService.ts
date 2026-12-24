@@ -1,5 +1,4 @@
 import { api } from "@/services/api";
-import type { EngineType } from "@/stores/engineStore";
 
 export type DashboardKpi = {
   value: number;
@@ -8,41 +7,23 @@ export type DashboardKpi = {
 };
 
 export type DashboardOverview = {
-  engine: EngineType;
   window: string;
-  compareWindow: string;
   updatedAt: number;
   kpis: {
     totalUsers: DashboardKpi;
     activeUsers: DashboardKpi;
-    totalSessions: DashboardKpi;
     sessions24h: DashboardKpi;
-    totalMessages: DashboardKpi;
     messages24h: DashboardKpi;
     activeSessions: DashboardKpi;
   };
 };
 
-export type WorkflowDashboardPerformance = {
-  engine: "workflow";
-  window: string;
-  avgLatencyMs: number;
-  p95LatencyMs: number;
-  successRate: number;
-  errorRate: number;
-  noDocRate: number;
-  slowRate: number;
-  sampleCount: number;
-};
-
 export type AgentDashboardPerformance = {
-  engine: "agent";
   window: string;
   updatedAt: number;
   replies: {
     total: number;
-    // previousTotal 只数条数不看轨迹，deltaPct 与概览四个 KPI 走同一个环比口径。
-    previousTotal: number;
+    // 与概览四个 KPI 走同一个环比口径。
     deltaPct: number | null;
     normal: number;
     interrupted: number;
@@ -105,8 +86,6 @@ export type AgentDashboardPerformance = {
   };
 };
 
-export type DashboardPerformance = WorkflowDashboardPerformance | AgentDashboardPerformance;
-
 export type DashboardTrendPoint = {
   ts: number;
   value: number;
@@ -125,15 +104,15 @@ export type DashboardTrends = {
 };
 
 export async function getDashboardOverview(window: string = "24h"): Promise<DashboardOverview> {
-  return api.get<DashboardOverview, DashboardOverview>("/admin/dashboard/overview", {
+  return api.get<DashboardOverview>("/admin/dashboard/overview", {
     params: { window }
   });
 }
 
 export async function getDashboardPerformance(
   window: string = "24h"
-): Promise<DashboardPerformance> {
-  return api.get<DashboardPerformance, DashboardPerformance>("/admin/dashboard/performance", {
+): Promise<AgentDashboardPerformance> {
+  return api.get<AgentDashboardPerformance>("/admin/dashboard/performance", {
     params: { window }
   });
 }
@@ -143,7 +122,7 @@ export async function getDashboardTrends(
   window: string = "7d",
   granularity: string = "day"
 ): Promise<DashboardTrends> {
-  return api.get<DashboardTrends, DashboardTrends>("/admin/dashboard/trends", {
+  return api.get<DashboardTrends>("/admin/dashboard/trends", {
     params: { metric, window, granularity }
   });
 }

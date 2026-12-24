@@ -17,12 +17,12 @@
 
 package com.nageoffer.ai.ragent.knowledge.support;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nageoffer.ai.ragent.core.chunk.model.ChunkBudget;
+import com.nageoffer.ai.ragent.core.ingest.ChunkBudget;
 import com.nageoffer.ai.ragent.core.ingest.IngestionSpec;
-import com.nageoffer.ai.ragent.core.parser.registry.ParseProfile;
+import com.nageoffer.ai.ragent.core.ingest.ParseProfile;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -37,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class IngestionSpecCodecTest {
 
-    private final IngestionSpecCodec codec = new IngestionSpecCodec(new ObjectMapper());
+    private final IngestionSpecCodec codec = new IngestionSpecCodec(new JsonMapper());
 
     @Test
     void wholeDocumentSurvivesSubmitStoreReloadRoundTrip() {
@@ -51,17 +51,6 @@ class IngestionSpecCodecTest {
         IngestionSpec reloaded = codec.read(stored);
         assertTrue(reloaded.budget().isWholeDocument());
         assertEquals(ParseProfile.FIDELITY, reloaded.parseProfile());
-    }
-
-    @Test
-    void legacyMaxValueStillReadsAsWholeDocument() {
-        // 旧构建把领域内部哨兵直接序列化进了库
-        String legacy = "{\"version\":2,\"parseProfile\":\"fast\","
-                + "\"budget\":{\"maxChars\":2147483647,\"overlapChars\":0,\"rowsPerChunk\":2147483647}}";
-
-        assertTrue(codec.read(legacy).budget().isWholeDocument());
-        // 旧行不刷库也能回显正确：出参那一层重写一遍即收敛到线路哨兵
-        assertTrue(codec.write(codec.read(legacy)).contains("\"maxChars\":-1"));
     }
 
     @Test

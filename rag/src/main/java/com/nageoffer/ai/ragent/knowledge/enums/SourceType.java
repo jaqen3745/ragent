@@ -18,6 +18,7 @@
 package com.nageoffer.ai.ragent.knowledge.enums;
 
 import cn.hutool.core.util.StrUtil;
+import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
@@ -54,8 +55,7 @@ public enum SourceType {
             return null;
         }
         String normalized = value.trim().toLowerCase();
-        // 兼容多种文件类型的别名
-        if ("file".equals(normalized) || "localfile".equals(normalized) || "local_file".equals(normalized)) {
+        if ("file".equals(normalized)) {
             return FILE;
         }
         if ("url".equals(normalized)) {
@@ -69,11 +69,11 @@ public enum SourceType {
      */
     public static SourceType normalize(String value) {
         if (StrUtil.isBlank(value)) {
-            throw new IllegalArgumentException("来源类型不能为空");
+            throw new ClientException("来源类型不能为空");
         }
         SourceType result = fromValue(value);
         if (result == null) {
-            throw new IllegalArgumentException("不支持的来源类型: " + value);
+            throw new ClientException("不支持的来源类型: " + value);
         }
         return result;
     }

@@ -23,8 +23,6 @@ import com.nageoffer.ai.ragent.admin.controller.vo.DashboardOverviewVO;
 import com.nageoffer.ai.ragent.admin.controller.vo.DashboardTrendPointVO;
 import com.nageoffer.ai.ragent.admin.controller.vo.DashboardTrendSeriesVO;
 import com.nageoffer.ai.ragent.admin.controller.vo.DashboardTrendsVO;
-import com.nageoffer.ai.ragent.admin.service.DashboardService;
-import com.nageoffer.ai.ragent.agent.config.ConditionalOnAgentEngine;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -46,14 +44,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * 独立于 Agent 执行链路的统计适配器，最多缓存 3 个窗口 × 2 个粒度，无后台任务
  */
 @Service
-@ConditionalOnAgentEngine
-public class AgentDashboardService implements DashboardService {
+public class AgentDashboardService {
 
     private static final long CACHE_TTL_MS = 30_000;
-    /**
-     * 只有这三个流量指标叠加上周期对比：replies 本身是多序列，tools 再加一条会读不出主次
-     */
-    private static final List<String> COMPARED_METRICS = List.of("sessions", "messages", "activeusers");
+    private static final List<String> TREND_METRICS = List.of("sessions", "messages", "activeusers");
     private final AgentDashboardReader reader;
     private final Clock clock;
     private final Map<String, Snapshot> cache = new ConcurrentHashMap<>();
@@ -68,20 +62,17 @@ public class AgentDashboardService implements DashboardService {
         this.clock = clock;
     }
 
-    @Override
     public DashboardOverviewVO loadOverview(String window) {
         return snapshot(window, null, "24h").overview();
     }
 
-    @Override
     public AgentDashboardPerformance loadPerformance(String window) {
         return snapshot(window, null, "24h").performance();
     }
 
-    @Override
     public DashboardTrendsVO loadTrends(String metric, String window, String granularity) {
         String key = metric == null ? "" : metric.trim().toLowerCase(Locale.ROOT);
-        if (!List.of("sessions", "messages", "activeusers", "tools", "replies").contains(key)) {
+        if (!TREND_METRICS.contains(key)) {
             throw new ClientException("Agent 模式不支持该统计指标");
         }
         return snapshot(window, granularity, "7d").trends().get(key);
@@ -103,12 +94,9 @@ public class AgentDashboardService implements DashboardService {
     }
 
     private DashboardOverviewVO overview(AgentDashboardWindow window, Map<String, Object> row) {
-        return DashboardOverviewVO.builder().engine("agent").window(window.label())
-                .compareWindow("prev_" + window.label()).updatedAt(window.updatedAt())
+        return DashboardOverviewVO.builder().window(window.label()).updatedAt(window.updatedAt())
                 .kpis(DashboardOverviewGroupVO.builder()
                         .totalUsers(kpi(count(row, "total_users"), count(row, "new_users"), null))
-                        .totalSessions(kpi(count(row, "total_sessions"), count(row, "sessions"), null))
-                        .totalMessages(kpi(count(row, "total_messages"), count(row, "messages"), null))
                         .sessions24h(compared(row, "sessions"))
                         .messages24h(compared(row, "messages"))
                         .activeUsers(compared(row, "active_users"))
@@ -180,30 +168,14 @@ public class AgentDashboardService implements DashboardService {
             values.computeIfAbsent(String.valueOf(row.get("metric")), ignored -> new HashMap<>())
                     .put(timestamp(row.get("bucket")), count(row, "value"));
         }
-        for (Map<String, Object> row : rows.blocks()) {
-            if ("trend".equals(row.get("category"))) {
-                values.computeIfAbsent("tools", ignored -> new HashMap<>())
-                        .put(timestamp(row.get("bucket")), count(row, "count"));
-            }
-        }
         // 上周期桶键仍落在上周期区间，查表时把当前桶整体前移一个窗口长度；窗口长度是粒度的整数倍，平移后精确对齐
         Duration shift = Duration.between(window.previousStart(), window.start());
-        Map<String, String> names = Map.of("tools", "已记录工具调用", "normal", "正常", "interrupted", "中断",
-                "awaitingConfirm", "待确认", "unknown", "其他状态");
         Map<String, DashboardTrendsVO> result = new HashMap<>();
-        for (String metric : List.of("sessions", "messages", "activeusers", "tools", "replies")) {
-            List<DashboardTrendSeriesVO> series = new ArrayList<>();
-            if (COMPARED_METRICS.contains(metric)) {
-                // 指标名由前端的维度切换标签承载，这里两条序列只区分周期
-                series.add(series("当前周期", window, values.get(metric), Duration.ZERO));
-                series.add(series("上周期", window, values.get(metric + "_prev"), shift));
-            } else if ("replies".equals(metric)) {
-                for (String key : List.of("normal", "interrupted", "awaitingConfirm", "unknown")) {
-                    series.add(series(names.get(key), window, values.get(key), Duration.ZERO));
-                }
-            } else {
-                series.add(series(names.get(metric), window, values.get(metric), Duration.ZERO));
-            }
+        for (String metric : TREND_METRICS) {
+            // 指标名由前端的维度切换标签承载，这里两条序列只区分周期
+            List<DashboardTrendSeriesVO> series = List.of(
+                    series("当前周期", window, values.get(metric), Duration.ZERO),
+                    series("上周期", window, values.get(metric + "_prev"), shift));
             result.put(metric, DashboardTrendsVO.builder().metric(metric).window(window.label())
                     .granularity(window.granularity()).series(series).build());
         }

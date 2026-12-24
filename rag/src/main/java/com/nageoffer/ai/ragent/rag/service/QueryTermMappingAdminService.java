@@ -41,11 +41,6 @@ public interface QueryTermMappingAdminService {
     void delete(String id);
 
     /**
-     * 查询映射规则详情
-     */
-    QueryTermMappingVO queryById(String id);
-
-    /**
      * 分页查询映射规则
      */
     IPage<QueryTermMappingVO> pageQuery(QueryTermMappingPageRequest requestParam);

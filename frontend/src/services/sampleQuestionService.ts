@@ -1,4 +1,4 @@
-import { api } from "@/services/api";
+import { api, type PageResult } from "@/services/api";
 
 export interface SampleQuestion {
   id: string;
@@ -9,23 +9,15 @@ export interface SampleQuestion {
   updateTime?: string | null;
 }
 
-export interface PageResult<T> {
-  records: T[];
-  total: number;
-  size: number;
-  current: number;
-  pages: number;
-}
-
 export interface SampleQuestionPayload {
   title?: string | null;
   description?: string | null;
   question?: string | null;
 }
 
-/** 随机取若干条示例问题，两套前端的欢迎页共用 */
+/** 随机取若干条示例问题，欢迎页用 */
 export async function listSampleQuestions(limit = 3): Promise<SampleQuestion[]> {
-  return api.get<SampleQuestion[], SampleQuestion[]>("/sample-questions/random", {
+  return api.get<SampleQuestion[]>("/sample-questions/random", {
     params: { limit }
   });
 }
@@ -35,13 +27,13 @@ export async function getSampleQuestionsPage(
   size = 10,
   keyword?: string
 ): Promise<PageResult<SampleQuestion>> {
-  return api.get<PageResult<SampleQuestion>, PageResult<SampleQuestion>>("/sample-questions", {
+  return api.get<PageResult<SampleQuestion>>("/sample-questions", {
     params: { current, size, keyword: keyword || undefined }
   });
 }
 
 export async function createSampleQuestion(payload: SampleQuestionPayload): Promise<string> {
-  return api.post<string, string>("/sample-questions", payload);
+  return api.post<string>("/sample-questions", payload);
 }
 
 export async function updateSampleQuestion(id: string, payload: SampleQuestionPayload): Promise<void> {

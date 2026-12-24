@@ -59,7 +59,7 @@ class AgentDashboardReaderTest {
                           ('4','u2','old','assistant','AWAITING_CONFIRM','[{"kind":"confirm","status":"pending"}]','2026-09-04 10:00',0),
                           ('5','u2','old','assistant','FUTURE_STATUS',NULL,'2026-09-04 11:00',0),
                           ('6','u2','old','assistant','NORMAL','[]','2026-09-04 11:30',0),
-                          ('7','u2','old','assistant','NORMAL','{"legacy":true}','2026-09-04 11:45',0),
+                          ('7','u2','old','assistant','NORMAL',NULL,'2026-09-04 11:45',0),
                           ('8','u2','old','user','NORMAL',NULL,'2026-09-03 11:59',0),
                           ('9','u1','c1','assistant','NORMAL','[{"kind":"tool","name":"deleted_tool","status":"done"}]','2026-09-04 09:00',1),
                           ('10','u1','c1','assistant','NORMAL',NULL,'2026-09-04 12:00',0)
@@ -74,7 +74,6 @@ class AgentDashboardReaderTest {
                 assertThat(overview.getKpis().getTotalUsers().getValue()).isEqualTo(2);
                 assertThat(overview.getKpis().getSessions24h().getValue()).isEqualTo(1);
                 assertThat(overview.getKpis().getMessages24h().getValue()).isEqualTo(7);
-                assertThat(overview.getKpis().getTotalMessages().getValue()).isEqualTo(8);
                 assertThat(overview.getKpis().getActiveSessions().getValue()).isEqualTo(2);
                 assertThat(overview.getKpis().getActiveUsers().getValue()).isEqualTo(2);
 
@@ -117,9 +116,6 @@ class AgentDashboardReaderTest {
                 assertThat(messageTrend.getSeries().get(1).getData().get(23).getValue()).isEqualTo(1.0);
                 assertThat(messageTrend.getSeries().get(1).getData().stream()
                         .mapToDouble(point -> point.getValue()).sum()).isEqualTo(1.0);
-                double toolTrendTotal = service.loadTrends("tools", "24h", "hour").getSeries().get(0).getData()
-                        .stream().mapToDouble(point -> point.getValue()).sum();
-                assertThat(toolTrendTotal).isEqualTo(3.0);
                 assertThat(service.loadTrends("messages", "7d", "day").getSeries().get(0).getData()).hasSize(8);
             } finally {
                 connection.rollback();

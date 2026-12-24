@@ -44,12 +44,6 @@ public class IntentNodeDO {
     private String id;
 
     /**
-     * 知识库 ID
-     */
-    @TableField(updateStrategy = FieldStrategy.ALWAYS)
-    private String kbId;
-
-    /**
      * 业务唯一标识，如 group-hr / biz-oa-intro
      */
     private String intentCode;
@@ -65,8 +59,9 @@ public class IntentNodeDO {
     private Integer level;
 
     /**
-     * 父节点的 intent_code
+     * 父节点的 intent_code，顶层节点为空
      */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String parentCode;
 
     /**
@@ -80,14 +75,7 @@ public class IntentNodeDO {
     private String examples;
 
     /**
-     * Milvus Collection 名称（仅对 kind=0 有意义）
-     */
-    @TableField(updateStrategy = FieldStrategy.ALWAYS)
-    private String collectionName;
-
-    /**
-     * 关联的 Collection 名称列表（JSONB）
-     * collectionName 仅保留用于兼容旧数据，新逻辑以此字段为准
+     * 关联的知识库（仅对 kind=0 有意义），存的是 Collection 名称，向量和存储目录按它区分知识库
      */
     @TableField(typeHandler = StringListTypeHandler.class)
     private List<String> collectionNames;
@@ -108,6 +96,7 @@ public class IntentNodeDO {
      * 节点级检索 TopK（可选）
      * 为空时使用全局默认 TopK
      */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Integer topK;
 
     /**
@@ -127,18 +116,9 @@ public class IntentNodeDO {
     private String promptSnippet;
 
     /**
-     * 场景用的完整 Prompt 模板（可选）
-     */
-    @TableField(updateStrategy = FieldStrategy.ALWAYS)
-    private String promptTemplate;
-
-    /**
      * 是否启用
      */
     private Integer enabled;
-
-    private String createBy;
-    private String updateBy;
 
     @TableField(fill = FieldFill.INSERT)
     private Date createTime;

@@ -1,4 +1,4 @@
-import { api } from "@/services/api";
+import { api, type PageResult } from "@/services/api";
 
 export interface QueryTermMapping {
   id: string;
@@ -10,14 +10,6 @@ export interface QueryTermMapping {
   remark?: string | null;
   createTime?: string | null;
   updateTime?: string | null;
-}
-
-export interface PageResult<T> {
-  records: T[];
-  total: number;
-  size: number;
-  current: number;
-  pages: number;
 }
 
 export interface QueryTermMappingPayload {
@@ -34,13 +26,13 @@ export async function getQueryTermMappingsPage(
   size = 10,
   keyword?: string
 ): Promise<PageResult<QueryTermMapping>> {
-  return api.get<PageResult<QueryTermMapping>, PageResult<QueryTermMapping>>("/mappings", {
+  return api.get<PageResult<QueryTermMapping>>("/mappings", {
     params: { current, size, keyword: keyword || undefined }
   });
 }
 
 export async function createQueryTermMapping(payload: QueryTermMappingPayload): Promise<string> {
-  return api.post<string, string>("/mappings", payload);
+  return api.post<string>("/mappings", payload);
 }
 
 export async function updateQueryTermMapping(id: string, payload: QueryTermMappingPayload): Promise<void> {

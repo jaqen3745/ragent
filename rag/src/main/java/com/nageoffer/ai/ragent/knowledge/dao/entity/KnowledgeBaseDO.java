@@ -54,7 +54,7 @@ public class KnowledgeBaseDO {
     private String embeddingModel;
 
     /**
-     * Milvus Collection 名称（创建后禁止修改）
+     * Collection 名称，向量和存储目录按它区分知识库（创建后禁止修改）
      */
     private String collectionName;
 
@@ -62,11 +62,6 @@ public class KnowledgeBaseDO {
      * 创建人
      */
     private String createdBy;
-
-    /**
-     * 修改人
-     */
-    private String updatedBy;
 
     @TableField(fill = FieldFill.INSERT)
     private Date createTime;

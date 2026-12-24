@@ -51,11 +51,6 @@ public class AgentMemoryProperties {
     private static final double KEEP_RECENT_RATIO = 0.2D;
 
     /**
-     * 往前保几个已完成的工具循环，本轮和未闭合的额外保护不占配额
-     */
-    private static final int KEEP_RECENT_CYCLES = 2;
-
-    /**
      * 摘要字数目标：0.1×预算 夹进 [1500, 6000]，写进提示词
      * 超出目标不单独拒收，仍需正文非空且正常结束；摘要同步阻塞首字，所以目标封顶 6000
      */
@@ -64,21 +59,9 @@ public class AgentMemoryProperties {
     private static final int SUMMARY_MAX_CEIL_CHARS = 6000;
 
     /**
-     * 长期记忆注入块上限：0.005×预算 夹进 [1500, 6000]，全量注入因此同时是记忆总量的硬上界
-     */
-    private static final double MEMORY_MAX_RATIO = 0.005D;
-    private static final int MEMORY_MAX_FLOOR_CHARS = 1500;
-    private static final int MEMORY_MAX_CEIL_CHARS = 6000;
-
-    /**
-     * 后台抽取门槛：该用户待整理的发言够这么多条才值得叫一次模型，按用户累计，flush 不受它挡
-     */
-    private static final int MEMORY_EXTRACT_MIN_TURNS = 3;
-
-    /**
      * 会话上下文工程预算（字符），换模型只需要动这一个数
      * 不是模型标称窗口：人设、工具 schema、输出预留不走这份账，填值时先扣掉固定开销
-     * 长期记忆注入块（上限见 resolveMemoryMaxChars）同样不走这份账，填值时一并扣掉
+     * 长期记忆注入块同样不走这份账，填值时一并扣掉
      * 下限 8000：再小保留段装不下摘要（0.2 × 8000 > 摘要下限 1500）
      */
     @Min(8000)
@@ -114,27 +97,11 @@ public class AgentMemoryProperties {
         return (int) (contextWindowChars * KEEP_RECENT_RATIO);
     }
 
-    public int resolveKeepRecentCycles() {
-        return KEEP_RECENT_CYCLES;
-    }
-
     /**
      * 摘要字数目标，夹在上下限之间返回，供压缩提示词使用
      */
     public int resolveSummaryTargetChars() {
         int derived = (int) (contextWindowChars * SUMMARY_MAX_RATIO);
         return Math.min(Math.max(derived, SUMMARY_MAX_FLOOR_CHARS), SUMMARY_MAX_CEIL_CHARS);
-    }
-
-    /**
-     * 长期记忆注入块上限，同样夹在上下限之间返回
-     */
-    public int resolveMemoryMaxChars() {
-        int derived = (int) (contextWindowChars * MEMORY_MAX_RATIO);
-        return Math.min(Math.max(derived, MEMORY_MAX_FLOOR_CHARS), MEMORY_MAX_CEIL_CHARS);
-    }
-
-    public int resolveExtractMinTurns() {
-        return MEMORY_EXTRACT_MIN_TURNS;
     }
 }

@@ -151,7 +151,7 @@ try {
     saved.blocks[2].status = "denied";
     assert.deepEqual(store.getState().messages[1].blocks.map(block => block.kind), ["answer"]);
     await replayHistory([saved, { id: "saved-1", role: "assistant", content: answer, messageStatus: "NORMAL",
-      blocks: [{ kind: "answer", at: "01:00:01", text: answer }] }]);
+      blocks: [{ kind: "answer", at: "2026-01-01T01:00:01", text: answer }] }]);
     assert.deepEqual(visible(), live);
     console.log("ok 用户拒绝后原工具块与确认卡均为 denied，无需新增工具事件，实时与历史一致");
   }

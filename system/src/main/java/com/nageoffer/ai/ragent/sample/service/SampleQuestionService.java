@@ -43,11 +43,6 @@ public interface SampleQuestionService {
     void delete(String id);
 
     /**
-     * 查询示例问题详情
-     */
-    SampleQuestionVO queryById(String id);
-
-    /**
      * 分页查询示例问题列表
      */
     IPage<SampleQuestionVO> pageQuery(SampleQuestionPageRequest requestParam);
