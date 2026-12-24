@@ -1088,10 +1088,10 @@ export function KnowledgeDocumentsPage() {
                         <Input
                           value={detailScheduleCron}
                           onChange={(e) => setDetailScheduleCron(e.target.value)}
-                          placeholder="0 0 * * * (每小时)"
+                          placeholder="0 0 * * * * (每小时)"
                         />
                         <div className="text-sm text-muted-foreground mt-1">
-                          例如：0 0 * * * (每小时)，0 0 0 * * * (每天)
+                          例如：0 0 * * * * (每小时)，0 0 0 * * * (每天)
                         </div>
                       </div>
                     ) : null}
