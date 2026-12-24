@@ -19,14 +19,10 @@ package com.nageoffer.ai.ragent.user.support;
 
 import cn.hutool.crypto.digest.BCrypt;
 
-import java.util.regex.Pattern;
-
 /**
  * 密码只存 BCrypt 哈希
  */
 public final class Passwords {
-
-    private static final Pattern HASH = Pattern.compile("\\$2[aby]\\$\\d\\d\\$.{53}");
 
     private Passwords() {
     }
@@ -35,11 +31,10 @@ public final class Passwords {
         return BCrypt.hashpw(password);
     }
 
+    /**
+     * 库里存的不是哈希时一律不匹配，直接交给 BCrypt 会抛异常
+     */
     public static boolean matches(String password, String stored) {
-        return password != null && isHashed(stored) && BCrypt.checkpw(password, stored);
-    }
-
-    public static boolean isHashed(String stored) {
-        return stored != null && HASH.matcher(stored).matches();
+        return password != null && stored != null && stored.startsWith("$2") && BCrypt.checkpw(password, stored);
     }
 }

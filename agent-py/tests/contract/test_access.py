@@ -141,9 +141,7 @@ async def test_passwords_are_stored_hashed(admin):
     name, _ = await create_user(admin, "看不到我")
     async with database() as db:
         rows = await (await db.execute("SELECT username, password FROM t_user")).fetchall()
-    stored = dict(rows)
-    # 启动时把原来的明文也转掉了
-    assert "admin" in stored and name in stored
+    assert {"admin", name} <= dict(rows).keys()
     assert [user for user, password in rows if not re.fullmatch(r"\$2a\$\d\d\$.{53}", password)] == []
 
 

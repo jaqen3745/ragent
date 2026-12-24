@@ -458,7 +458,6 @@ ON CONFLICT (id) DO UPDATE SET
   enabled = 1, deleted = 0, update_by = 'admin', update_time = CURRENT_TIMESTAMP;
 
 -- ---------- 比特严选 Agent 人设：只覆盖 AGENT_MAIN，其余槽位回落内置人设 ----------
--- 正文取自仓库 upgrades/v2.0.0/261009_agent_skill_rule.sql 里的比特严选 AGENT_MAIN
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM t_agent_profile WHERE name = '比特严选 Agent' AND deleted = 0 AND id <> '2099000000000000201') THEN

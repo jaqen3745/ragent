@@ -1,7 +1,7 @@
 -- 检索基线用的意图节点、术语映射和第二个登录用户。知识库由 scripts/prepare_corpus.py 建。
 BEGIN;
 
-INSERT INTO t_user (id, username, password, role) VALUES ('2001523723396308994', 'tester', 'tester', 'user')
+INSERT INTO t_user (id, username, password, role) VALUES ('2001523723396308994', 'tester', '$2a$10$2XVzB.v0rDWTfGycHrrVi.Pofot3dtnHBqb.do8/8hIO9oEVyAp0O', 'user')
 ON CONFLICT (id) DO NOTHING;
 
 DELETE FROM t_intent_node WHERE id LIKE '2098%';

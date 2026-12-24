@@ -12,8 +12,7 @@
 #                               Java 后端（含 RustFS），默认 9090，对话转给 9091 的 Python 服务
 #   infra.sh seed               灌业务数据、技能、人设、知识库，要求 java 已启动
 #   infra.sh snapshot           把种子状态的两个库导出成 tests/fixtures/*.dump
-#   infra.sh restore            用快照重建两个库，之后不需要 Java 入库。要在启动 Java 之前做，
-#                               快照里是明文密码，Java 启动时才转成哈希
+#   infra.sh restore            用快照重建两个库，之后不需要 Java 入库
 #   infra.sh stop 名字...       停 model / java-端口 / agent-端口 / ingest-端口
 #   infra.sh psql ...           在 PostgreSQL 容器里执行 psql
 set -euo pipefail
@@ -157,5 +156,5 @@ case "$command" in
   up | reset | stop | build | model | agent | ingest | fakes | seed | snapshot | restore) "$command" "$@" ;;
   java) java_backend "$@" ;;
   psql) psql_in "$@" ;;
-  *) sed -n '4,18p' "$0"; exit 2 ;;
+  *) sed -n '4,17p' "$0"; exit 2 ;;
 esac

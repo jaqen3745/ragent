@@ -1,8 +1,4 @@
 # 应用的对象存储，存知识库原始文档和图片。
-# 原来和 Milvus 放在一份编排里，数据卷叫 milvus-stack_rustfs-data；要沿用旧数据，把下面的 volumes 改成：
-#   rustfs-data:
-#     external: true
-#     name: milvus-stack_rustfs-data
 name: rustfs
 
 services:
