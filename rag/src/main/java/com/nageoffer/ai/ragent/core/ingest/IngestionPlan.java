@@ -17,7 +17,8 @@
 
 package com.nageoffer.ai.ragent.core.ingest;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
+
 
 /**
  * 一份文档怎么处理

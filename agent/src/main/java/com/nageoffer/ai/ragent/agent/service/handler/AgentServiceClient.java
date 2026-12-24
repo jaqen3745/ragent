@@ -18,9 +18,6 @@
 package com.nageoffer.ai.ragent.agent.service.handler;
 
 import cn.hutool.core.util.StrUtil;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nageoffer.ai.ragent.agent.config.AgentProperties;
 import com.nageoffer.ai.ragent.framework.errorcode.BaseErrorCode;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
@@ -34,6 +31,9 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.Closeable;
 import java.io.IOException;
@@ -101,7 +101,7 @@ public class AgentServiceClient {
     private <T> T convert(String path, JsonNode data, Class<T> type) {
         try {
             return objectMapper.treeToValue(data, type);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw unavailable(path, e);
         }
     }
@@ -109,7 +109,7 @@ public class AgentServiceClient {
     private Request post(String path, Object body, String token) {
         try {
             return request(path, token).post(RequestBody.create(objectMapper.writeValueAsBytes(body), JSON)).build();
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(e);
         }
     }
@@ -134,14 +134,14 @@ public class AgentServiceClient {
         JsonNode result;
         try (response) {
             result = objectMapper.readTree(response.body().bytes());
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             throw unavailable(path, e);
         }
-        String code = result.path("code").asText();
+        String code = result.path("code").asString("");
         if ("0".equals(code)) {
             return result.path("data");
         }
-        String message = result.path("message").asText(UNAVAILABLE);
+        String message = result.path("message").asString(UNAVAILABLE);
         if (BaseErrorCode.CLIENT_ERROR.code().equals(code)) {
             throw new ClientException(message);
         }

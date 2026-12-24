@@ -18,8 +18,6 @@
 package com.nageoffer.ai.ragent.agent.service.impl;
 
 import cn.dev33.satoken.stp.StpUtil;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nageoffer.ai.ragent.agent.config.AgentProperties;
 import com.nageoffer.ai.ragent.agent.controller.vo.AgentMetaVO;
 import com.nageoffer.ai.ragent.agent.service.handler.AgentRunGate;
@@ -40,6 +38,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.util.List;
@@ -64,7 +65,7 @@ class AgentChatServiceImplTest {
     private static final String USER = "u-1001";
     private static final String TOKEN = "token-1";
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = new JsonMapper();
     /**
      * 发给前端的事件和放锁动作，按发生顺序
      */
@@ -113,10 +114,10 @@ class AgentChatServiceImplTest {
         JsonNode body = objectMapper.readTree(request.getBody().utf8());
         assertThat(request.getTarget()).isEqualTo("/agent/v1/chat");
         assertThat(request.getHeaders().get("Authorization")).isEqualTo(TOKEN);
-        assertThat(body.path("question").asText()).isEqualTo("在吗");
+        assertThat(body.path("question").asString()).isEqualTo("在吗");
         assertThat(body.path("created").asBoolean()).isTrue();
         // 锁的是同一个会话、同一个任务
-        verify(gate).acquire(USER, body.path("taskId").asText(), body.path("conversationId").asText());
+        verify(gate).acquire(USER, body.path("taskId").asString(), body.path("conversationId").asString());
     }
 
     @Test
@@ -126,7 +127,7 @@ class AgentChatServiceImplTest {
         service.streamChat("接着说", "c-1", new Browser());
 
         JsonNode body = objectMapper.readTree(python.takeRequest().getBody().utf8());
-        assertThat(body.path("conversationId").asText()).isEqualTo("c-1");
+        assertThat(body.path("conversationId").asString()).isEqualTo("c-1");
         assertThat(body.path("created").asBoolean()).isFalse();
     }
 
@@ -139,7 +140,7 @@ class AgentChatServiceImplTest {
         RecordedRequest request = python.takeRequest();
         assertThat(request.getTarget()).isEqualTo("/agent/v1/chat/confirm");
         JsonNode body = objectMapper.readTree(request.getBody().utf8());
-        assertThat(body.path("messageId").asText()).isEqualTo("m-1");
+        assertThat(body.path("messageId").asString()).isEqualTo("m-1");
         assertThat(body.path("approved").asBoolean()).isTrue();
         assertThatThrownBy(() -> service.confirmPendingTool("c-1", " ", true, new Browser()))
                 .isInstanceOf(ClientException.class).hasMessage("确认参数不完整");
@@ -229,7 +230,7 @@ class AgentChatServiceImplTest {
         service.streamChat("在吗", null, browser);
 
         assertThat(stopped.await(5, TimeUnit.SECONDS)).isTrue();
-        String taskId = objectMapper.readTree(targets.get(0).split(" ", 2)[1]).path("taskId").asText();
+        String taskId = objectMapper.readTree(targets.get(0).split(" ", 2)[1]).path("taskId").asString();
         assertThat(targets.get(1)).isEqualTo("/agent/v1/stop {\"taskId\":\"" + taskId + "\"}");
         Thread.sleep(200);
         assertThat(log).isEmpty();
@@ -246,6 +247,12 @@ class AgentChatServiceImplTest {
         service.stopTask("9");
         python.enqueue(json("{\"code\":\"A000001\",\"message\":\"任务不存在或已结束\"}"));
         assertThatThrownBy(() -> service.stopTask("9")).isInstanceOf(ClientException.class).hasMessage("任务不存在或已结束");
+    }
+
+    @Test
+    void shouldReportUnavailableWhenReplyIsNotJson() {
+        python.enqueue(json("{\"code\":\"0\",\"da"));
+        assertThatThrownBy(() -> client.get("/agent/v1/meta", AgentMetaVO.class, TOKEN)).isInstanceOf(ServiceException.class);
     }
 
     @Test

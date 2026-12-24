@@ -29,9 +29,6 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mzt.logapi.starter.annotation.LogRecord;
 import com.nageoffer.ai.ragent.audit.constant.BizChangeBizType;
 import com.nageoffer.ai.ragent.audit.constant.BizChangeOperationType;
@@ -89,6 +86,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -359,7 +359,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
     private String writeSteps(List<IngestionStep> steps) {
         try {
             return objectMapper.writeValueAsString(steps);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(e);
         }
     }
@@ -368,7 +368,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         try {
             return StringUtils.hasText(json) ? objectMapper.readValue(json, new TypeReference<>() {
             }) : List.of();
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.warn("分块日志里的步骤读不出来: {}", json, e);
             return List.of();
         }

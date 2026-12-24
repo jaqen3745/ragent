@@ -17,7 +17,6 @@
 
 package com.nageoffer.ai.ragent.agent.controller;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nageoffer.ai.ragent.agent.config.AgentProperties;
 import com.nageoffer.ai.ragent.agent.memory.AgentMemoryProperties;
 import com.nageoffer.ai.ragent.agent.skill.AgentSkillProperties;
@@ -31,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 import java.util.Map;
@@ -127,7 +127,7 @@ class SystemSettingsControllerTest {
 
         context().run(ctx -> {
             var result = ctx.getBean(SystemSettingsController.class).settings().getData();
-            String json = new ObjectMapper().writeValueAsString(result);
+            String json = new JsonMapper().writeValueAsString(result);
             assertThat(json).doesNotContain("sk-test-sensitive-provider-key");
             assertThat(result.getAi().getProviders().get("test").getApiKey()).isEqualTo("sk-tes***-key");
         });

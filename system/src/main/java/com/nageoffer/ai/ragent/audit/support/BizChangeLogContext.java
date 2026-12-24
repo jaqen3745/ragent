@@ -17,16 +17,16 @@
 
 package com.nageoffer.ai.ragent.audit.support;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
-import com.fasterxml.jackson.databind.node.NullNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.mzt.logapi.context.LogRecordContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.NullNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -69,7 +69,7 @@ public class BizChangeLogContext {
         }
         try {
             return objectMapper.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("序列化审计快照失败", e);
         }
     }
@@ -110,8 +110,8 @@ public class BizChangeLogContext {
 
         if (normalizedBefore.isObject() && normalizedAfter.isObject()) {
             Set<String> fieldNames = new TreeSet<>();
-            normalizedBefore.fieldNames().forEachRemaining(fieldNames::add);
-            normalizedAfter.fieldNames().forEachRemaining(fieldNames::add);
+            fieldNames.addAll(normalizedBefore.propertyNames());
+            fieldNames.addAll(normalizedAfter.propertyNames());
             for (String fieldName : fieldNames) {
                 collectDiff(path + "/" + escapeJsonPointer(fieldName),
                         normalizedBefore.get(fieldName),

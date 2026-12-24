@@ -17,8 +17,6 @@
 
 package com.nageoffer.ai.ragent.core.ingest;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import com.nageoffer.ai.ragent.framework.exception.ServiceException;
 import mockwebserver3.MockResponse;
@@ -28,6 +26,9 @@ import mockwebserver3.SocketEffect;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -53,7 +54,7 @@ class IngestServiceClientTest {
     private static final VectorTarget TARGET = new VectorTarget("kb", "model-a", 2);
     private static final String STEP = "{\"type\":\"step\",\"name\":\"parse\",\"status\":\"success\",\"durationMs\":12,\"message\":\"好\"}\n";
 
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper = new JsonMapper();
     private final List<IngestionStep> steps = new ArrayList<>();
     private final List<String> assets = new ArrayList<>();
     private MockWebServer server;
@@ -94,9 +95,9 @@ class IngestServiceClientTest {
         String body = request.getBody().utf8();
         assertTrue(body.contains("\r\n文件内容\r\n"));
         JsonNode command = mapper.readTree(body.substring(body.indexOf('{'), body.indexOf("}\r\n") + 1));
-        assertEquals("说明.md", command.path("fileName").asText());
+        assertEquals("说明.md", command.path("fileName").asString());
         assertEquals(1024, command.path("budget").path("maxChars").asInt());
-        assertEquals("model-a", command.path("vector").path("model").asText());
+        assertEquals("model-a", command.path("vector").path("model").asString());
     }
 
     @Test
@@ -138,6 +139,9 @@ class IngestServiceClientTest {
     @Test
     void anIncompleteReplyIsAFailure() {
         reply(chunk(0, "正文", 1, 1));
+        assertThrows(ServiceException.class, () -> process(IngestionSpec.defaults()));
+
+        reply(chunk(0, "正文", 1, 1) + "{\"type\":\"done\",\"chunk");
         assertThrows(ServiceException.class, () -> process(IngestionSpec.defaults()));
 
         reply(chunk(0, "正文", 1, 1) + "{\"type\":\"done\",\"chunkCount\":2}\n");

@@ -17,8 +17,6 @@
 
 package com.nageoffer.ai.ragent.ingestion.service.impl;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nageoffer.ai.ragent.audit.support.BizChangeLogContext;
 import com.nageoffer.ai.ragent.core.ingest.IngestServiceClient;
 import com.nageoffer.ai.ragent.core.ingest.IngestionPlan;
@@ -38,6 +36,9 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.support.TransactionOperations;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 
@@ -71,7 +72,7 @@ class IngestionPipelineServiceImplTest {
     @Mock
     private BizChangeLogContext bizChangeLogContext;
 
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper = new JsonMapper();
     private IngestionPipelineServiceImpl service;
 
     @BeforeEach
@@ -87,7 +88,7 @@ class IngestionPipelineServiceImplTest {
         service.update(ID, update("parser", "{\"allowedTypes\":[\"PDF\"]}"));
 
         InOrder order = inOrder(ingestServiceClient, nodeMapper);
-        order.verify(ingestServiceClient).validate(argThat(value -> "PDF".equals(value.path("allowedTypes").path(0).asText())));
+        order.verify(ingestServiceClient).validate(argThat(value -> "PDF".equals(value.path("allowedTypes").path(0).asString())));
         // 逻辑删除会和重新插入的同名节点撞唯一键，所以是物理删除
         order.verify(nodeMapper).physicalDeleteByPipelineId(ID);
         order.verify(nodeMapper).insert(argThat((IngestionPipelineNodeDO node) ->

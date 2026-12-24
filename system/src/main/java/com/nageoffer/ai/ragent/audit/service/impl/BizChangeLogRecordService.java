@@ -17,9 +17,6 @@
 
 package com.nageoffer.ai.ragent.audit.service.impl;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mzt.logapi.beans.CodeVariableType;
 import com.mzt.logapi.beans.LogRecord;
 import com.mzt.logapi.service.ILogRecordService;
@@ -34,6 +31,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 import java.util.Map;
@@ -93,7 +93,7 @@ public class BizChangeLogRecordService implements ILogRecordService {
         }
         try {
             return objectMapper.readTree(extra);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return objectMapper.createObjectNode();
         }
     }

@@ -17,10 +17,6 @@
 
 package com.nageoffer.ai.ragent.core.ingest;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nageoffer.ai.ragent.framework.errorcode.BaseErrorCode;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import com.nageoffer.ai.ragent.framework.exception.ServiceException;
@@ -35,6 +31,10 @@ import okhttp3.Response;
 import okio.BufferedSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -118,7 +118,7 @@ public class IngestServiceClient {
                 .build();
         try (Response response = client.newCall(request("/ingest/v1/documents", body)).execute()) {
             return readLines(response.body().source(), target, listener);
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             throw unavailable(e);
         }
     }
@@ -128,18 +128,18 @@ public class IngestServiceClient {
         String text;
         while ((text = source.readUtf8Line()) != null) {
             JsonNode line = objectMapper.readTree(text);
-            switch (line.path("type").asText()) {
-                case "step" -> listener.onStep(new IngestionStep(line.path("name").asText(), line.path("status").asText(),
-                        line.path("durationMs").asLong(), line.path("message").asText(),
+            switch (line.path("type").asString("")) {
+                case "step" -> listener.onStep(new IngestionStep(line.path("name").asString(""), line.path("status").asString(""),
+                        line.path("durationMs").asLong(0), line.path("message").asString(""),
                         line.has("sample") ? toMap(line.get("sample")) : null));
-                case "asset" -> listener.onAsset(line.path("key").asText(), line.path("mime").asText(),
-                        line.path("data").binaryValue());
-                case "chunk" -> chunks.add(new ChunkResult(line.path("index").asInt(), line.path("content").asText(),
-                        line.path("embeddingText").asText(),
+                case "asset" -> listener.onAsset(line.path("key").asString(""), line.path("mime").asString(""),
+                        Base64.getDecoder().decode(line.path("data").asString("")));
+                case "chunk" -> chunks.add(new ChunkResult(line.path("index").asInt(0), line.path("content").asString(""),
+                        line.path("embeddingText").asString(""),
                         toMap(line.path("metadata")),
-                        decode(line.path("vector").asText(), target)));
+                        decode(line.path("vector").asString(""), target)));
                 case "done" -> {
-                    if (line.path("chunkCount").asInt() != chunks.size()) {
+                    if (line.path("chunkCount").asInt(0) != chunks.size()) {
                         throw new ServiceException(INTERRUPTED);
                     }
                     return chunks;
@@ -161,7 +161,7 @@ public class IngestServiceClient {
         for (int from = 0; from < texts.size(); from += TEXTS_PER_CALL) {
             List<String> batch = texts.subList(from, Math.min(from + TEXTS_PER_CALL, texts.size()));
             RequestBody body = RequestBody.create(write(Map.of("vector", vector(target), "texts", batch)), JSON);
-            call("/ingest/v1/embeddings", body).path("vectors").forEach(each -> vectors.add(decode(each.asText(), target)));
+            call("/ingest/v1/embeddings", body).path("vectors").forEach(each -> vectors.add(decode(each.asString(""), target)));
         }
         if (vectors.size() != texts.size()) {
             throw new ServiceException("向量条数不对，要 " + texts.size() + " 条，返回 " + vectors.size() + " 条");
@@ -180,10 +180,10 @@ public class IngestServiceClient {
         JsonNode result;
         try (Response response = client.newCall(request(path, body)).execute()) {
             result = objectMapper.readTree(response.body().bytes());
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             throw unavailable(e);
         }
-        if (!"0".equals(result.path("code").asText())) {
+        if (!"0".equals(result.path("code").asString(""))) {
             throw failure(result);
         }
         return result.path("data");
@@ -219,18 +219,18 @@ public class IngestServiceClient {
     private String write(Object value) {
         try {
             return objectMapper.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(e);
         }
     }
 
     private static RuntimeException failure(JsonNode result) {
-        String message = result.path("message").asText(UNAVAILABLE);
-        return BaseErrorCode.CLIENT_ERROR.code().equals(result.path("code").asText())
+        String message = result.path("message").asString(UNAVAILABLE);
+        return BaseErrorCode.CLIENT_ERROR.code().equals(result.path("code").asString(""))
                 ? new ClientException(message) : new ServiceException(message);
     }
 
-    private static ServiceException unavailable(IOException cause) {
+    private static ServiceException unavailable(Exception cause) {
         log.error("调用入库服务失败", cause);
         return new ServiceException(UNAVAILABLE);
     }

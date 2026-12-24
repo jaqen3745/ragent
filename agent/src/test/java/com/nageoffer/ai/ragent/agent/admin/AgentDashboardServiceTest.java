@@ -17,9 +17,9 @@
 
 package com.nageoffer.ai.ragent.agent.admin;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -59,7 +59,7 @@ class AgentDashboardServiceTest {
         assertThat(performance.tools().callsPerRecordedReply()).isNull();
         assertThat(performance.confirmations().approvalRate()).isNull();
         assertThat(performance.memory().contextReductionPct()).isNull();
-        var json = new ObjectMapper().readTree(new ObjectMapper().writeValueAsString(performance));
+        var json = new JsonMapper().readTree(new JsonMapper().writeValueAsString(performance));
         assertThat(json.has("successRate")).isFalse();
         assertThat(json.has("avgLatencyMs")).isFalse();
     }

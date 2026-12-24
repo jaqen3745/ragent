@@ -22,10 +22,6 @@ import cn.hutool.core.lang.Assert;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.mzt.logapi.starter.annotation.LogRecord;
 import com.nageoffer.ai.ragent.audit.constant.BizChangeBizType;
 import com.nageoffer.ai.ragent.audit.constant.BizChangeOperationType;
@@ -52,6 +48,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.util.StringUtils;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.EnumMap;
 import java.util.List;
@@ -199,7 +199,7 @@ public class IngestionPipelineServiceImpl implements IngestionPipelineService {
         }
         JsonNode parser = settingsOf(byType.get(IngestionNodeType.PARSER));
         // 分块参数和“直接分块”是同一套，默认值和校验也用同一份
-        ObjectNode chunker = settingsOf(byType.get(IngestionNodeType.CHUNKER)).put("parseProfile", parser.path("parseProfile").asText());
+        ObjectNode chunker = settingsOf(byType.get(IngestionNodeType.CHUNKER)).put("parseProfile", parser.path("parseProfile").asString(""));
         ObjectNode processing = objectMapper.createObjectNode();
         if (parser.has("allowedTypes")) {
             processing.set("allowedTypes", parser.get("allowedTypes"));

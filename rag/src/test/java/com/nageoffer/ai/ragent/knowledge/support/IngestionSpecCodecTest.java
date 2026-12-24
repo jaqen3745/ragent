@@ -17,12 +17,12 @@
 
 package com.nageoffer.ai.ragent.knowledge.support;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nageoffer.ai.ragent.core.ingest.ChunkBudget;
 import com.nageoffer.ai.ragent.core.ingest.IngestionSpec;
 import com.nageoffer.ai.ragent.core.ingest.ParseProfile;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -37,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class IngestionSpecCodecTest {
 
-    private final IngestionSpecCodec codec = new IngestionSpecCodec(new ObjectMapper());
+    private final IngestionSpecCodec codec = new IngestionSpecCodec(new JsonMapper());
 
     @Test
     void wholeDocumentSurvivesSubmitStoreReloadRoundTrip() {
