@@ -165,7 +165,6 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
                 .processMode(modeConfig.processMode().getValue())
                 .ingestionSpec(modeConfig.ingestionSpec())
                 .pipelineId(modeConfig.pipelineId())
-                .createdBy(UserContext.getUsername())
                 .updatedBy(UserContext.getUsername())
                 .build();
         documentMapper.insert(documentDO);

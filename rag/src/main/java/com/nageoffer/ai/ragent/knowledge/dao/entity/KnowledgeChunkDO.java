@@ -67,11 +67,6 @@ public class KnowledgeChunkDO {
     private String content;
 
     /**
-     * 内容哈希（用于幂等/去重）
-     */
-    private String contentHash;
-
-    /**
      * 字符数（可用于统计/调参）
      */
     private Integer charCount;
@@ -93,16 +88,6 @@ public class KnowledgeChunkDO {
      * 是否启用 0：禁用 1：启用
      */
     private Integer enabled;
-
-    /**
-     * 创建人
-     */
-    private String createdBy;
-
-    /**
-     * 修改人
-     */
-    private String updatedBy;
 
     /**
      * 创建时间

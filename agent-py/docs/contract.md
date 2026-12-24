@@ -97,7 +97,7 @@ Python 的接口只给 Java 用，要放在内网。地址是 `agent.service-url
 
 ## 数据表
 
-`t_agent_conversation`、`t_agent_message` 是逻辑删除（`deleted`）；`t_agent_state` 物理删除，靠 `state_key` 区分 Java 和 Python 写的状态。ID 是雪花 ID，机器号通过 Redis 和 Java 统一分配。
+`t_agent_conversation`、`t_agent_message` 是逻辑删除（`deleted`）；`t_agent_state` 物理删除，每个会话一行，只有 Python 读写。ID 是雪花 ID，机器号通过 Redis 和 Java 统一分配。
 
 别人的会话：查消息返回空列表，删除返回成功但什么都不做，改名和提问返回“会话不存在”。
 

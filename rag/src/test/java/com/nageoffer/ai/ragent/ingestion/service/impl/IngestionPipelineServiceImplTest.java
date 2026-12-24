@@ -91,7 +91,7 @@ class IngestionPipelineServiceImplTest {
         // 逻辑删除会和重新插入的同名节点撞唯一键，所以是物理删除
         order.verify(nodeMapper).physicalDeleteByPipelineId(ID);
         order.verify(nodeMapper).insert(argThat((IngestionPipelineNodeDO node) ->
-                ID.equals(node.getPipelineId()) && "parser".equals(node.getNodeId())));
+                ID.equals(node.getPipelineId()) && "parser".equals(node.getNodeType())));
     }
 
     @Test

@@ -96,7 +96,6 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
                 .embeddingModel(requestParam.getEmbeddingModel())
                 .collectionName(requestParam.getCollectionName())
                 .createdBy(UserContext.getUsername())
-                .updatedBy(UserContext.getUsername())
                 .build();
 
         knowledgeBaseMapper.insert(kbDO);
@@ -123,7 +122,6 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
         KnowledgeBaseDO before = BeanUtil.copyProperties(kb, KnowledgeBaseDO.class);
 
         kb.setName(requireAvailableName(requestParam.getName(), kbId));
-        kb.setUpdatedBy(UserContext.getUsername());
         knowledgeBaseMapper.updateById(kb);
         bizChangeLogContext.put(kbId, before, knowledgeBaseMapper.selectById(kbId));
 
@@ -158,7 +156,6 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
         String operator = UserContext.getUsername();
         // 软删和登记清理任务在同一个事务里，存储目录和残留向量由后台任务回收
         transactionOperations.executeWithoutResult(tx -> {
-            kbDO.setUpdatedBy(operator);
             if (knowledgeBaseMapper.deleteById(kbDO) == 0) {
                 throw new ClientException("知识库不存在或已删除");
             }

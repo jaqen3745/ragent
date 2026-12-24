@@ -111,11 +111,6 @@ public class KnowledgeDocumentVO {
     private String status;
 
     /**
-     * 创建人
-     */
-    private String createdBy;
-
-    /**
      * 更新人
      */
     private String updatedBy;

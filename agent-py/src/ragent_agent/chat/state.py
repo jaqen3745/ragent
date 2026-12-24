@@ -1,7 +1,4 @@
-"""会话上下文的存取，落在 t_agent_state。
-
-同一张表里还有 Java（AgentScope）写的状态，靠 state_key 区分，互不解析。
-"""
+"""会话上下文的存取，落在 t_agent_state。"""
 
 import dataclasses
 import json
@@ -11,7 +8,6 @@ from dataclasses import dataclass, field
 from psycopg_pool import AsyncConnectionPool
 from pydantic_ai.messages import ModelMessage, ModelMessagesTypeAdapter, ModelRequest
 
-STATE_KEY = "pydantic_ai"
 _VERSION = 1
 # jsonb 存不了 NUL 字符。前面有奇数个反斜杠的 \u0000 才是真正的转义
 _NUL_ESCAPE = re.compile(r"(?<!\\)((?:\\\\)*)\\u0000")
@@ -53,20 +49,20 @@ async def save_state(pool: AsyncConnectionPool, user_id: str, session_id: str, s
     async with pool.connection() as conn:
         await conn.execute(
             """
-            INSERT INTO t_agent_state (user_id, session_id, state_key, payload)
-            VALUES (%s, %s, %s, %s::jsonb)
-            ON CONFLICT (user_id, session_id, state_key)
+            INSERT INTO t_agent_state (user_id, session_id, payload)
+            VALUES (%s, %s, %s::jsonb)
+            ON CONFLICT (user_id, session_id)
             DO UPDATE SET payload = EXCLUDED.payload, update_time = CURRENT_TIMESTAMP
             """,
-            (user_id, session_id, STATE_KEY, dump_state(state)),
+            (user_id, session_id, dump_state(state)),
         )
 
 
 async def load_state(pool: AsyncConnectionPool, user_id: str, session_id: str) -> SessionState:
     async with pool.connection() as conn:
         cursor = await conn.execute(
-            "SELECT payload FROM t_agent_state WHERE user_id = %s AND session_id = %s AND state_key = %s",
-            (user_id, session_id, STATE_KEY),
+            "SELECT payload FROM t_agent_state WHERE user_id = %s AND session_id = %s",
+            (user_id, session_id),
         )
         row = await cursor.fetchone()
     return parse_state(row[0]) if row else SessionState()

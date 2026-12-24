@@ -46,7 +46,6 @@ import com.nageoffer.ai.ragent.knowledge.dao.entity.KnowledgeDocumentDO;
 import com.nageoffer.ai.ragent.knowledge.dao.mapper.KnowledgeBaseMapper;
 import com.nageoffer.ai.ragent.knowledge.dao.mapper.KnowledgeChunkMapper;
 import com.nageoffer.ai.ragent.knowledge.dao.mapper.KnowledgeDocumentMapper;
-import com.nageoffer.ai.ragent.framework.context.UserContext;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import com.nageoffer.ai.ragent.framework.exception.ServiceException;
 import com.nageoffer.ai.ragent.knowledge.enums.DocumentStatus;
@@ -58,7 +57,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionOperations;
 
-import cn.hutool.crypto.SecureUtil;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -129,7 +127,6 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
                 ? requestParam.getIndex()
                 : (latest != null ? latest.getChunkIndex() + 1 : 0);
 
-        String contentHash = SecureUtil.sha256(content);
         int charCount = content.length();
         KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(documentDO.getKbId());
         String collectionName = kbDO.getCollectionName();
@@ -140,14 +137,11 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
                 .docId(docId)
                 .chunkIndex(chunkIndex)
                 .content(content)
-                .contentHash(contentHash)
                 .charCount(charCount)
                 .tokenCount(TokenCounter.count(content))
                 // 人工块没有结构信息，向量文本等于正文；显式写下而不是留空，重建时才不必猜
                 .embeddingText(content)
                 .enabled(1)
-                .createdBy(UserContext.getUsername())
-                .updatedBy(UserContext.getUsername())
                 .build();
 
         // 先算向量再开事务，等模型的时候不占数据库连接
@@ -196,14 +190,12 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
         }
 
         chunkDO.setContent(newContent);
-        chunkDO.setContentHash(SecureUtil.sha256(newContent));
         chunkDO.setCharCount(newContent.length());
         KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(documentDO.getKbId());
         String collectionName = kbDO.getCollectionName();
         chunkDO.setTokenCount(TokenCounter.count(newContent));
         // 向量文本必须跟着正文一起改：否则向量按新正文更新、库里那份还是旧文本，下次重建就用错的文本
         chunkDO.setEmbeddingText(newContent);
-        chunkDO.setUpdatedBy(UserContext.getUsername());
 
         // 分块或文档停用时不写向量，不然会被检索到；重新启用时会补上
         boolean searchable = Integer.valueOf(1).equals(chunkDO.getEnabled()) && Integer.valueOf(1).equals(documentDO.getEnabled());
@@ -287,7 +279,6 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
         }
 
         chunkDO.setEnabled(enabledValue);
-        chunkDO.setUpdatedBy(UserContext.getUsername());
 
         KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(documentDO.getKbId());
         String collectionName = kbDO.getCollectionName();
@@ -364,7 +355,6 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
                         Wrappers.lambdaUpdate(KnowledgeChunkDO.class)
                                 .in(KnowledgeChunkDO::getId, needUpdateIds)
                                 .set(KnowledgeChunkDO::getEnabled, 1)
-                                .set(KnowledgeChunkDO::getUpdatedBy, UserContext.getUsername())
                 );
                 vectorStoreService.indexDocumentChunks(collectionName, docId, vectorChunks);
             });
@@ -374,7 +364,6 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
                         Wrappers.lambdaUpdate(KnowledgeChunkDO.class)
                                 .in(KnowledgeChunkDO::getId, needUpdateIds)
                                 .set(KnowledgeChunkDO::getEnabled, 0)
-                                .set(KnowledgeChunkDO::getUpdatedBy, UserContext.getUsername())
                 );
                 vectorStoreService.deleteChunksByIds(collectionName, needUpdateIds);
             });
@@ -393,7 +382,6 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
                 Wrappers.lambdaUpdate(KnowledgeChunkDO.class)
                         .eq(KnowledgeChunkDO::getDocId, docId)
                         .set(KnowledgeChunkDO::getEnabled, enabledValue)
-                        .set(KnowledgeChunkDO::getUpdatedBy, UserContext.getUsername())
         );
         log.info("根据文档ID更新所有Chunk启用状态, kbId={}, docId={}, enabled={}", kbId, docId, enabled);
     }

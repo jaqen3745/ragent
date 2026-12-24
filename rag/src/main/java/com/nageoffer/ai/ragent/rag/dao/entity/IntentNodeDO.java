@@ -120,9 +120,6 @@ public class IntentNodeDO {
      */
     private Integer enabled;
 
-    private String createBy;
-    private String updateBy;
-
     @TableField(fill = FieldFill.INSERT)
     private Date createTime;
 

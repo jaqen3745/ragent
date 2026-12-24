@@ -28,7 +28,6 @@ export interface KnowledgeDocument {
   ingestionSpec?: string | null;
   pipelineId?: string | number | null;
   status?: string | null;
-  createdBy?: string | null;
   updatedBy?: string | null;
   createTime?: string | null;
   updateTime?: string | null;
@@ -41,7 +40,6 @@ export interface KnowledgeChunk {
   docId: string;
   chunkIndex?: number | null;
   content?: string | null;
-  contentHash?: string | null;
   charCount?: number | null;
   tokenCount?: number | null;
   enabled?: number | null;

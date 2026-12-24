@@ -17,12 +17,10 @@
 
 package com.nageoffer.ai.ragent.knowledge.sink;
 
-import cn.hutool.crypto.SecureUtil;
 import com.nageoffer.ai.ragent.core.ingest.EmbeddedChunk;
 import com.nageoffer.ai.ragent.core.ingest.DocumentRef;
 import com.nageoffer.ai.ragent.core.ingest.VectorTarget;
 import com.nageoffer.ai.ragent.core.ingest.ChunkSink;
-import com.nageoffer.ai.ragent.framework.context.UserContext;
 import com.nageoffer.ai.ragent.knowledge.support.TokenCounter;
 import com.nageoffer.ai.ragent.knowledge.dao.entity.KnowledgeChunkDO;
 import com.nageoffer.ai.ragent.knowledge.dao.mapper.KnowledgeChunkMapper;
@@ -55,7 +53,6 @@ public class RelationalChunkSink implements ChunkSink {
         if (chunks.isEmpty()) {
             return;
         }
-        String username = UserContext.getUsername();
         List<KnowledgeChunkDO> rows = new ArrayList<>(chunks.size());
         for (EmbeddedChunk chunk : chunks) {
             String content = chunk.content();
@@ -65,13 +62,10 @@ public class RelationalChunkSink implements ChunkSink {
                     .docId(doc.docId())
                     .chunkIndex(chunk.index())
                     .content(content)
-                    .contentHash(SecureUtil.sha256(content))
                     .charCount(content.length())
                     .tokenCount(TokenCounter.count(content))
                     .embeddingText(chunk.embeddingText())
                     .enabled(1)
-                    .createdBy(username)
-                    .updatedBy(username)
                     .build());
         }
         chunkMapper.insert(rows);

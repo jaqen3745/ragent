@@ -329,33 +329,33 @@ UPDATE t_intent_node SET deleted = 1, update_time = CURRENT_TIMESTAMP
       OR intent_code LIKE 'bitmall%' OR intent_code IN ('general_tools','general_current_date') );
 
 INSERT INTO t_intent_node (id, intent_code, name, level, parent_code, description, kind, mcp_tool_id, require_confirm,
-                           sort_order, enabled, create_by, update_by, create_time, update_time, deleted)
+                           sort_order, enabled, create_time, update_time, deleted)
 VALUES
-('2099000000000000001', 'bitmall',              '比特严选',     0, NULL,                '比特严选商城业务工具', 2, NULL,               0,  10, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000002', 'bitmall_goods',        '商品与购物车', 1, 'bitmall',           NULL, 2, NULL,               0,  10, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000003', 'bitmall_order',        '订单与支付',   1, 'bitmall',           NULL, 2, NULL,               0,  20, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000004', 'bitmall_logistics',    '物流',         1, 'bitmall',           NULL, 2, NULL,               0,  30, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000005', 'bitmall_service',      '售后与客服',   1, 'bitmall',           NULL, 2, NULL,               0,  40, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000011', 'bitmall_search_product',   '商品搜索',     2, 'bitmall_goods',     NULL, 2, 'search_product',   0, 10, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000012', 'bitmall_query_cart',       '购物车查询',   2, 'bitmall_goods',     NULL, 2, 'query_cart',       0, 20, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000013', 'bitmall_update_cart_item', '购物车调整',   2, 'bitmall_goods',     NULL, 2, 'update_cart_item', 1, 30, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000014', 'bitmall_query_coupons',    '优惠券查询',   2, 'bitmall_goods',     NULL, 2, 'query_coupons',    0, 40, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000021', 'bitmall_create_order',     '下单',         2, 'bitmall_order',     NULL, 2, 'create_order',     1, 10, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000022', 'bitmall_pay_order',        '订单支付',     2, 'bitmall_order',     NULL, 2, 'pay_order',        1, 20, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000023', 'bitmall_cancel_order',     '取消订单',     2, 'bitmall_order',     NULL, 2, 'cancel_order',     1, 30, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000024', 'bitmall_change_address',   '修改收货信息', 2, 'bitmall_order',     NULL, 2, 'change_address',   1, 40, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000025', 'bitmall_query_order',      '订单查询',     2, 'bitmall_order',     NULL, 2, 'query_order',      0, 50, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000031', 'bitmall_query_logistics',  '物流查询',     2, 'bitmall_logistics', NULL, 2, 'query_logistics',  0, 10, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000041', 'bitmall_apply_after_sale', '售后申请',     2, 'bitmall_service',   NULL, 2, 'apply_after_sale', 1, 10, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000042', 'bitmall_query_after_sale', '售后进度查询', 2, 'bitmall_service',   NULL, 2, 'query_after_sale', 0, 20, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000043', 'bitmall_submit_ticket',    '转人工工单',   2, 'bitmall_service',   NULL, 2, 'submit_ticket',    1, 30, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000051', 'general_tools',            '通用工具',     0, NULL,                NULL, 2, NULL,               0, 90, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
-('2099000000000000052', 'general_current_date',     '当前日期',     1, 'general_tools',     NULL, 2, 'current_date',     0, 10, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0)
+('2099000000000000001', 'bitmall',              '比特严选',     0, NULL,                '比特严选商城业务工具', 2, NULL,               0,  10, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000002', 'bitmall_goods',        '商品与购物车', 1, 'bitmall',           NULL, 2, NULL,               0,  10, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000003', 'bitmall_order',        '订单与支付',   1, 'bitmall',           NULL, 2, NULL,               0,  20, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000004', 'bitmall_logistics',    '物流',         1, 'bitmall',           NULL, 2, NULL,               0,  30, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000005', 'bitmall_service',      '售后与客服',   1, 'bitmall',           NULL, 2, NULL,               0,  40, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000011', 'bitmall_search_product',   '商品搜索',     2, 'bitmall_goods',     NULL, 2, 'search_product',   0, 10, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000012', 'bitmall_query_cart',       '购物车查询',   2, 'bitmall_goods',     NULL, 2, 'query_cart',       0, 20, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000013', 'bitmall_update_cart_item', '购物车调整',   2, 'bitmall_goods',     NULL, 2, 'update_cart_item', 1, 30, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000014', 'bitmall_query_coupons',    '优惠券查询',   2, 'bitmall_goods',     NULL, 2, 'query_coupons',    0, 40, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000021', 'bitmall_create_order',     '下单',         2, 'bitmall_order',     NULL, 2, 'create_order',     1, 10, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000022', 'bitmall_pay_order',        '订单支付',     2, 'bitmall_order',     NULL, 2, 'pay_order',        1, 20, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000023', 'bitmall_cancel_order',     '取消订单',     2, 'bitmall_order',     NULL, 2, 'cancel_order',     1, 30, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000024', 'bitmall_change_address',   '修改收货信息', 2, 'bitmall_order',     NULL, 2, 'change_address',   1, 40, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000025', 'bitmall_query_order',      '订单查询',     2, 'bitmall_order',     NULL, 2, 'query_order',      0, 50, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000031', 'bitmall_query_logistics',  '物流查询',     2, 'bitmall_logistics', NULL, 2, 'query_logistics',  0, 10, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000041', 'bitmall_apply_after_sale', '售后申请',     2, 'bitmall_service',   NULL, 2, 'apply_after_sale', 1, 10, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000042', 'bitmall_query_after_sale', '售后进度查询', 2, 'bitmall_service',   NULL, 2, 'query_after_sale', 0, 20, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000043', 'bitmall_submit_ticket',    '转人工工单',   2, 'bitmall_service',   NULL, 2, 'submit_ticket',    1, 30, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000051', 'general_tools',            '通用工具',     0, NULL,                NULL, 2, NULL,               0, 90, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+('2099000000000000052', 'general_current_date',     '当前日期',     1, 'general_tools',     NULL, 2, 'current_date',     0, 10, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0)
 ON CONFLICT (id) DO UPDATE SET
   intent_code = EXCLUDED.intent_code, name = EXCLUDED.name, level = EXCLUDED.level, parent_code = EXCLUDED.parent_code,
   description = EXCLUDED.description, kind = EXCLUDED.kind, mcp_tool_id = EXCLUDED.mcp_tool_id,
   require_confirm = EXCLUDED.require_confirm, sort_order = EXCLUDED.sort_order, enabled = 1, deleted = 0,
-  update_by = 'admin', update_time = CURRENT_TIMESTAMP;
+  update_time = CURRENT_TIMESTAMP;
 
 -- ---------- 技能手册：tool_ids 是"加载本手册后才解锁"的 MCP 工具名 ----------
 UPDATE t_agent_skill SET deleted = 1, update_time = CURRENT_TIMESTAMP

@@ -140,11 +140,6 @@ public class KnowledgeDocumentDO {
     private String status;
 
     /**
-     * 创建人
-     */
-    private String createdBy;
-
-    /**
      * 修改人
      */
     private String updatedBy;

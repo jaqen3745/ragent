@@ -62,11 +62,6 @@ public class IngestionPipelineDO {
     private String createdBy;
 
     /**
-     * 更新人
-     */
-    private String updatedBy;
-
-    /**
      * 创建时间
      */
     @TableField(fill = FieldFill.INSERT)

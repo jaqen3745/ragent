@@ -35,7 +35,6 @@ import com.nageoffer.ai.ragent.rag.dao.mapper.IntentNodeMapper;
 import com.nageoffer.ai.ragent.knowledge.dao.mapper.KnowledgeBaseMapper;
 import com.nageoffer.ai.ragent.rag.enums.IntentKind;
 import com.nageoffer.ai.ragent.rag.enums.IntentLevel;
-import com.nageoffer.ai.ragent.framework.context.UserContext;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import com.nageoffer.ai.ragent.framework.exception.ServiceException;
 import com.nageoffer.ai.ragent.ingestion.service.IntentTreeService;
@@ -153,8 +152,6 @@ public class IntentTreeServiceImpl implements IntentTreeService {
                 .enabled(
                         requestParam.getEnabled() == null ? 1 : requestParam.getEnabled()
                 )
-                .createBy(UserContext.getUsername())
-                .updateBy(UserContext.getUsername())
                 .promptSnippet(Objects.equals(kind, IntentKind.MCP.getCode()) ? null : requestParam.getPromptSnippet())
                 .build();
 
@@ -243,7 +240,6 @@ public class IntentTreeServiceImpl implements IntentTreeService {
         if (!Objects.equals(node.getKind(), IntentKind.MCP.getCode()) && req.getPromptSnippet() != null) {
             node.setPromptSnippet(req.getPromptSnippet());
         }
-        node.setUpdateBy(UserContext.getUsername());
         intentNodeMapper.updateById(node);
 
         bizChangeLogContext.put(id, before, intentNodeMapper.selectById(id));
@@ -285,11 +281,7 @@ public class IntentTreeServiceImpl implements IntentTreeService {
     public void batchEnableNodes(List<String> ids) {
         List<IntentNodeDO> targetNodes = listAndValidateTargetNodes(ids);
         List<IntentNodeDO> before = copyNodes(targetNodes);
-        String operator = UserContext.getUsername();
-        targetNodes.forEach(node -> {
-            node.setEnabled(1);
-            node.setUpdateBy(operator);
-        });
+        targetNodes.forEach(node -> node.setEnabled(1));
         intentNodeMapper.updateById(targetNodes);
         bizChangeLogContext.put("BATCH", before, targetNodes);
     }
@@ -309,11 +301,7 @@ public class IntentTreeServiceImpl implements IntentTreeService {
         List<IntentNodeDO> targetNodes = listAndValidateTargetNodes(ids);
         List<IntentNodeDO> before = copyNodes(targetNodes);
         requireNoEnabledDescendants("批量停用失败", targetNodes);
-        String operator = UserContext.getUsername();
-        targetNodes.forEach(node -> {
-            node.setEnabled(0);
-            node.setUpdateBy(operator);
-        });
+        targetNodes.forEach(node -> node.setEnabled(0));
         intentNodeMapper.updateById(targetNodes);
         bizChangeLogContext.put("BATCH", before, targetNodes);
     }

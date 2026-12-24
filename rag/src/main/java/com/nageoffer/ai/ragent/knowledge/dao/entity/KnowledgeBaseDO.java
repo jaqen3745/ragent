@@ -63,11 +63,6 @@ public class KnowledgeBaseDO {
      */
     private String createdBy;
 
-    /**
-     * 修改人
-     */
-    private String updatedBy;
-
     @TableField(fill = FieldFill.INSERT)
     private Date createTime;
 

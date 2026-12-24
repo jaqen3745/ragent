@@ -88,7 +88,6 @@ public class IngestionPipelineServiceImpl implements IngestionPipelineService {
                 .name(request.getName())
                 .description(request.getDescription())
                 .createdBy(UserContext.getUsername())
-                .updatedBy(UserContext.getUsername())
                 .build();
         validate(request.getNodes());
         save(() -> {
@@ -121,7 +120,6 @@ public class IngestionPipelineServiceImpl implements IngestionPipelineService {
         if (request.getDescription() != null) {
             pipeline.setDescription(request.getDescription());
         }
-        pipeline.setUpdatedBy(UserContext.getUsername());
         validate(request.getNodes());
         save(() -> {
             pipelineMapper.updateById(pipeline);
@@ -168,7 +166,6 @@ public class IngestionPipelineServiceImpl implements IngestionPipelineService {
         IngestionPipelineDO pipeline = pipelineMapper.selectById(pipelineId);
         Assert.notNull(pipeline, () -> new ClientException("未找到数据通道"));
         IngestionPipelineVO before = toVO(BeanUtil.copyProperties(pipeline, IngestionPipelineDO.class), fetchNodes(pipeline.getId()));
-        pipeline.setUpdatedBy(UserContext.getUsername());
         pipelineMapper.deleteById(pipeline);
 
         LambdaQueryWrapper<IngestionPipelineNodeDO> qw = new LambdaQueryWrapper<IngestionPipelineNodeDO>()
@@ -251,12 +248,9 @@ public class IngestionPipelineServiceImpl implements IngestionPipelineService {
             String type = IngestionNodeType.fromValue(node.getNodeType()).getValue();
             nodeMapper.insert(IngestionPipelineNodeDO.builder()
                     .pipelineId(pipelineId)
-                    .nodeId(type)
                     .nodeType(type)
                     .settingsJson(toJson(node.getSettings()))
                     .conditionJson(toJson(node.getCondition()))
-                    .createdBy(UserContext.getUsername())
-                    .updatedBy(UserContext.getUsername())
                     .build());
         }
     }

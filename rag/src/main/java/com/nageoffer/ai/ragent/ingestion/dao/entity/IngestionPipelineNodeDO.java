@@ -53,11 +53,6 @@ public class IngestionPipelineNodeDO {
     private String pipelineId;
 
     /**
-     * 节点ID
-     */
-    private String nodeId;
-
-    /**
      * 节点类型 (如: fetcher, parser, chunker, indexer)
      */
     private String nodeType;
@@ -73,16 +68,6 @@ public class IngestionPipelineNodeDO {
      */
     @TableField(typeHandler = JsonbTypeHandler.class)
     private String conditionJson;
-
-    /**
-     * 创建者
-     */
-    private String createdBy;
-
-    /**
-     * 更新者
-     */
-    private String updatedBy;
 
     /**
      * 创建时间

@@ -98,7 +98,6 @@ CREATE TABLE t_knowledge_base (
     embedding_model VARCHAR(64)  NOT NULL,
     collection_name VARCHAR(64) NOT NULL,
     created_by      VARCHAR(64)  NOT NULL,
-    updated_by      VARCHAR(64),
     create_time     TIMESTAMP  NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time     TIMESTAMP  NOT NULL DEFAULT CURRENT_TIMESTAMP,
     deleted         SMALLINT     NOT NULL DEFAULT 0
@@ -126,7 +125,6 @@ CREATE TABLE t_knowledge_document (
     schedule_cron    VARCHAR(64),
     ingestion_spec   JSONB,
     pipeline_id      VARCHAR(20),
-    created_by       VARCHAR(64)   NOT NULL,
     updated_by       VARCHAR(64),
     create_time      TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time      TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -141,13 +139,10 @@ CREATE TABLE t_knowledge_chunk (
     doc_id         VARCHAR(20)      NOT NULL,
     chunk_index    INTEGER     NOT NULL,
     content        TEXT        NOT NULL,
-    content_hash   VARCHAR(64),
     char_count     INTEGER,
     token_count    INTEGER,
     embedding_text TEXT,
     enabled        SMALLINT    NOT NULL DEFAULT 1,
-    created_by     VARCHAR(64) NOT NULL,
-    updated_by     VARCHAR(64),
     create_time    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     deleted        SMALLINT    NOT NULL DEFAULT 0
@@ -241,8 +236,6 @@ CREATE TABLE t_intent_node (
     prompt_snippet        TEXT,
     sort_order            INTEGER      NOT NULL DEFAULT 0,
     enabled               SMALLINT     NOT NULL DEFAULT 1,
-    create_by             VARCHAR(64),
-    update_by             VARCHAR(64),
     create_time           TIMESTAMP  NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time           TIMESTAMP  NOT NULL DEFAULT CURRENT_TIMESTAMP,
     deleted               SMALLINT     NOT NULL DEFAULT 0
@@ -358,13 +351,12 @@ COMMENT ON TABLE t_agent_message IS 'Agent 消息记录';
 CREATE TABLE t_agent_state (
     user_id     VARCHAR(64) NOT NULL,
     session_id  VARCHAR(64) NOT NULL,
-    state_key   VARCHAR(64) NOT NULL,
     payload     JSONB,
     create_time TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (user_id, session_id, state_key)
+    PRIMARY KEY (user_id, session_id)
 );
-COMMENT ON TABLE t_agent_state IS 'AgentScope状态存储';
+COMMENT ON TABLE t_agent_state IS '会话上下文，由 agent-py 读写';
 
 CREATE TABLE t_agent_context_compaction (
     id                   VARCHAR(20) NOT NULL PRIMARY KEY,
@@ -414,7 +406,6 @@ CREATE TABLE t_ingestion_pipeline (
     name        VARCHAR(100) NOT NULL,
     description TEXT,
     created_by  VARCHAR(64) DEFAULT '',
-    updated_by  VARCHAR(64) DEFAULT '',
     create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     deleted     SMALLINT    NOT NULL DEFAULT 0
@@ -426,16 +417,13 @@ COMMENT ON TABLE t_ingestion_pipeline IS '摄取流水线表';
 CREATE TABLE t_ingestion_pipeline_node (
     id             VARCHAR(20)      NOT NULL PRIMARY KEY,
     pipeline_id    VARCHAR(20)      NOT NULL,
-    node_id        VARCHAR(20) NOT NULL,
     node_type      VARCHAR(16) NOT NULL,
     settings_json  JSONB,
     condition_json JSONB,
-    created_by     VARCHAR(64) DEFAULT '',
-    updated_by     VARCHAR(64) DEFAULT '',
     create_time    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     deleted        SMALLINT    NOT NULL DEFAULT 0,
-    CONSTRAINT uk_ingestion_pipeline_node UNIQUE (pipeline_id, node_id, deleted)
+    CONSTRAINT uk_ingestion_pipeline_node UNIQUE (pipeline_id, node_type, deleted)
 );
 CREATE INDEX idx_ingestion_pipeline_node_pipeline ON t_ingestion_pipeline_node (pipeline_id);
 COMMENT ON TABLE t_ingestion_pipeline_node IS '摄取流水线节点表';
@@ -481,7 +469,6 @@ COMMENT ON COLUMN t_knowledge_base.name IS '知识库名称';
 COMMENT ON COLUMN t_knowledge_base.embedding_model IS '嵌入模型标识';
 COMMENT ON COLUMN t_knowledge_base.collection_name IS 'Collection名称';
 COMMENT ON COLUMN t_knowledge_base.created_by IS '创建人';
-COMMENT ON COLUMN t_knowledge_base.updated_by IS '修改人';
 COMMENT ON COLUMN t_knowledge_base.create_time IS '创建时间';
 COMMENT ON COLUMN t_knowledge_base.update_time IS '更新时间';
 COMMENT ON COLUMN t_knowledge_base.deleted IS '是否删除 0：正常 1：删除';
@@ -504,7 +491,6 @@ COMMENT ON COLUMN t_knowledge_document.schedule_enabled IS '是否启用定时�
 COMMENT ON COLUMN t_knowledge_document.schedule_cron IS '定时表达式';
 COMMENT ON COLUMN t_knowledge_document.ingestion_spec IS '文档级摄取配置：解析档位 + 分块预算';
 COMMENT ON COLUMN t_knowledge_document.pipeline_id IS 'Pipeline ID';
-COMMENT ON COLUMN t_knowledge_document.created_by IS '创建人';
 COMMENT ON COLUMN t_knowledge_document.updated_by IS '修改人';
 COMMENT ON COLUMN t_knowledge_document.create_time IS '创建时间';
 COMMENT ON COLUMN t_knowledge_document.update_time IS '更新时间';
@@ -516,13 +502,10 @@ COMMENT ON COLUMN t_knowledge_chunk.kb_id IS '知识库ID';
 COMMENT ON COLUMN t_knowledge_chunk.doc_id IS '文档ID';
 COMMENT ON COLUMN t_knowledge_chunk.chunk_index IS '分块序号';
 COMMENT ON COLUMN t_knowledge_chunk.content IS '分块内容';
-COMMENT ON COLUMN t_knowledge_chunk.content_hash IS '内容哈希';
 COMMENT ON COLUMN t_knowledge_chunk.char_count IS '字符数';
 COMMENT ON COLUMN t_knowledge_chunk.token_count IS 'Token数';
 COMMENT ON COLUMN t_knowledge_chunk.embedding_text IS '向量文本';
 COMMENT ON COLUMN t_knowledge_chunk.enabled IS '是否启用';
-COMMENT ON COLUMN t_knowledge_chunk.created_by IS '创建人';
-COMMENT ON COLUMN t_knowledge_chunk.updated_by IS '修改人';
 COMMENT ON COLUMN t_knowledge_chunk.create_time IS '创建时间';
 COMMENT ON COLUMN t_knowledge_chunk.update_time IS '更新时间';
 COMMENT ON COLUMN t_knowledge_chunk.deleted IS '是否删除 0：正常 1：删除';
@@ -576,8 +559,6 @@ COMMENT ON COLUMN t_intent_node.kind IS '类型 0：知识库 1：系统交互 2
 COMMENT ON COLUMN t_intent_node.prompt_snippet IS '提示词片段';
 COMMENT ON COLUMN t_intent_node.sort_order IS '排序字段';
 COMMENT ON COLUMN t_intent_node.enabled IS '是否启用 1：启用 0：禁用';
-COMMENT ON COLUMN t_intent_node.create_by IS '创建人';
-COMMENT ON COLUMN t_intent_node.update_by IS '修改人';
 COMMENT ON COLUMN t_intent_node.create_time IS '创建时间';
 COMMENT ON COLUMN t_intent_node.update_time IS '修改时间';
 COMMENT ON COLUMN t_intent_node.deleted IS '是否删除 0：正常 1：删除';
@@ -599,7 +580,6 @@ COMMENT ON COLUMN t_ingestion_pipeline.id IS 'ID';
 COMMENT ON COLUMN t_ingestion_pipeline.name IS '流水线名称';
 COMMENT ON COLUMN t_ingestion_pipeline.description IS '流水线描述';
 COMMENT ON COLUMN t_ingestion_pipeline.created_by IS '创建人';
-COMMENT ON COLUMN t_ingestion_pipeline.updated_by IS '更新人';
 COMMENT ON COLUMN t_ingestion_pipeline.create_time IS '创建时间';
 COMMENT ON COLUMN t_ingestion_pipeline.update_time IS '更新时间';
 COMMENT ON COLUMN t_ingestion_pipeline.deleted IS '是否删除 0：正常 1：删除';
@@ -607,12 +587,9 @@ COMMENT ON COLUMN t_ingestion_pipeline.deleted IS '是否删除 0：正常 1：�
 -- t_ingestion_pipeline_node
 COMMENT ON COLUMN t_ingestion_pipeline_node.id IS 'ID';
 COMMENT ON COLUMN t_ingestion_pipeline_node.pipeline_id IS '流水线ID';
-COMMENT ON COLUMN t_ingestion_pipeline_node.node_id IS '节点标识(同一流水线内唯一)';
 COMMENT ON COLUMN t_ingestion_pipeline_node.node_type IS '步骤：parser 解析、enhancer 全文加工、chunker 分块、enricher 分块加工，每种最多一个';
 COMMENT ON COLUMN t_ingestion_pipeline_node.settings_json IS '节点配置JSON';
 COMMENT ON COLUMN t_ingestion_pipeline_node.condition_json IS '执行条件，只有两个加工步骤有';
-COMMENT ON COLUMN t_ingestion_pipeline_node.created_by IS '创建人';
-COMMENT ON COLUMN t_ingestion_pipeline_node.updated_by IS '更新人';
 COMMENT ON COLUMN t_ingestion_pipeline_node.create_time IS '创建时间';
 COMMENT ON COLUMN t_ingestion_pipeline_node.update_time IS '更新时间';
 COMMENT ON COLUMN t_ingestion_pipeline_node.deleted IS '是否删除 0：正常 1：删除';
@@ -677,8 +654,7 @@ COMMENT ON COLUMN t_agent_message.deleted IS '是否删除 0：正常 1：删除
 
 -- t_agent_state
 COMMENT ON COLUMN t_agent_state.user_id IS '用户ID';
-COMMENT ON COLUMN t_agent_state.session_id IS '会话ID，即 AgentScope 的 sessionId';
-COMMENT ON COLUMN t_agent_state.state_key IS '状态键，AgentScope 侧固定传 agent_state';
+COMMENT ON COLUMN t_agent_state.session_id IS '会话ID';
 COMMENT ON COLUMN t_agent_state.payload IS '框架自有编码的状态 JSON，业务侧不解析';
 COMMENT ON COLUMN t_agent_state.create_time IS '创建时间';
 COMMENT ON COLUMN t_agent_state.update_time IS '更新时间';
@@ -686,7 +662,7 @@ COMMENT ON COLUMN t_agent_state.update_time IS '更新时间';
 -- t_agent_context_compaction
 COMMENT ON COLUMN t_agent_context_compaction.id IS '主键ID';
 COMMENT ON COLUMN t_agent_context_compaction.user_id IS '用户ID';
-COMMENT ON COLUMN t_agent_context_compaction.conversation_id IS '会话ID，即 AgentScope 的 sessionId';
+COMMENT ON COLUMN t_agent_context_compaction.conversation_id IS '会话ID';
 COMMENT ON COLUMN t_agent_context_compaction.generation IS '同一会话内的第几代摘要，从 1 起';
 COMMENT ON COLUMN t_agent_context_compaction.summary IS '本代摘要正文，回填进上下文的那一份';
 COMMENT ON COLUMN t_agent_context_compaction.material_msg_count IS '被换出的原文消息条数';
