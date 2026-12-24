@@ -92,6 +92,52 @@ SCENARIOS: dict[str, Scenario] = {
         "我要取消 MacBook 那单",
         (Reply(calls=(Call("load_skill", {"skill_code": "order_change"}),)), Reply(("手册", "看完了。"))),
     ),
+    # 查、记、读、收尾，回答里带一个真引用和一个编出来的
+    "multi_step": Scenario(
+        "AirPods 拆封了能不能退？把依据也查清楚",
+        (
+            Reply(calls=(Call("search_knowledge", {"query": "AirPods 拆封后是否支持七天无理由退货"}),)),
+            Reply(calls=(
+                Call("update_task", {
+                    "thought": "先查清拆封的规定，再看有没有例外",
+                    "subgoals": [{"id": "S1", "text": "拆封后能不能退"}, {"id": "S2", "text": "有没有例外", "after": ["S1"]}],
+                    "gaps": [{"id": "G1", "text": "例外情形"}],
+                }),
+                Call("read_knowledge", {"passage": "E1", "count": 3}),
+            )),
+            # 说的和记录对不上，会被退回
+            Reply(calls=(Call("finish_task", {"outcome": "answered"}),)),
+            Reply(calls=(Call("update_task", {
+                "thought": "资料没有写例外",
+                "subgoals": [{"id": "S1", "status": "done"}, {"id": "S2", "status": "dropped", "note": "资料没有写"}],
+                "gaps": [{"id": "G1", "status": "unavailable"}],
+            }),)),
+            Reply(calls=(Call("finish_task", {"outcome": "insufficient", "unresolved": "例外情形"}),)),
+            Reply(("拆封后不支持无理由退货[", "E1", "]，例外情形没有写明[E9", "9]。")),
+        ),
+    ),
+    # 换着词找同一样不存在的东西，一直没有新内容
+    "stall": Scenario(
+        "一直找一样资料里没有的东西",
+        tuple(Reply(calls=(Call("search_knowledge", {"query": f"zzqx{i}", "mode": "keyword"}),)) for i in range(1, 9))
+        + (Reply(("没有", "找到。")),),
+    ),
+    # 记下计划后停止，再接着做
+    "resume": Scenario(
+        "查一下保修政策，分几步来",
+        (
+            Reply(calls=(Call("update_task", {"thought": "先列计划", "subgoals": [{"id": "S1", "text": "保修多久"}]}),)),
+            Reply(tuple(f"第{i}句。" for i in range(1, 101)), delay=0.1),
+        ),
+    ),
+    "go_on": Scenario(
+        "继续刚才的",
+        (
+            Reply(calls=(Call("update_task", {
+                "thought": "接着做", "resume": True, "subgoals": [{"id": "S1", "status": "dropped", "note": "不查了"}]}),)),
+            Reply(("接着", "做完了。")),
+        ),
+    ),
     "model_error": Scenario("模型接口报错时会怎样？", (Reply(fault="http_500"),) * 5),
     "stream_cut": Scenario("回答到一半断了会怎样？", (Reply(("说到", "一半"), fault="cut"),) * 5),
 }

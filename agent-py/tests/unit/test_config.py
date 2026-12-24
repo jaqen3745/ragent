@@ -8,8 +8,12 @@ from ragent_agent.config import load_settings
 def test_reads_java_yaml_with_defaults():
     settings = load_settings(env={})
     assert settings.agent.chat.provider == "deepseek"
-    assert settings.agent.max_iters == 10
-    assert settings.agent.memory.evictable_tools == ["search_knowledge"]
+    assert settings.agent.max_iters == 40
+    assert settings.agent.task.enabled
+    # 收尾要赶在事件流超时之前
+    assert settings.agent.task.max_seconds * 1000 < settings.agent.sse_timeout_ms
+    assert settings.agent.memory.evictable_tools == [
+        "search_knowledge", "read_knowledge", "browse_knowledge", "related_knowledge"]
     assert settings.ai.providers["bailian"].api_key == ""
     assert settings.ai.embedding.candidates[0].dimension == 1536
     assert settings.pg_params["dbname"] == "ragent"

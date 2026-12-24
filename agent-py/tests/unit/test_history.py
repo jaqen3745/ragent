@@ -55,6 +55,16 @@ def test_trim_keeps_recent_cycles_and_current_turn():
     assert results(history)["a"] == "结" * 200
 
 
+def test_trim_can_reach_into_a_long_turn():
+    """一轮走很多步时，本轮较早的也清理，没拿全结果的除外。"""
+    pending = ModelResponse([ToolCallPart("search_knowledge", "{}", tool_call_id="p1"),
+                             ToolCallPart("search_knowledge", "{}", tool_call_id="p2")])
+    history = [ask("1"), pending, ModelRequest([ToolReturnPart("search_knowledge", "结" * 200, "p1")]),
+               *cycle("a"), *cycle("b"), *cycle("c")]
+    trimmed = results(trim_tool_results(history, EVICTABLE, keep_in_turn=2))
+    assert {i: text[:1] for i, text in trimmed.items()} == {"p1": "结", "a": "[", "b": "结", "c": "结"}
+
+
 def test_trim_skips_other_tools_short_results_and_already_trimmed():
     history = [ask("1"), *cycle("order", name="query_order"), *cycle("short", "短"), *cycle("x"), *cycle("y"), *cycle("z"),
                ask("2")]

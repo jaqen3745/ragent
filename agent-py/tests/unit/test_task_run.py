@@ -1,0 +1,279 @@
+"""执行保护，以及模型用的那组工具。知识库是假的。"""
+
+from types import SimpleNamespace
+
+import pytest
+from pydantic_ai.exceptions import ToolFailed
+
+from ragent_agent.config import TaskSettings
+from ragent_agent.knowledge.repository import Base, Document
+from ragent_agent.knowledge.space import Outline, Range, fuse, sections_of
+from ragent_agent.retrieval.facade import Found
+from ragent_agent.retrieval.types import Chunk
+from ragent_agent.task.render import render_task
+from ragent_agent.task.run import TaskRun
+from ragent_agent.task.state import Outcome, Standing, Workspace
+from ragent_agent.task.tools import TaskTools
+from ragent_agent.task.verify import ClaimVerifier
+
+DOCUMENT = Document("doc-1", "人事制度.md", "集团知识库", 3)
+TEXTS = ["# 年假\n每年 10 天。", "## 例外\n试用期没有年假。", "附则。"]
+
+
+def passages(start: int = 0, count: int = 3) -> list[Chunk]:
+    return [Chunk(f"c{i}", TEXTS[i], "kb", 1.0, doc_id="doc-1", doc_name="人事制度.md", index=i)
+            for i in range(start, min(start + count, 3))]
+
+
+class Space:
+    """记下每次实际执行的查询。"""
+
+    def __init__(self):
+        self.calls: list[tuple] = []
+
+    async def bases(self):
+        return [Base("集团知识库", "kb", 1)]
+
+    async def documents(self, collections=None, name=None, *, limit=50, offset=0):
+        return ([DOCUMENT], 1) if not name or name in DOCUMENT.name else ([], 0)
+
+    async def document(self, doc_id):
+        return DOCUMENT
+
+    async def outline(self, doc_id):
+        return Outline(DOCUMENT, tuple(sections_of(passages())), False)
+
+    async def read(self, doc_id, start, count):
+        self.calls.append(("read", start, count))
+        return passages(start, count)
+
+    async def search(self, query, within):
+        self.calls.append(("direct", query, within))
+        return passages(0, 1)
+
+    async def search_words(self, query, within):
+        self.calls.append(("keyword", query, within))
+        return []
+
+    async def related(self, chunk_id):
+        return []
+
+
+class Search:
+    def __init__(self, found: Found | None = None):
+        self.found = found or Found(tuple(passages(0, 1)))
+        self.calls = 0
+
+    async def find(self, query):
+        self.calls += 1
+        return self.found
+
+
+def new_run(*, max_steps: int = 40, verifier=None, timeout: float = 900, **settings) -> TaskRun:
+    workspace = Workspace()
+    workspace.begin("年假有几天")
+    run = TaskRun(workspace, TaskSettings(**settings), verifier, max_steps=max_steps, timeout_seconds=timeout)
+    run.enter_step(1, 0)
+    return run
+
+
+class Kit:
+    def __init__(self, run: TaskRun | None = None, search: Search | None = None):
+        self.run, self.space, self.knowledge = run or new_run(), Space(), search or Search()
+        self.tools = TaskTools(self.space, self.knowledge)
+        self.ctx = SimpleNamespace(deps=SimpleNamespace(task=self.run))
+
+    async def __call__(self, tool: str, /, **args) -> str:
+        return await getattr(self.tools, tool)(self.ctx, **args)
+
+
+# ---------------------------------------------------------------- 上限
+def test_each_limit_stops_the_run(monkeypatch):
+    run = new_run(max_steps=3)
+    run.enter_step(3, 0)
+    assert run.stop_reason() is None
+    run.enter_step(4, 0)
+    assert run.stop_reason() == "steps"
+
+    run = new_run(max_tokens=100)
+    run.enter_step(2, 101)
+    assert run.stop_reason() == "tokens"
+
+    run = new_run(stall_warn=1, stall_stop=3)
+    run.enter_step(3, 0)
+    assert run.stop_reason() is None
+    run.enter_step(4, 0)
+    assert run.stop_reason() == "stall"
+
+    # 事件流超时比配置的时限短时，以它为准，还要留出写回答的时间
+    now = [0.0]
+    monkeypatch.setattr("ragent_agent.task.run.time.monotonic", lambda: now[0])
+    run = new_run(timeout=100, max_seconds=600)
+    now[0] = 79
+    assert run.stop_reason() is None
+    now[0] = 81
+    assert run.stop_reason() == "time"
+
+
+async def test_new_content_resets_the_stall_count_and_stops_stay_final():
+    kit = Kit(new_run(stall_warn=1, stall_stop=3))
+    kit.run.enter_step(3, 0)
+    await kit("search", query="年假")
+    kit.run.enter_step(4, 0)
+    assert kit.run.idle_steps == 0
+    kit.run.enter_step(7, 0)
+    assert kit.run.stop_reason() == "stall"
+    await kit("read", document="D1", start=2)
+    assert kit.run.stop_reason() == "stall"
+
+
+# ---------------------------------------------------------------- 行动
+async def test_same_search_runs_once():
+    kit = Kit()
+    first = await kit("search", query="年假 天数")
+    assert "[E1] 第 1 段" in first and '<document id="D1">' in first
+    again = await kit("search", query="年假  天数")
+    assert "完全一样" in again and "E1" in again
+    assert kit.knowledge.calls == 1
+    # 换一种找法不算重复
+    assert "没有找到" in await kit("search", query="年假 天数", mode="keyword")
+    assert [move.status for move in kit.run.state.moves] == ["done", "repeated", "done"]
+
+
+async def test_scope_turns_the_whole_question_search_into_a_direct_one():
+    kit = Kit()
+    await kit("search", query="年假", knowledge_bases=["集团知识库"])
+    await kit("browse")
+    await kit("search", query="年假", documents="D1")
+    assert kit.space.calls == [
+        ("direct", "年假", Range(collections=("kb",))), ("direct", "年假", Range(doc_ids=("doc-1",))),
+    ]
+    with pytest.raises(ToolFailed, match="没有叫“外星”的知识库，现有：集团知识库"):
+        await kit("search", query="年假", knowledge_bases=["外星"])
+    with pytest.raises(ToolFailed, match="没有编号为 D9 的文档"):
+        await kit("search", query="年假", documents=["D9"])
+
+
+async def test_reading_goes_around_a_passage_and_may_repeat():
+    kit = Kit()
+    await kit("search", query="年假")
+    text = await kit("read", passage="E1", count=2)
+    assert "试用期没有年假" in text and "全文共 3 段，这里到第 2 段，后面还有，接着读用 start=3" in text
+    assert "没有新内容" in await kit("read", passage="E1", count=2)
+    assert "只有 3 段" in await kit("read", document="D1", start=9)
+    assert len(kit.space.calls) == 3
+
+
+async def test_browsing_shows_documents_then_sections():
+    kit = Kit()
+    assert "- D1《人事制度.md》，集团知识库，3 段" in await kit("browse")
+    outline = await kit("browse", document="D1")
+    assert "- 年假（第 1 段）\n  - 例外（第 2 段）" in outline
+    assert "没有符合条件的文档" in await kit("browse", name="不存在")
+
+
+async def test_failures_hide_details_and_can_be_retried():
+    kit = Kit()
+
+    async def broken(query):
+        raise RuntimeError("password=secret")
+
+    works, kit.knowledge.find = kit.knowledge.find, broken
+    with pytest.raises(ToolFailed) as failed:
+        await kit("search", query="年假")
+    assert "secret" not in str(failed.value)
+    kit.knowledge.find = works
+    assert "[E1]" in await kit("search", query="年假")
+
+
+# ---------------------------------------------------------------- 认知和收尾
+async def test_record_then_finish():
+    kit = Kit()
+    await kit("search", query="年假")
+    text = await kit("update", thought="查到了", claims=[
+        {"id": "C1", "text": "年假 10 天", "support": [{"source": "E1", "quote": "每年 10 天"}], "against": None}])
+    assert text == "已记录：\n- 新增结论 C1（有依据）：年假 10 天"
+    with pytest.raises(ToolFailed, match="没有记录"):
+        await kit("update", thought="", claims=[{"id": "C2", "text": "乱写", "support": [{"source": "E1", "quote": "20 天"}]}])
+    assert "矛盾" in await kit("finish", outcome="conflicting")
+    assert "可以写回答了，完成情况：完整回答" in await kit("finish", outcome="answered")
+    # 之后又有变化，要重新核对
+    await kit("update", thought="", gaps=[{"id": "G1", "text": "还缺"}])
+    assert kit.run.state.outcome is None
+
+
+async def test_stubborn_claims_are_replaced_by_what_the_record_shows():
+    kit = Kit()
+    await kit("update", thought="", gaps=[{"id": "G1", "text": "缺", "status": "unavailable"}])
+    for _ in range(3):
+        assert "还不能" in await kit("finish", outcome="answered")
+    assert "依据不足" in await kit("finish", outcome="answered")
+    assert kit.run.state.outcome is Outcome.INSUFFICIENT
+
+
+async def test_unsupported_quote_is_caught_before_finishing():
+    class Router:
+        async def chat(self, messages, tier, **options):
+            return '```json\n{"results":[{"n":1,"holds":false,"reason":"说的是试用期"}]}\n```'
+
+    kit = Kit(new_run(verifier=ClaimVerifier(Router())))
+    await kit("read", document=kit.run.ledger.label_document("doc-1"))
+    await kit("update", thought="", claims=[
+        {"id": "C1", "text": "正式员工没有年假", "support": [{"source": "E2", "quote": "试用期没有年假"}]}])
+    text = await kit("finish", outcome="answered")
+    assert "E2 支持不了 C1：说的是试用期" in text
+    assert kit.run.state.standing("C1") is Standing.HYPOTHESIS
+
+
+async def test_broken_verifier_does_not_block_finishing():
+    class Router:
+        async def chat(self, *args, **options):
+            raise RuntimeError
+
+    kit = Kit(new_run(verifier=ClaimVerifier(Router())))
+    await kit("search", query="年假")
+    await kit("update", thought="", claims=[{"id": "C1", "text": "10 天", "support": [{"source": "E1", "quote": "10 天"}]}])
+    assert "可以写回答了" in await kit("finish", outcome="answered")
+
+
+async def test_resume_goes_on_counting_and_may_be_repeated():
+    kit = Kit()
+    await kit("update", thought="", subgoals=[{"id": "S1", "text": "查清楚"}])
+    kit.run.enter_step(6, 0)
+    kit.run.workspace.begin("继续")
+    run = TaskRun(kit.run.workspace, TaskSettings(), None, max_steps=40, timeout_seconds=900)
+    run.enter_step(1, 0)
+    assert "上一个任务没有做完：年假有几天" in render_task(run)
+    later = Kit(run)
+    assert "已经接上之前的任务：年假有几天" in await later("update", thought="", resume=True)
+    await later("update", thought="", resume=True, subgoals=[{"id": "S1", "status": "done"}])
+    run.enter_step(2, 0)
+    assert (run.state.steps, run.state.goal, run.state.followups) == (8, "年假有几天", ["继续"])
+    assert run.stop_reason() is None
+    with pytest.raises(ToolFailed, match="没有可以接着做的任务"):
+        await Kit()("update", thought="", resume=True)
+
+
+async def test_model_always_sees_goal_evidence_and_warnings():
+    kit = Kit(new_run(stall_warn=2, stall_stop=5))
+    await kit("search", query="年假")
+    await kit("update", thought="", understanding="问正式员工", subgoals=[
+        {"id": "S1", "text": "查天数", "status": "done"}, {"id": "S2", "text": "查例外"},
+        {"id": "S3", "text": "汇总", "after": ["S2"]}], claims=[
+        {"id": "C1", "text": "10 天", "support": [{"source": "E1", "quote": "10 天"}]}])
+    kit.run.enter_step(4, 0)
+    text = render_task(kit.run)
+    for part in ("目标（用户原话）：年假有几天", "- S3 [进行中，要等 S2] 汇总", "- C1 [有依据] 10 天（依据 E1）",
+                 "整题检索", "最近 2 步没有新内容"):
+        assert part in text
+
+
+# ---------------------------------------------------------------- 知识空间里的纯计算
+def test_fusion_prefers_what_both_rankings_found():
+    a, b, c = passages()
+    assert [chunk.id for chunk in fuse([[a, b], [c, b]])] == ["c1", "c0", "c2"]
+
+
+def test_documents_without_headings_still_have_an_outline():
+    plain = [Chunk("x", "第一段  内容", "kb", 1.0, index=0), Chunk("y", "  ", "kb", 1.0, index=1)]
+    assert [(s.index, s.title) for s in sections_of(plain)] == [(0, "第一段 内容")]

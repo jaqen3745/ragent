@@ -1,0 +1,832 @@
+{
+ "chat": {
+  "status": 200,
+  "contentType": "text/event-stream",
+  "events": [
+   [
+    "meta",
+    {
+     "conversationId": "<id1>",
+     "taskId": "<id2>"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "pending",
+     "toolCallId": "call_0_0",
+     "callIndex": 0
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "running",
+     "toolCallId": "call_0_0",
+     "callIndex": 0,
+     "batchId": "<task>-0"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "done",
+     "toolCallId": "call_0_0",
+     "callIndex": 0,
+     "batchId": "<task>-0",
+     "result": "没有找到。没查到不等于没有：可以换资料里可能用的说法、改用关键词查找、看目录，或扩大范围再试。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "pending",
+     "toolCallId": "call_1_0",
+     "callIndex": 1
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "running",
+     "toolCallId": "call_1_0",
+     "callIndex": 1,
+     "batchId": "<task>-1"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "done",
+     "toolCallId": "call_1_0",
+     "callIndex": 1,
+     "batchId": "<task>-1",
+     "result": "没有找到。没查到不等于没有：可以换资料里可能用的说法、改用关键词查找、看目录，或扩大范围再试。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "pending",
+     "toolCallId": "call_2_0",
+     "callIndex": 2
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "running",
+     "toolCallId": "call_2_0",
+     "callIndex": 2,
+     "batchId": "<task>-2"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "done",
+     "toolCallId": "call_2_0",
+     "callIndex": 2,
+     "batchId": "<task>-2",
+     "result": "没有找到。没查到不等于没有：可以换资料里可能用的说法、改用关键词查找、看目录，或扩大范围再试。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "pending",
+     "toolCallId": "call_3_0",
+     "callIndex": 3
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "running",
+     "toolCallId": "call_3_0",
+     "callIndex": 3,
+     "batchId": "<task>-3"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "done",
+     "toolCallId": "call_3_0",
+     "callIndex": 3,
+     "batchId": "<task>-3",
+     "result": "没有找到。没查到不等于没有：可以换资料里可能用的说法、改用关键词查找、看目录，或扩大范围再试。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "pending",
+     "toolCallId": "call_4_0",
+     "callIndex": 4
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "running",
+     "toolCallId": "call_4_0",
+     "callIndex": 4,
+     "batchId": "<task>-4"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "done",
+     "toolCallId": "call_4_0",
+     "callIndex": 4,
+     "batchId": "<task>-4",
+     "result": "没有找到。没查到不等于没有：可以换资料里可能用的说法、改用关键词查找、看目录，或扩大范围再试。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "pending",
+     "toolCallId": "call_5_0",
+     "callIndex": 5
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "running",
+     "toolCallId": "call_5_0",
+     "callIndex": 5,
+     "batchId": "<task>-5"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "done",
+     "toolCallId": "call_5_0",
+     "callIndex": 5,
+     "batchId": "<task>-5",
+     "result": "没有找到。没查到不等于没有：可以换资料里可能用的说法、改用关键词查找、看目录，或扩大范围再试。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "pending",
+     "toolCallId": "call_6_0",
+     "callIndex": 6
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "running",
+     "toolCallId": "call_6_0",
+     "callIndex": 6,
+     "batchId": "<task>-6"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "done",
+     "toolCallId": "call_6_0",
+     "callIndex": 6,
+     "batchId": "<task>-6",
+     "result": "没有找到。没查到不等于没有：可以换资料里可能用的说法、改用关键词查找、看目录，或扩大范围再试。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "pending",
+     "toolCallId": "call_7_0",
+     "callIndex": 7
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "running",
+     "toolCallId": "call_7_0",
+     "callIndex": 7,
+     "batchId": "<task>-7"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "done",
+     "toolCallId": "call_7_0",
+     "callIndex": 7,
+     "batchId": "<task>-7",
+     "result": "没有找到。没查到不等于没有：可以换资料里可能用的说法、改用关键词查找、看目录，或扩大范围再试。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "hint",
+    {
+     "code": "MAX_ITERATIONS",
+     "text": "连续多步没有新进展，正在根据已有的依据写回答"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "没有"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "找到。"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "finish",
+    {
+     "messageId": "<id3>",
+     "title": "一直找一样资料里没有的东西",
+     "durationMs": "<ms>",
+     "messageStatus": "NORMAL"
+    }
+   ],
+   [
+    "done",
+    "[DONE]"
+   ]
+  ]
+ },
+ "messages": [
+  {
+   "id": "<id4>",
+   "role": "user",
+   "content": "一直找一样资料里没有的东西",
+   "blocks": null,
+   "messageStatus": "NORMAL",
+   "durationMs": null,
+   "createTime": "0000-00-00T00:00:00.000Z"
+  },
+  {
+   "id": "<id3>",
+   "role": "assistant",
+   "content": "没有找到。",
+   "blocks": [
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "done",
+     "result": "没有找到。没查到不等于没有：可以换资料里可能用的说法、改用关键词查找、看目录，或扩大范围再试。",
+     "toolCallId": "call_0_0",
+     "batchId": "<task>-0",
+     "callIndex": 0,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "done",
+     "result": "没有找到。没查到不等于没有：可以换资料里可能用的说法、改用关键词查找、看目录，或扩大范围再试。",
+     "toolCallId": "call_1_0",
+     "batchId": "<task>-1",
+     "callIndex": 1,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "done",
+     "result": "没有找到。没查到不等于没有：可以换资料里可能用的说法、改用关键词查找、看目录，或扩大范围再试。",
+     "toolCallId": "call_2_0",
+     "batchId": "<task>-2",
+     "callIndex": 2,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "done",
+     "result": "没有找到。没查到不等于没有：可以换资料里可能用的说法、改用关键词查找、看目录，或扩大范围再试。",
+     "toolCallId": "call_3_0",
+     "batchId": "<task>-3",
+     "callIndex": 3,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "done",
+     "result": "没有找到。没查到不等于没有：可以换资料里可能用的说法、改用关键词查找、看目录，或扩大范围再试。",
+     "toolCallId": "call_4_0",
+     "batchId": "<task>-4",
+     "callIndex": 4,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "done",
+     "result": "没有找到。没查到不等于没有：可以换资料里可能用的说法、改用关键词查找、看目录，或扩大范围再试。",
+     "toolCallId": "call_5_0",
+     "batchId": "<task>-5",
+     "callIndex": 5,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "done",
+     "result": "没有找到。没查到不等于没有：可以换资料里可能用的说法、改用关键词查找、看目录，或扩大范围再试。",
+     "toolCallId": "call_6_0",
+     "batchId": "<task>-6",
+     "callIndex": 6,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "done",
+     "result": "没有找到。没查到不等于没有：可以换资料里可能用的说法、改用关键词查找、看目录，或扩大范围再试。",
+     "toolCallId": "call_7_0",
+     "batchId": "<task>-7",
+     "callIndex": 7,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "text": "没有找到。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   "messageStatus": "NORMAL",
+   "durationMs": "<ms>",
+   "createTime": "0000-00-00T00:00:00.000Z"
+  }
+ ]
+}
