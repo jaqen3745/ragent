@@ -38,7 +38,7 @@ async def test_files(path: str, profile: str):
         chunks = {label: [chunk_dict(item, name) for item in chunk(parsed.blocks, budget)] for label, budget in BUDGETS.items()}
         result = {"parser": parsed.parser, "blocks": [block_dict(block) for block in parsed.blocks], "chunks": chunks}
     if name.endswith(".svg"):  # 渲染出来的图片和机器上的字体有关，文件名是按图片内容取的
-        result = json.loads(re.sub(r"[0-9a-f]{32}\\.png", "x.png", json.dumps(result)))
+        result = json.loads(re.sub(r"[0-9a-f]{32}\.png", "x.png", json.dumps(result)))
     recorded.check("ingest/expected/files.json.gz", json.loads(json.dumps(result)), path, profile)
 
 
