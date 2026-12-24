@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from psycopg_pool import AsyncConnectionPool
 from pydantic_ai.messages import ModelMessage, ModelMessagesTypeAdapter, ModelRequest
 
+from ragent_agent.task.state import Workspace
+
 # jsonb 存不了 NUL 字符。前面有奇数个反斜杠的 \u0000 才是真正的转义
 _NUL_ESCAPE = re.compile(r"(?<!\\)((?:\\\\)*)\\u0000")
 
@@ -17,6 +19,8 @@ class SessionState:
     messages: list[ModelMessage] = field(default_factory=list)
     # 等用户确认的工具调用：id → 是否由用户裁决。False 表示只是随同批一起暂停
     pending: dict[str, bool] = field(default_factory=dict)
+    # 任务的工作记忆和看过的来源
+    workspace: Workspace = field(default_factory=Workspace)
 
 
 def dump_state(state: SessionState) -> str:
@@ -28,6 +32,7 @@ def dump_state(state: SessionState) -> str:
         {
             "messages": ModelMessagesTypeAdapter.dump_python(messages, mode="json"),
             "pending": state.pending,
+            "workspace": state.workspace.model_dump(mode="json"),
         },
         ensure_ascii=False,
     )
@@ -38,6 +43,7 @@ def parse_state(payload: dict) -> SessionState:
     return SessionState(
         messages=ModelMessagesTypeAdapter.validate_python(payload["messages"]),
         pending=payload["pending"],
+        workspace=Workspace.model_validate(payload["workspace"]),
     )
 
 

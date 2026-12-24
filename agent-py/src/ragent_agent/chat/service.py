@@ -27,6 +27,10 @@ from ragent_agent.chat.tasks import TaskManager
 from ragent_agent.errors import ClientError
 from ragent_agent.ids import Snowflake
 from ragent_agent.memory.service import MemoryService
+from ragent_agent.task.citations import CitationFilter, render_sources
+from ragent_agent.task.run import TaskRun
+from ragent_agent.task.state import Workspace
+from ragent_agent.task.store import TaskStore, build_record
 from ragent_agent.tracing import DISABLED, Tracing
 
 log = logging.getLogger(__name__)
@@ -45,6 +49,7 @@ class Run:
     reply_to: str
     active: ActiveAgent
     history: list[ModelMessage]
+    workspace: Workspace
     # 传给 Agent 的输入：新提问，或确认结果
     inputs: dict[str, Any]
     stream: EventStream
@@ -72,11 +77,13 @@ class Outcome:
     messages: list[ModelMessage]
     requests: DeferredToolRequests | None = None
     broken: bool = False
+    tokens: int = 0
 
 
 class ChatService:
     def __init__(self, *, pool: AsyncConnectionPool, ids: Snowflake, store: ConversationStore, tasks: TaskManager,
-                 factory: AgentFactory, memory: MemoryService, guard: InputGuard, timeout_seconds: float,
+                 factory: AgentFactory, memory: MemoryService, records: TaskStore, guard: InputGuard,
+                 timeout_seconds: float,
                  tracing: Tracing = DISABLED):
         self._pool = pool
         self._ids = ids
@@ -84,6 +91,7 @@ class ChatService:
         self._tasks = tasks
         self._factory = factory
         self._memory = memory
+        self._records = records
         self._guard = guard
         self._tracing = tracing
         self._timeout = timeout_seconds
@@ -102,9 +110,11 @@ class ChatService:
         # 必须在写入本轮提问之前
         await self._memory.ensure_cursor(user_id)
         question_id = await self._store.add_user_message(conversation_id, user_id, question)
+        if active.autonomous:
+            state.workspace.begin(question)
         return await self._launch(
             user_id, conversation_id, task_id, title=title, reply_to=question_id, active=active,
-            history=state.messages, inputs={"user_prompt": question},
+            history=state.messages, workspace=state.workspace, inputs={"user_prompt": question},
         )
 
     async def confirm(self, user_id: str, task_id: str, conversation_id: str, message_id: str,
@@ -121,7 +131,8 @@ class ChatService:
         denied = frozenset() if approved else frozenset(i for i, needs_user in state.pending.items() if needs_user)
         return await self._launch(
             user_id, conversation_id, task_id, title=card.title, reply_to=card.reply_to, active=active,
-            history=state.messages, inputs={"deferred_tool_results": settle(state.pending, approved)}, denied=denied,
+            history=state.messages, workspace=state.workspace,
+            inputs={"deferred_tool_results": settle(state.pending, approved)}, denied=denied,
         )
 
     async def stop(self, user_id: str, task_id: str) -> None:
@@ -152,12 +163,14 @@ class ChatService:
 
     async def _execute(self, run: Run) -> None:
         toolbox = run.active.toolbox
+        task = self._factory.open_task(run.workspace) if run.active.autonomous and run.workspace.task else None
         # 续跑会先执行工具再请求模型，锁的状态要提前按历史算好
         deps = RunDeps(run.user_id, run.conversation_id, run.reply_to, run.facts, run.stream.send,
-                       locked_tools(run.active.skills, run.history))
+                       locked_tools(run.active.skills, run.history), task=task)
         bridge = EventBridge(run.stream.send, run.facts, toolbox,
                              holds_batch=lambda names: asks_user(names, toolbox.needs_confirm, deps.locked),
-                             denied=run.denied)
+                             denied=run.denied,
+                             citations=CitationFilter(task.ledger.sources.__contains__) if task else None)
         kind = "ask" if "user_prompt" in run.inputs else "confirm_resume"
         try:
             with self._tracing.run(kind, user_id=run.user_id, conversation_id=run.conversation_id,
@@ -165,9 +178,12 @@ class ChatService:
                 async with self._factory.tools.connected():
                     outcome = await self._drive(run, bridge, deps)
                 run.settling = True
-                content = await self._settle(run, bridge, outcome)
+                content = await self._settle(run, bridge, outcome, task)
                 result = "failed" if outcome.broken else "interrupted" if run.cancelled else "completed"
                 span.set_attribute("ragent.run.outcome", result)
+                if task:
+                    span.set_attribute("ragent.task.outcome", task.state.outcome or "unfinished")
+                    span.set_attribute("ragent.task.steps", task.state.steps)
                 if outcome.broken:
                     # 列表里只看得到根节点，不标的话找不出失败的对话
                     span.set_attribute("langfuse.observation.level", "ERROR")
@@ -193,7 +209,8 @@ class ChatService:
                         if isinstance(event, AgentRunResultEvent):
                             output = event.result.output
                             requests = output if isinstance(output, DeferredToolRequests) else None
-                            return Outcome(event.result.all_messages(), requests)
+                            return Outcome(event.result.all_messages(), requests,
+                                           tokens=event.result.usage.total_tokens or 0)
                         bridge.on_event(event)
                 raise RuntimeError("事件流结束了但没有结果")
             except RunCancelled as cancelled:
@@ -209,14 +226,16 @@ class ChatService:
                 return Outcome(list(captured) or run.history, broken=True)
 
     # ---------------------------------------------------------------- 收尾
-    async def _settle(self, run: Run, bridge: EventBridge, outcome: Outcome) -> str:
+    async def _settle(self, run: Run, bridge: EventBridge, outcome: Outcome, task: TaskRun | None) -> str:
         """顺序不能变：存上下文 → 存消息 → 发结束事件。
 
         Java 收到结束事件就会放锁，用户随即能发下一句，那时上下文和消息必须已经存好。
         返回落库的正文。
         """
         pending = pending_of(outcome.requests) if outcome.requests else {}
-        saved = await self._save_state(run, SessionState(outcome.messages, pending))
+        if task and not outcome.requests:
+            self._conclude(run, bridge, outcome, task)
+        saved = await self._save_state(run, SessionState(outcome.messages, pending, run.workspace))
 
         cards = None
         if outcome.requests:
@@ -244,7 +263,18 @@ class ChatService:
             summary["messageStatus"] = status
         run.stream.send(event, {key: value for key, value in summary.items() if value is not None})
         run.stream.send("done", DONE)
+        if task:
+            await self._save_record(run, task, bridge.cited, max(outcome.tokens, task.tokens))
         return transcript.content
+
+    @staticmethod
+    def _conclude(run: Run, bridge: EventBridge, outcome: Outcome, task: TaskRun) -> None:
+        if run.cancelled or outcome.broken:
+            # 回答没写完，不算有结果，用户说继续时还能接着做
+            task.state.outcome = None
+            return
+        task.settle()
+        bridge.add_sources(lambda cited: render_sources(cited, task.ledger, task.state))
 
     async def _save_state(self, run: Run, state: SessionState) -> bool:
         try:
@@ -253,6 +283,14 @@ class ChatService:
         except Exception:
             log.exception("Agent 上下文保存失败, conversationId: %s", run.conversation_id)
             return False
+
+    async def _save_record(self, run: Run, task: TaskRun, cited: list[str], tokens: int) -> None:
+        """只供事后查看，用户已经拿到答复，存不下来不影响他。"""
+        try:
+            record = build_record(task.state, task.ledger, cited, tokens, run.facts.settle())
+            await self._records.save(run.user_id, run.conversation_id, run.reply_to, record)
+        except Exception:
+            log.exception("任务记录保存失败, conversationId: %s", run.conversation_id)
 
     async def _save_message(self, run: Run, transcript: Transcript, status: str) -> str | None:
         if run.cancelled and not transcript.blocks:

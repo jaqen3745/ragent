@@ -357,6 +357,26 @@ CREATE TABLE t_agent_state (
 );
 COMMENT ON TABLE t_agent_state IS '会话上下文，由 agent-py 读写';
 
+-- 任务记录：一个提问一行，只有 agent-py 读写
+CREATE TABLE t_agent_task (
+    question_message_id VARCHAR(20) NOT NULL PRIMARY KEY,
+    user_id             VARCHAR(20) NOT NULL,
+    conversation_id     VARCHAR(20) NOT NULL,
+    goal                TEXT        NOT NULL,
+    outcome             VARCHAR(16),
+    stopped_by          VARCHAR(16),
+    record              JSONB       NOT NULL,
+    create_time         TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time         TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_agent_task_conv ON t_agent_task (conversation_id, user_id);
+COMMENT ON TABLE t_agent_task IS 'Agent 任务记录表';
+COMMENT ON COLUMN t_agent_task.question_message_id IS '提问的消息 ID';
+COMMENT ON COLUMN t_agent_task.goal IS '用户目标原话';
+COMMENT ON COLUMN t_agent_task.outcome IS '完成情况：answered/partial/uncertain/conflicting/insufficient/unanswerable，没跑完为空';
+COMMENT ON COLUMN t_agent_task.stopped_by IS '被执行保护叫停的原因：steps/time/tokens/stall';
+COMMENT ON COLUMN t_agent_task.record IS '计划、行动、认知变化、结论和依据';
+
 CREATE TABLE t_agent_context_compaction (
     id                   VARCHAR(20) NOT NULL PRIMARY KEY,
     user_id              VARCHAR(20) NOT NULL,

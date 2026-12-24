@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from ragent_agent.api import chat, evaluation
+from ragent_agent.api import chat, evaluation, task
 from ragent_agent.api.responses import envelope, handle_errors
 from ragent_agent.auth import NotLoggedIn
 from ragent_agent.config import load_settings
@@ -33,6 +33,7 @@ def create_app() -> FastAPI:
     app.state.settings = settings
     app.include_router(chat.router)
     app.include_router(evaluation.router)
+    app.include_router(task.router)
 
     @app.get("/healthz")
     async def healthz():

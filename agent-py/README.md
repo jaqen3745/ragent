@@ -16,6 +16,16 @@
 
 配置直接读 `bootstrap/src/main/resources/application.yaml`，覆盖规则和 Spring 一致。配错了会启动失败，不会静默忽略。
 
+Agent 会自己规划、追查、核实和收尾，做法和边界见 `docs/task.md`。`agent.task.enabled` 关掉就是普通的工具循环。
+
+| 包 | 做什么 |
+|---|---|
+| `agent`、`chat` | 装配 Agent、跑一轮对话、发事件、落库 |
+| `task` | 工作记忆、证据、收尾检查、执行保护 |
+| `knowledge` | 知识空间：按范围检索、关键词查找、阅读、目录、找关联。不依赖 Agent |
+| `retrieval` | 整题检索（改写、意图定库、精排）和普通 RAG |
+| `evaluation` | 对比普通 RAG、普通工具循环和任务自主 |
+
 业务工具在 `src/ragent_agent/tools/`，**一个函数就是一个工具**，启动时自动加载：
 
 ```python
@@ -80,9 +90,18 @@ scripts/remote.sh run bash -c 'export AGENT_MODEL_URL=http://127.0.0.1:18081 JAV
 测试机地址（`RAGENT_TEST_HOST`）和模型 key（`BAILIAN_API_KEY`）放在仓库外的
 `/root/.config/ragent-agent-py/env`，不要提交。
 
+## 评测
+
+```bash
+uv run python -m ragent_agent.evaluation cases.jsonl --modes rag,react,task --repeat 3 --out result
+```
+
+同一批问题用三种方式各答一遍，输出 `report.md` 和逐条的 `results.jsonl`。用例格式见 `evaluation/cases.py`，指标含义见 `evaluation/metrics.py`。
+
 ## 契约和样本
 
 - `docs/contract.md`：前端依赖的接口行为。
+- `docs/task.md`：任务自主的设计。
 - `tests/fixtures/scenarios/`、`retrieval.json`：对话和检索的完整结果，用例逐条比对。
 - `tests/fixtures/ingest/`：入库的样本文件，`expected/` 是解析和分块的结果。样本由 `scripts/ingest_samples.py` 生成。
 - `tests/fixtures/*.dump`：测试库快照，`infra.sh restore` 还原。

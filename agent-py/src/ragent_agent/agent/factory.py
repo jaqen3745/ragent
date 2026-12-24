@@ -23,12 +23,21 @@ from ragent_agent.agent.skills import Skill, load_skills, with_resident_skills
 from ragent_agent.agent.toolbox import Toolbox, ToolboxBuilder
 from ragent_agent.config import AgentSettings
 from ragent_agent.errors import ServiceError
+from ragent_agent.llm.text import load_prompt
 from ragent_agent.memory.compactor import Compactor
 from ragent_agent.memory.limits import MemoryLimits
 from ragent_agent.memory.service import MemoryService
 from ragent_agent.retrieval.facade import KnowledgeSearch
 from ragent_agent.retrieval.repository import KIND_MCP, RetrievalRepository
+from ragent_agent.task.hooks import KeepTaskInMind
+from ragent_agent.task.run import TaskRun
+from ragent_agent.task.state import Workspace
+from ragent_agent.task.tools import TaskTools
+from ragent_agent.task.verify import ClaimVerifier
 from ragent_agent.tracing import DISABLED, Tracing
+
+# 任务自主时，本轮最近几次工具往返的原文不清理。更早的靠工作记忆里的结论和编号
+_KEEP_IN_TURN = 4
 
 
 @dataclass(frozen=True)
@@ -39,12 +48,15 @@ class ActiveAgent:
     skills: list[Skill]
     # 正常步数加一次总结。总结那次没给工具，模型还要调就到此为止
     request_limit: int
+    # 有没有任务自主
+    autonomous: bool
 
 
 class AgentFactory:
     def __init__(self, *, pool: AsyncConnectionPool, model: Model, settings: AgentSettings,
                  search: KnowledgeSearch, repository: RetrievalRepository, tools: BusinessTools,
-                 memory: MemoryService, compactor: Compactor, tracing: Tracing = DISABLED):
+                 memory: MemoryService, compactor: Compactor, task_tools: TaskTools, verifier: ClaimVerifier,
+                 tracing: Tracing = DISABLED):
         self._pool = pool
         self._model = model
         self._settings = settings
@@ -55,9 +67,18 @@ class AgentFactory:
         self._tracing = [Instrumentation(tracing.instrumentation)] if tracing.instrumentation else []
         self._compactor = compactor
         self._limits = MemoryLimits.of(settings.memory)
+        self._task_tools = task_tools
+        self._verifier = verifier if settings.task.verify_claims else None
         self.tools = tools
 
-    async def create(self) -> ActiveAgent:
+    def open_task(self, workspace: Workspace) -> TaskRun:
+        """工作台里已经有任务才能调用。"""
+        return TaskRun(workspace, self._settings.task, self._verifier, max_steps=self._settings.max_iters,
+                       timeout_seconds=self._settings.sse_timeout_ms / 1000)
+
+    async def create(self, *, autonomous: bool | None = None, knowledge_only: bool = False) -> ActiveAgent:
+        """autonomous 不传就按配置。knowledge_only 只带知识库工具，评测用，免得碰到业务数据和用户记忆。"""
+        autonomous = self._settings.task.enabled if autonomous is None else autonomous
         prompts, skills, (nodes, _), available = await asyncio.gather(
             load_prompts(self._pool),
             load_skills(self._pool),
@@ -65,12 +86,21 @@ class AgentFactory:
             self.tools.discover(),
         )
         persona = _required(prompts, MAIN)
+        if knowledge_only:
+            skills, nodes = [], []
         if self._settings.skill.resident:
             persona, skills = with_resident_skills(persona, skills), []
 
+        if autonomous:
+            # 做法写在代码里而不是人设里：它和工具是配套的，换了人设也要能用
+            persona = f"{persona}\n\n{load_prompt('task-autonomy')}"
+
         builder = ToolboxBuilder()
-        builder.add_search(self._search, _required(prompts, KNOWLEDGE_TOOL))
-        if self._memory.enabled and prompts.get(MEMORY_TOOL):
+        if autonomous:
+            builder.add_task(self._task_tools.build(_required(prompts, KNOWLEDGE_TOOL)))
+        else:
+            builder.add_search(self._search, _required(prompts, KNOWLEDGE_TOOL))
+        if self._memory.enabled and not knowledge_only and prompts.get(MEMORY_TOOL):
             builder.add_memory(self._memory, prompts[MEMORY_TOOL])
         if skills:
             builder.add_skills(skills)
@@ -86,16 +116,18 @@ class AgentFactory:
             model_settings=chat_settings(self._settings),
             capabilities=[
                 *self._tracing,
-                FitContext(self._compactor, self._limits),
+                FitContext(self._compactor, self._limits, _KEEP_IN_TURN if autonomous else None),
                 RecallMemory(self._memory),
                 HideLockedTools(skills),
+                # 要在步数检查之前，那里要用最新的步数，收尾的提示也得排在它后面
+                KeepTaskInMind(),
                 IterationLimit(self._settings.max_iters),
                 RequireCompleteReply(),
             ],
             # 工具报错要让模型自己换办法，次数由迭代上限兜底，不能因为重试次数用完就中断整轮
             retries={"tools": self._settings.max_iters, "output": 0},
         )
-        return ActiveAgent(agent, toolbox, skills, self._settings.max_iters + 1)
+        return ActiveAgent(agent, toolbox, skills, self._settings.max_iters + 1, autonomous)
 
 
 def _required(prompts: dict[str, str], slot: str) -> str:

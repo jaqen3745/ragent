@@ -18,7 +18,10 @@ from ragent_agent.chat.service import ChatService
 from ragent_agent.chat.store import ConversationStore
 from ragent_agent.chat.tasks import TaskManager
 from ragent_agent.config import Settings
+from ragent_agent.explorer import Explorer
 from ragent_agent.ids import create_snowflake
+from ragent_agent.knowledge.repository import KnowledgeRepository
+from ragent_agent.knowledge.space import KnowledgeSpace
 from ragent_agent.llm.router import ModelRouter
 from ragent_agent.memory.compactor import Compactor
 from ragent_agent.memory.judge import MemoryJudge
@@ -26,8 +29,12 @@ from ragent_agent.memory.limits import MemoryLimits
 from ragent_agent.memory.repository import MemoryRepository
 from ragent_agent.memory.service import MemoryService
 from ragent_agent.retrieval.facade import KnowledgeSearch
+from ragent_agent.retrieval.plain_rag import PlainRag
 from ragent_agent.retrieval.repository import RetrievalRepository
 from ragent_agent.retrieval.settings import RetrievalSettings
+from ragent_agent.task.store import TaskStore
+from ragent_agent.task.tools import TaskTools
+from ragent_agent.task.verify import ClaimVerifier
 from ragent_agent.tools import load_tools
 from ragent_agent.tools.mall.store import Mall
 from ragent_agent.tracing import Tracing
@@ -44,6 +51,10 @@ class Services:
     factory: AgentFactory
     search: KnowledgeSearch
     tasks: TaskManager
+    router: ModelRouter
+    space: KnowledgeSpace
+    explorer: Explorer
+    records: TaskStore
 
 
 @asynccontextmanager
@@ -72,12 +83,18 @@ async def open_services(settings: Settings):
             MemoryRepository(pool, ids), MemoryJudge(pool, plain, limits.memory_max), redis, ids, limits
         )
         search = KnowledgeSearch(repository, router, retrieval, tracing)
+        space = KnowledgeSpace(KnowledgeRepository(pool), repository, search.engine, router, retrieval, tracing)
+        records = TaskStore(pool)
         factory = AgentFactory(
             pool=pool, model=model, memory=memory, compactor=Compactor(pool, ids, plain, limits), settings=settings.agent, repository=repository,
-            search=search, tools=BusinessTools(tools, http, mall, McpServers(settings.agent.mcp.servers)), tracing=tracing,
+            search=search, tools=BusinessTools(tools, http, mall, McpServers(settings.agent.mcp.servers)),
+            task_tools=TaskTools(space, search, include_doc_name=retrieval.include_doc_name),
+            verifier=ClaimVerifier(router), tracing=tracing,
         )
+        explorer = Explorer(factory, PlainRag(search, model, settings.agent,
+                                              include_doc_name=retrieval.include_doc_name), ids)
         chat = ChatService(
-            pool=pool, ids=ids, store=store, tasks=tasks, factory=factory, memory=memory,
+            pool=pool, ids=ids, store=store, tasks=tasks, factory=factory, memory=memory, records=records,
             guard=InputGuard(router, store, enabled=guarded, tracing=tracing), tracing=tracing,
             timeout_seconds=settings.agent.sse_timeout_ms / 1000,
         )
@@ -86,7 +103,7 @@ async def open_services(settings: Settings):
         log.info("Agent 服务就绪, 模型: %s, 工具: %s 个, 机器号: %s-%s", settings.agent.chat.model, len(tools),
                  ids.datacenter_id, ids.worker_id)
         try:
-            yield Services(settings, pool, redis, chat, factory, search, tasks)
+            yield Services(settings, pool, redis, chat, factory, search, tasks, router, space, explorer, records)
         finally:
             await chat.drain()
             await tasks.close()

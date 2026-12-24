@@ -22,6 +22,7 @@ from pydantic_ai.messages import (
 
 from ragent_agent.chat.facts import RunFacts
 from ragent_agent.clock import block_time, now_ms
+from ragent_agent.task.citations import CitationFilter
 
 TOOL_RESULT_MAX = 64_000
 INTERRUPTED_NOTICE = (
@@ -50,7 +51,8 @@ class Transcript:
 
 class EventBridge:
     def __init__(self, send: Callable[[str, Any], None], facts: RunFacts, tools: ToolView,
-                 holds_batch: Callable[[list[str]], bool], denied: frozenset[str] = frozenset()):
+                 holds_batch: Callable[[list[str]], bool], denied: frozenset[str] = frozenset(),
+                 citations: CitationFilter | None = None):
         self._send = send
         self._facts = facts
         self._tools = tools
@@ -58,6 +60,8 @@ class EventBridge:
         self._holds_batch = holds_batch
         # 用户刚拒绝的调用。没有执行过，不报事件，状态已经写在确认卡片那条消息上
         self._denied = denied
+        # 去掉回答里指向不存在来源的引用
+        self._citations = citations
         self.blocks: list[Block] = []
         self._open_text: Block | None = None
         self._pieces: list[str] = []
@@ -89,9 +93,22 @@ class EventBridge:
     def _on_text(self, kind: str, text: str) -> None:
         # PostgreSQL 存不了 NUL 字符
         text = text.replace("\x00", "")
+        if not text:
+            return
+        # 先开块再过滤：整段都被扣下时也要记住现在在写回答，封口前才放得出来
+        self._append_text(kind, "", streamed=True)
+        if kind == "answer" and self._citations:
+            text = self._citations.feed(text)
+        self._emit_text(kind, text)
+
+    def _emit_text(self, kind: str, text: str) -> None:
         if text:
-            self._append_text(kind, text, streamed=True)
+            self._pieces.append(text)
             self._send("message", {"type": kind, "delta": text})
+
+    def _release_held(self) -> None:
+        if self._citations and self._open_text and self._open_text["kind"] == "answer":
+            self._emit_text("answer", self._citations.flush())
 
     def _on_tool_proposed(self, call: ToolCallPart) -> None:
         self._seal_text()
@@ -134,6 +151,16 @@ class EventBridge:
         self.blocks.append({"kind": "confirm", "at": block_time(), "status": "pending", "calls": cards})
         return cards
 
+    def add_sources(self, render: Callable[[list[str]], str]) -> None:
+        """在刚写完的回答后面附上来源清单。清单由系统生成，和正文一起发出、一起落库。"""
+        if self._citations and self._open_text and self._open_text["kind"] == "answer":
+            self._release_held()
+            self._emit_text("answer", render(self._citations.cited).replace("\x00", ""))
+
+    @property
+    def cited(self) -> list[str]:
+        return list(self._citations.cited) if self._citations else []
+
     def notify_broken(self) -> None:
         """出错提示单独成块：这是系统在说话，不能混进模型的回答。"""
         self._append_text("error", INTERRUPTED_NOTICE, streamed=False)
@@ -174,6 +201,7 @@ class EventBridge:
         block = self._open_text
         if block is None:
             return
+        self._release_held()
         block["text"] = "".join(self._pieces)
         self._open_text, self._pieces = None, []
         if "startedAt" in block:

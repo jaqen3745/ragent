@@ -17,6 +17,7 @@ from ragent_agent.memory.edit import render_memories
 from ragent_agent.memory.history import asks_something, count_chars, trim_tool_results
 from ragent_agent.memory.limits import MemoryLimits
 from ragent_agent.memory.service import MemoryService
+from ragent_agent.task.run import STOP_REASONS
 from ragent_agent.tracing import FINAL_ANSWER, mark_purpose
 
 log = logging.getLogger(__name__)
@@ -24,6 +25,9 @@ log = logging.getLogger(__name__)
 _SUMMARIZE = (
     "已经达到最大处理步数，不能再调用工具。请直接根据目前的结果回答用户：先给出已经查到或办好的，"
     "再说明还有什么没有完成。"
+)
+_SUMMARIZE_TASK = (
+    "只写任务进展里站得住的结论，后面标来源编号；推断、矛盾和没有找到的部分如实说明，不要补上没有依据的内容。"
 )
 _LIMIT_HINT = "已达到最大迭代次数，正在生成当前执行结果的总结"
 
@@ -34,6 +38,8 @@ class FitContext(AbstractCapability[RunDeps]):
 
     compactor: Compactor
     limits: MemoryLimits
+    # 本轮最近几次工具往返不裁剪，None 表示本轮的都不动
+    keep_in_turn: int | None = None
 
     async def process_history(self, ctx: RunContext[RunDeps], messages: list[ModelMessage]) -> list[ModelMessage]:
         size = count_chars(messages)
@@ -45,7 +51,7 @@ class FitContext(AbstractCapability[RunDeps]):
                 compacted = await self.compactor.compact(messages, ctx.deps.user_id, ctx.deps.conversation_id)
                 if compacted is not None:
                     return compacted
-            return trim_tool_results(messages, self.limits.evictable)
+            return trim_tool_results(messages, self.limits.evictable, self.keep_in_turn)
         except Exception:
             log.exception("上下文整理失败，本次按原样发送, conversationId: %s", ctx.deps.conversation_id)
             return messages
@@ -87,20 +93,26 @@ class HideLockedTools(AbstractCapability[RunDeps]):
 
 @dataclass
 class IterationLimit(AbstractCapability[RunDeps]):
-    """步数用完后再给一次机会，不带工具，让模型总结收尾。"""
+    """到了上限后再给一次机会，不带工具，让模型总结收尾。任务自主时除了步数，还看时限、用量和停滞。"""
 
     max_iters: int
 
     async def before_model_request(
         self, ctx: RunContext[RunDeps], request_context: ModelRequestContext
     ) -> ModelRequestContext:
-        if ctx.run_step <= self.max_iters:
+        if (task := ctx.deps.task) is not None:
+            reason = task.stop_reason()
+            hint = f"{STOP_REASONS[reason]}，正在根据已有的依据写回答" if reason else None
+        else:
+            hint = _LIMIT_HINT if ctx.run_step > self.max_iters else None
+        if hint is None:
             return request_context
         mark_purpose(FINAL_ANSWER)
-        ctx.deps.notify("hint", {"code": "MAX_ITERATIONS", "text": _LIMIT_HINT})
+        ctx.deps.notify("hint", {"code": "MAX_ITERATIONS", "text": hint})
+        prompt = _SUMMARIZE + (_SUMMARIZE_TASK if task is not None else "")
         final = _without_tools(request_context, None)
         # 换成新列表，只影响这一次请求，不进会话历史
-        return dataclasses.replace(final, messages=[*final.messages, ModelRequest([UserPromptPart(_SUMMARIZE)])])
+        return dataclasses.replace(final, messages=[*final.messages, ModelRequest([UserPromptPart(prompt)])])
 
 
 def _without_tools(context: ModelRequestContext, names: frozenset[str] | None) -> Any:

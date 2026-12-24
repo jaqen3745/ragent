@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ragent_agent.chat.facts import RunFacts
+from ragent_agent.task.run import TaskRun
 
 
 @dataclass
@@ -19,3 +20,5 @@ class RunDeps:
     locked: frozenset[str] = frozenset()
     # 该用户的长期记忆，None 表示还没读
     memories: list[str] | None = None
+    # 任务的工作记忆和执行保护，None 表示按普通的工具循环跑
+    task: TaskRun | None = None

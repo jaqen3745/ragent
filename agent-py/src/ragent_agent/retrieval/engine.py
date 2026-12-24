@@ -34,7 +34,7 @@ class RetrievalEngine:
         with self._tracing.span(f"retrieve #{number}", "chain") as span:
             try:
                 chunks = await self._recall(sub.text, scope, active)
-                chunks = (await self._refine(sub.text, chunks))[: self._settings.top_k]
+                chunks = (await self.refine(sub.text, chunks))[: self._settings.top_k]
             except Exception:
                 log.exception("子问题检索失败，按没有结果处理")
                 warn(span, "检索失败，按没有结果处理")
@@ -95,7 +95,7 @@ class RetrievalEngine:
         return by_score(await self._repository.search_vectors(vector, collections, limit))
 
     # ---------------------------------------------------------------- 后处理
-    async def _refine(self, question: str, chunks: list[Chunk]) -> list[Chunk]:
+    async def refine(self, question: str, chunks: list[Chunk]) -> list[Chunk]:
         """每一步失败就跳过这一步，用上一步的结果继续。"""
         unique: dict[str, Chunk] = {}
         for chunk in chunks:

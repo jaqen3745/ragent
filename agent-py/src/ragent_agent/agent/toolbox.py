@@ -5,7 +5,7 @@
 
 import json
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -28,15 +28,15 @@ from ragent_agent.agent.skills import (
 from ragent_agent.memory.service import MemoryService, Status
 from ragent_agent.retrieval.facade import KnowledgeSearch
 from ragent_agent.retrieval.types import IntentNode
+from ragent_agent.task.tools import BROWSE, FINISH, READ, RELATED, SEARCH, UPDATE, TaskTool
 
 log = logging.getLogger(__name__)
 
-SEARCH = "search_knowledge"
 SEARCH_DISPLAY = "知识库检索"
 SEARCH_FAILED = "知识库检索异常，请稍后重试"
 FLUSH_MEMORY = "flush_memory"
 FLUSH_MEMORY_DISPLAY = "记忆整理"
-_RESERVED = {SEARCH, LOAD_SKILL, FLUSH_MEMORY}
+_RESERVED = {SEARCH, READ, BROWSE, RELATED, UPDATE, FINISH, LOAD_SKILL, FLUSH_MEMORY}
 
 
 @dataclass(frozen=True)
@@ -89,9 +89,16 @@ class ToolboxBuilder:
         self._tools: list[Tool[RunDeps]] = []
         self._infos: dict[str, ToolInfo] = {}
 
-    def _add(self, name: str, description: str, schema: dict[str, Any], run: Any, info: ToolInfo) -> None:
-        self._tools.append(Tool.from_schema(run, name, description, schema, takes_ctx=True))
+    def _add(self, name: str, description: str, schema: dict[str, Any], run: Any, info: ToolInfo, *,
+             sequential: bool = False) -> None:
+        self._tools.append(Tool.from_schema(run, name, description, schema, takes_ctx=True, sequential=sequential))
         self._infos[name] = info
+
+    def add_task(self, tools: Iterable[TaskTool]) -> None:
+        """任务自主的一组工具，其中的检索代替 add_search。"""
+        for tool in tools:
+            self._add(tool.name, tool.description, tool.schema, tool.run, ToolInfo(tool.display_name),
+                      sequential=tool.sequential)
 
     def add_search(self, search: KnowledgeSearch, description: str) -> None:
         async def search_knowledge(ctx: RunContext[RunDeps], **args: Any) -> str:
@@ -140,12 +147,23 @@ class ToolboxBuilder:
             self._add_business(node, tool)
 
     def _add_business(self, node: IntentNode, tool: BusinessTool) -> None:
+        title = node.name.strip() or tool.name
+
         async def call(ctx: RunContext[RunDeps], **args: Any) -> str:
-            return await tool.call(args, ctx.deps.user_id)
+            task = ctx.deps.task
+            try:
+                text = await tool.call(args, ctx.deps.user_id)
+            except ToolFailed:
+                if task:
+                    task.record_failure(tool.name, args)
+                raise
+            if task:
+                task.record_result(tool.name, title, args, text)
+            return text
 
         # 没有明确声明只读的，一律当写操作要用户确认
         info = ToolInfo(
-            node.name.strip() or tool.name,
+            title,
             needs_confirm=node.require_confirm or not tool.read_only,
             labels={name: _title(spec, name) for name, spec in tool.schema.get("properties", {}).items()},
         )

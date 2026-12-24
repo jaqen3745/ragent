@@ -28,6 +28,8 @@ Python 的接口只给 Java 用，要放在内网。地址是 `agent.service-url
 | `POST /agent/v1/stop` | `{taskId}` |
 | `POST /agent/v1/eval` | `{question}` |
 | `GET /agent/v1/meta`、`GET /healthz` | |
+| `GET /agent/v1/tasks/{提问的消息 ID}` | 一个提问的完整过程，只能看自己的。Java 没有转发 |
+| `POST /agent/v1/explore` | `{question, mode}`，不带会话地回答一次，只给管理员。Java 没有转发 |
 
 ## 前端接口
 
@@ -65,7 +67,7 @@ Python 的接口只给 Java 用，要放在内网。地址是 `agent.service-url
 | `meta` | `{conversationId, taskId}` | 第一个事件 |
 | `message` | `{type, delta}` | `type` 是 `answer` / `reasoning` / `error` |
 | `block` | 文本块封口，或工具状态 | 见下 |
-| `hint` | `{code, text}` | 达到迭代上限时 `code=MAX_ITERATIONS` |
+| `hint` | `{code, text}` | 达到步数、时限、用量上限，或连续多步没有进展时 `code=MAX_ITERATIONS`，原因在 `text` 里 |
 | `confirm` | `{messageId, title, calls, durationMs}` | 等用户确认，和 `finish` 互斥 |
 | `finish` | `{messageId, title, messageStatus, durationMs}` | 正常是 `NORMAL`，出错是 `INTERRUPTED` |
 | `cancel` | 同 `finish` | 用户停止 |
@@ -83,6 +85,10 @@ Python 的接口只给 Java 用，要放在内网。地址是 `agent.service-url
 - `startedAt`、`endedAt`、`durationMs` 只有真正进入工具才有。未知工具、未解锁的工具没有。
 - 工具结果最多保留 64000 字。
 
+### 引用
+
+回答里的 `[E3]` 是来源编号，在一个会话里连续，始终指同一段原文。指向不存在来源的编号不会发出来。用到引用时，正常结束的回答末尾由系统附上“依据”清单，写明文档、第几段和原话；它和正文一样走 `message` 事件，也一起落库。
+
 ### 确认
 
 - 一批里只要有一个要确认，整批都不执行；卡片只列要确认的。
@@ -97,7 +103,7 @@ Python 的接口只给 Java 用，要放在内网。地址是 `agent.service-url
 
 ## 数据表
 
-`t_agent_conversation`、`t_agent_message` 是逻辑删除（`deleted`）；`t_agent_state` 物理删除，每个会话一行，只有 Python 读写。ID 是雪花 ID，机器号通过 Redis 和 Java 统一分配。
+`t_agent_conversation`、`t_agent_message` 是逻辑删除（`deleted`）；`t_agent_state` 物理删除，每个会话一行，只有 Python 读写。`t_agent_task` 是任务记录，每个提问一行，只有 Python 读写，会话删除后接口就查不到。ID 是雪花 ID，机器号通过 Redis 和 Java 统一分配。
 
 别人的会话：查消息返回空列表，删除返回成功但什么都不做，改名和提问返回“会话不存在”。
 
