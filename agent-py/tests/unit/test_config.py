@@ -20,6 +20,7 @@ def test_env_and_json_override_like_spring():
         env={
             "BAILIAN_API_KEY": "k",
             "SPRING_DATASOURCE_URL": "jdbc:postgresql://127.0.0.1:55432/other?client_encoding=UTF8",
+            "SPRING_DATA_REDIS_DATABASE": "3",
             "AGENT_MAXITERS": "3",
             "RAG_DEFAULT_DIMENSION": "768",
             "MODEL": "m1",
@@ -32,6 +33,7 @@ def test_env_and_json_override_like_spring():
         }
     )
     assert (settings.pg_params["port"], settings.pg_params["dbname"]) == (55432, "other")
+    assert settings.redis_params["db"] == 3
     assert settings.agent.max_iters == 3
     assert (settings.agent.chat.provider, settings.agent.chat.model) == ("bailian", "m1")
     assert settings.ai.providers["bailian"].endpoint("chat").endswith("/compatible-mode/v1/chat/completions")
