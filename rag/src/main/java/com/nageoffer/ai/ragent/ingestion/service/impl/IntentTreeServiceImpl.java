@@ -48,11 +48,13 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 @Service
@@ -71,38 +73,34 @@ public class IntentTreeServiceImpl implements IntentTreeService {
                 .eq(IntentNodeDO::getDeleted, 0)
                 .orderByAsc(IntentNodeDO::getSortOrder, IntentNodeDO::getId));
 
-        // 先按 parentCode 分组
-        Map<String, List<IntentNodeDO>> parentMap = list.stream()
-                .collect(Collectors.groupingBy(node -> {
-                    String parent = node.getParentCode();
-                    return parent == null ? "ROOT" : parent;
-                }));
+        Map<String, List<IntentNodeDO>> childrenMap = buildChildrenMap(list);
+        Set<String> codes = list.stream().map(IntentNodeDO::getIntentCode).collect(Collectors.toSet());
 
-        // 根节点：parentCode 为空
-        List<IntentNodeDO> roots = parentMap.getOrDefault("ROOT", Collections.emptyList());
+        // 父节点没了的也当顶层显示，它们问答时还在生效，藏起来就没人能处理
+        List<IntentNodeDO> roots = new ArrayList<>(list.stream().filter(node -> !codes.contains(node.getParentCode())).toList());
+        // 剩下没走到的是互为父子、绕成圈的，从圈里排在最前的开始显示
+        roots.addAll(list);
 
-        // 递归构建树
-        List<IntentNodeTreeVO> tree = new ArrayList<>();
-        for (IntentNodeDO root : roots) {
-            tree.add(buildTree(root, parentMap));
-        }
-        return tree;
+        Set<String> shown = new HashSet<>();
+        return roots.stream()
+                .filter(root -> shown.add(root.getIntentCode()))
+                .map(root -> buildTree(root, childrenMap, shown))
+                .toList();
     }
 
-    private IntentNodeTreeVO buildTree(IntentNodeDO current,
-                                       Map<String, List<IntentNodeDO>> parentMap) {
+    /**
+     * @param shown 已经放进树里的节点，绕成圈时靠它停下来
+     */
+    private IntentNodeTreeVO buildTree(IntentNodeDO current, Map<String, List<IntentNodeDO>> childrenMap, Set<String> shown) {
         IntentNodeTreeVO result = BeanUtil.toBean(current, IntentNodeTreeVO.class);
         result.setCollectionNames(effectiveCollectionNames(current));
-        List<IntentNodeDO> children = parentMap.getOrDefault(current.getIntentCode(), Collections.emptyList());
-
-        if (!CollUtil.isEmpty(children)) {
-            List<IntentNodeTreeVO> childVOs = children.stream()
-                    .map(child -> buildTree(child, parentMap))
-                    .collect(Collectors.toList());
-
-            result.setChildren(childVOs);
+        List<IntentNodeTreeVO> children = childrenMap.getOrDefault(current.getIntentCode(), List.of()).stream()
+                .filter(child -> shown.add(child.getIntentCode()))
+                .map(child -> buildTree(child, childrenMap, shown))
+                .toList();
+        if (!children.isEmpty()) {
+            result.setChildren(children);
         }
-
         return result;
     }
 
@@ -124,6 +122,8 @@ public class IntentTreeServiceImpl implements IntentTreeService {
         if (count > 0) {
             throw new ClientException("意图标识已存在: " + requestParam.getIntentCode());
         }
+        String parentCode = StrUtil.blankToDefault(requestParam.getParentCode(), null);
+        requireValidParent(parentCode, requestParam.getIntentCode());
 
         int kind = requestParam.getKind() == null ? IntentKind.KB.getCode() : requestParam.getKind();
         if (Objects.equals(kind, IntentKind.MCP.getCode())) {
@@ -145,7 +145,7 @@ public class IntentTreeServiceImpl implements IntentTreeService {
                 .collectionNames(collectionBinding.collectionNames())
                 .name(requestParam.getName())
                 .level(requestParam.getLevel())
-                .parentCode(requestParam.getParentCode())
+                .parentCode(parentCode)
                 .description(requestParam.getDescription())
                 .mcpToolId(Objects.equals(kind, IntentKind.MCP.getCode())
                         ? StrUtil.trim(requestParam.getMcpToolId()) : null)
@@ -197,8 +197,13 @@ public class IntentTreeServiceImpl implements IntentTreeService {
         if (req.getLevel() != null) {
             node.setLevel(req.getLevel());
         }
+        // 不传是不改，传空字符串是放到顶层
         if (req.getParentCode() != null) {
-            node.setParentCode(req.getParentCode());
+            String parentCode = StrUtil.blankToDefault(req.getParentCode(), null);
+            if (!Objects.equals(parentCode, node.getParentCode())) {
+                requireValidParent(parentCode, node.getIntentCode());
+                node.setParentCode(parentCode);
+            }
         }
         if (req.getDescription() != null) {
             node.setDescription(req.getDescription());
@@ -248,6 +253,9 @@ public class IntentTreeServiceImpl implements IntentTreeService {
             node.setSortOrder(req.getSortOrder());
         }
         if (req.getEnabled() != null) {
+            if (Objects.equals(req.getEnabled(), 0) && !Objects.equals(node.getEnabled(), 0)) {
+                requireNoEnabledDescendants("停用失败", List.of(node));
+            }
             node.setEnabled(req.getEnabled());
         }
         if (!Objects.equals(node.getKind(), IntentKind.MCP.getCode())) {
@@ -279,6 +287,7 @@ public class IntentTreeServiceImpl implements IntentTreeService {
         if (node == null || Objects.equals(node.getDeleted(), 1)) {
             throw new ServiceException("节点不存在或已删除: id=" + id);
         }
+        requireNoOtherDescendants("删除失败", List.of(node));
         IntentNodeDO before = BeanUtil.copyProperties(node, IntentNodeDO.class);
         intentNodeMapper.deleteById(id);
 
@@ -322,24 +331,7 @@ public class IntentTreeServiceImpl implements IntentTreeService {
     public void batchDisableNodes(List<String> ids) {
         List<IntentNodeDO> targetNodes = listAndValidateTargetNodes(ids);
         List<IntentNodeDO> before = copyNodes(targetNodes);
-        List<IntentNodeDO> allActiveNodes = listActiveNodes();
-        Map<String, List<IntentNodeDO>> childrenMap = buildChildrenMap(allActiveNodes);
-        Set<String> targetIdSet = targetNodes.stream().map(IntentNodeDO::getId).collect(Collectors.toSet());
-        for (IntentNodeDO targetNode : targetNodes) {
-            List<IntentNodeDO> descendants = collectDescendants(targetNode.getIntentCode(), childrenMap);
-            List<IntentNodeDO> enabledButNotSelected = descendants.stream()
-                    .filter(item -> Objects.equals(item.getEnabled(), 1) && !targetIdSet.contains(item.getId()))
-                    .collect(Collectors.toList());
-            if (CollUtil.isNotEmpty(enabledButNotSelected)) {
-                throw new ClientException(
-                        String.format(
-                                "批量停用失败：节点 [%s] 存在已启用的子节点未包含在本次操作中（如：%s），请先选择全量子节点",
-                                targetNode.getName(),
-                                summarizeNodeNames(enabledButNotSelected)
-                        )
-                );
-            }
-        }
+        requireNoEnabledDescendants("批量停用失败", targetNodes);
         String operator = UserContext.getUsername();
         targetNodes.forEach(node -> {
             node.setEnabled(0);
@@ -363,37 +355,8 @@ public class IntentTreeServiceImpl implements IntentTreeService {
     public void batchDeleteNodes(List<String> ids) {
         List<IntentNodeDO> targetNodes = listAndValidateTargetNodes(ids);
         List<IntentNodeDO> before = copyNodes(targetNodes);
-        List<IntentNodeDO> allActiveNodes = listActiveNodes();
-        Map<String, List<IntentNodeDO>> childrenMap = buildChildrenMap(allActiveNodes);
-        Set<String> targetIdSet = targetNodes.stream().map(IntentNodeDO::getId).collect(Collectors.toSet());
-        for (IntentNodeDO targetNode : targetNodes) {
-            List<IntentNodeDO> descendants = collectDescendants(targetNode.getIntentCode(), childrenMap);
-            List<IntentNodeDO> notSelectedDescendants = descendants.stream()
-                    .filter(item -> !targetIdSet.contains(item.getId()))
-                    .collect(Collectors.toList());
-            if (CollUtil.isNotEmpty(notSelectedDescendants)) {
-                List<IntentNodeDO> enabledDescendants = notSelectedDescendants.stream()
-                        .filter(item -> Objects.equals(item.getEnabled(), 1))
-                        .collect(Collectors.toList());
-                if (CollUtil.isNotEmpty(enabledDescendants)) {
-                    throw new ClientException(
-                            String.format(
-                                    "批量删除失败：节点 [%s] 存在已启用的子节点未包含在本次操作中（如：%s），请先选择全量子节点",
-                                    targetNode.getName(),
-                                    summarizeNodeNames(enabledDescendants)
-                            )
-                    );
-                }
-                throw new ClientException(
-                        String.format(
-                                "批量删除失败：节点 [%s] 未包含全量子节点（如：%s），请先勾选完整子树后再删除",
-                                targetNode.getName(),
-                                summarizeNodeNames(notSelectedDescendants)
-                        )
-                );
-            }
-        }
-        intentNodeMapper.deleteByIds(targetIdSet);
+        requireNoOtherDescendants("批量删除失败", targetNodes);
+        intentNodeMapper.deleteByIds(targetNodes.stream().map(IntentNodeDO::getId).toList());
         bizChangeLogContext.put("BATCH", before, null);
     }
 
@@ -523,6 +486,52 @@ public class IntentTreeServiceImpl implements IntentTreeService {
         }
     }
 
+    /**
+     * 停用父节点不会连带停用子节点，它们问答时还在生效
+     */
+    private void requireNoEnabledDescendants(String action, List<IntentNodeDO> targets) {
+        requireNoDescendants(targets, node -> Objects.equals(node.getEnabled(), 1),
+                action + "：节点 [%s] 下面还有启用的子节点（如：%s），请先停用它们，或者一起选中");
+    }
+
+    private void requireNoOtherDescendants(String action, List<IntentNodeDO> targets) {
+        requireNoDescendants(targets, node -> true,
+                action + "：节点 [%s] 下面还有子节点（如：%s），请先移走或删除它们，或者一起选中");
+    }
+
+    /**
+     * 要操作的节点下面，不能有没选中、又符合条件的节点
+     */
+    private void requireNoDescendants(List<IntentNodeDO> targets, Predicate<IntentNodeDO> matches, String message) {
+        Map<String, List<IntentNodeDO>> childrenMap = buildChildrenMap(listActiveNodes());
+        Set<String> selected = targets.stream().map(IntentNodeDO::getId).collect(Collectors.toSet());
+        for (IntentNodeDO target : targets) {
+            List<IntentNodeDO> left = collectDescendants(target.getIntentCode(), childrenMap).stream()
+                    .filter(node -> !selected.contains(node.getId()) && matches.test(node))
+                    .toList();
+            if (!left.isEmpty()) {
+                throw new ClientException(String.format(message, target.getName(), summarizeNodeNames(left)));
+            }
+        }
+    }
+
+    /**
+     * 父节点要存在，而且不能是自己或自己的下级，否则整条分支会从页面上消失
+     */
+    private void requireValidParent(String parentCode, String intentCode) {
+        if (parentCode == null) {
+            return;
+        }
+        List<IntentNodeDO> nodes = listActiveNodes();
+        if (nodes.stream().noneMatch(node -> node.getIntentCode().equals(parentCode))) {
+            throw new ClientException("父节点不存在或已删除: " + parentCode);
+        }
+        if (parentCode.equals(intentCode) || collectDescendants(intentCode, buildChildrenMap(nodes)).stream()
+                .anyMatch(node -> node.getIntentCode().equals(parentCode))) {
+            throw new ClientException("父节点不能是自己或自己的下级: " + parentCode);
+        }
+    }
+
     private List<IntentNodeDO> listAndValidateTargetNodes(List<String> ids) {
         Assert.notEmpty(ids, () -> new ClientException("请至少选择一个节点"));
         List<String> normalizedIds = ids.stream().filter(Objects::nonNull).distinct().collect(Collectors.toList());
@@ -547,10 +556,8 @@ public class IntentTreeServiceImpl implements IntentTreeService {
     }
 
     private Map<String, List<IntentNodeDO>> buildChildrenMap(List<IntentNodeDO> nodes) {
-        return nodes.stream().collect(Collectors.groupingBy(node -> {
-            String parentCode = node.getParentCode();
-            return parentCode == null ? "ROOT" : parentCode;
-        }));
+        return nodes.stream().filter(node -> node.getParentCode() != null)
+                .collect(Collectors.groupingBy(IntentNodeDO::getParentCode));
     }
 
     private List<IntentNodeDO> collectDescendants(String intentCode, Map<String, List<IntentNodeDO>> childrenMap) {
@@ -558,11 +565,16 @@ public class IntentTreeServiceImpl implements IntentTreeService {
             return Collections.emptyList();
         }
         List<IntentNodeDO> result = new ArrayList<>();
+        // 旧数据里可能有绕成圈的，走过的不再走
+        Set<String> seen = new HashSet<>(Set.of(intentCode));
         Deque<IntentNodeDO> stack = new ArrayDeque<>(
                 childrenMap.getOrDefault(intentCode, Collections.emptyList())
         );
         while (!stack.isEmpty()) {
             IntentNodeDO current = stack.pop();
+            if (!seen.add(current.getIntentCode())) {
+                continue;
+            }
             result.add(current);
             List<IntentNodeDO> children = childrenMap.getOrDefault(current.getIntentCode(), Collections.emptyList());
             for (int i = children.size() - 1; i >= 0; i--) {

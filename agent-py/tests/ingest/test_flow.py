@@ -30,6 +30,11 @@ async def test_ingest_and_ingest_again(kb):
     second = await kb.chunks(doc)
     assert len(second) > len(first) and not {item[0] for item in first} & {item[0] for item in second}
     await kb.check_vectors(doc)
+    # 旧的是真删掉，不是打个标记留在表里
+    count = "SELECT count(*) FROM t_knowledge_chunk WHERE doc_id = %s"
+    assert await kb.rows(count, doc) == [(len(second),)]
+    await kb.call("DELETE", f"/knowledge-base/docs/{doc}")
+    assert await kb.rows(count, doc) == [(0,)]
 
 
 async def test_images_can_be_opened(kb):
@@ -174,18 +179,58 @@ async def test_pipeline_problems_are_explained(kb):
     assert "已被删除" in (await kb.last_log(doc))[2]
 
 
-async def test_scheduled_refresh_replaces_the_content(kb):
-    await kb.fake(remote="# 远程文档\n\n第一版。\n")
-    doc = await kb.upload("", sourceType="url", sourceLocation=f"{FAKES}/remote/page.md", scheduleEnabled="true", scheduleCron="0 0 3 * * *")
-    assert await kb.chunk(doc) == "success"
-    assert "第一版" in (await kb.chunks(doc))[0][1]
-    await kb.fake(remote="# 远程文档\n\n第二版。\n")
+async def refresh(kb, doc: str, expected: str) -> list[tuple]:
+    """让定时刷新马上到点，等到新内容出现。"""
     await kb.db.execute("UPDATE t_knowledge_document_schedule SET next_run_time = now() - interval '1 second' WHERE doc_id = %s", (doc,))
     for _ in range(60):
         await asyncio.sleep(0.5)
         chunks = await kb.chunks(doc)
-        if chunks and "第二版" in chunks[0][1]:
+        if chunks and expected in chunks[0][1]:
             break
-    assert len(chunks) == 1 and "第二版" in chunks[0][1]
+    assert len(chunks) == 1 and expected in chunks[0][1]
     assert await kb.finished(doc, 5) == "success"
+    return chunks
+
+
+async def remote(kb, path: str, **fields) -> str:
+    return await kb.upload("", sourceType="url", sourceLocation=f"{FAKES}/remote/{path}", **fields)
+
+
+async def test_scheduled_refresh_replaces_the_content(kb):
+    await kb.fake(remote="# 远程文档\n\n第一版。\n")
+    doc = await remote(kb, "page.md", scheduleEnabled="true", scheduleCron="0 0 3 * * *")
+    assert await kb.chunk(doc) == "success"
+    assert "第一版" in (await kb.chunks(doc))[0][1]
+    # 用户起的名字不能被刷新改回去
+    await kb.call("PUT", f"/knowledge-base/docs/{doc}", json={"docName": "我起的名字"})
+    await kb.fake(remote="# 远程文档\n\n第二版。\n", remote_type="application/octet-stream")
+    await refresh(kb, doc, "第二版")
     await kb.check_vectors(doc)
+    assert await kb.rows("SELECT doc_name, file_type, mime_type FROM t_knowledge_document WHERE id = %s", doc) == [
+        ("我起的名字", "markdown", "text/x-web-markdown")
+    ]
+
+
+@pytest.mark.parametrize(("path", "declared", "content", "file_type", "mime_type"), [
+    # 很多网站对所有文件都说是通用类型
+    ("a.md", "application/octet-stream", "# 标题\n\n正文", "markdown", "text/x-web-markdown"),
+    ("a.csv", "text/plain; charset=utf-8", "城市,人口\n北京,1\n", "csv", "text/csv"),
+    # 网址没有扩展名，内容又只看得出是文本，才听源站的
+    ("guide", "text/markdown; charset=utf-8", "# 标题\n\n正文", "markdown", "text/x-web-markdown"),
+    ("export", "text/csv", "城市,人口\n北京,1\n", "csv", "text/csv"),
+    ("page", "application/octet-stream", "<!DOCTYPE html><html><body><p>正文</p></body></html>", "html", "text/html"),
+])
+async def test_remote_files_are_recognised_by_content(kb, path, declared, content, file_type, mime_type):
+    await kb.fake(remote=content, remote_type=declared)
+    doc = await remote(kb, path)
+    assert await kb.chunk(doc) == "success"
+    assert await kb.rows("SELECT file_type, mime_type FROM t_knowledge_document WHERE id = %s", doc) == [(file_type, mime_type)]
+
+
+async def test_renaming_does_not_change_how_a_file_is_parsed(kb):
+    doc = await kb.upload("cities.csv", "城市,人口\n北京,2100万\n上海,2400万\n")
+    assert await kb.chunk(doc) == "success"
+    before = [item[1:3] for item in await kb.chunks(doc)]
+    await kb.call("PUT", f"/knowledge-base/docs/{doc}", json={"docName": "各城市人口"})
+    assert await kb.chunk(doc) == "success"
+    assert [item[1:3] for item in await kb.chunks(doc)] == before

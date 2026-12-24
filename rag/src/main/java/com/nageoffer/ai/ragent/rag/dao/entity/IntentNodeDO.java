@@ -65,8 +65,9 @@ public class IntentNodeDO {
     private Integer level;
 
     /**
-     * 父节点的 intent_code
+     * 父节点的 intent_code，顶层节点为空
      */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String parentCode;
 
     /**

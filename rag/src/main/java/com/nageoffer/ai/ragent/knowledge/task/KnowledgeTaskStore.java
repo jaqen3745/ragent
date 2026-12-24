@@ -58,6 +58,19 @@ public class KnowledgeTaskStore {
     }
 
     /**
+     * 有没有参数相同、还没做完的任务。已经放弃的重新开始，否则永远做不完
+     */
+    public boolean resumeByPayload(String type, String payload) {
+        jdbcTemplate.update("""
+                UPDATE t_knowledge_task
+                SET status = 'pending', attempts = 0, next_run_time = CURRENT_TIMESTAMP, update_time = CURRENT_TIMESTAMP
+                WHERE type = ? AND payload = ? AND status = 'failed'
+                """, type, payload);
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM t_knowledge_task WHERE type = ? AND payload = ?)", Boolean.class, type, payload));
+    }
+
+    /**
      * 领取到点的任务。SKIP LOCKED 保证多个实例同时来领也不会领到同一条
      */
     public List<KnowledgeTask> claim(int limit, Duration lease) {

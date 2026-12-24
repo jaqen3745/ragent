@@ -38,9 +38,16 @@ import com.nageoffer.ai.ragent.rag.service.QueryTermMappingAdminService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
+
 @Service
 @RequiredArgsConstructor
 public class QueryTermMappingAdminServiceImpl implements QueryTermMappingAdminService {
+
+    private static final int EXACT = 1;
+    private static final int REGEX = 3;
+    private static final int WHOLE_WORD = 4;
 
     private final QueryTermMappingMapper queryTermMappingMapper;
     private final BizChangeLogContext bizChangeLogContext;
@@ -65,10 +72,11 @@ public class QueryTermMappingAdminServiceImpl implements QueryTermMappingAdminSe
         QueryTermMappingDO record = new QueryTermMappingDO();
         record.setSourceTerm(sourceTerm);
         record.setTargetTerm(targetTerm);
-        record.setMatchType(requestParam.getMatchType() != null ? requestParam.getMatchType() : 1);
+        record.setMatchType(requestParam.getMatchType() != null ? requestParam.getMatchType() : EXACT);
         record.setPriority(requestParam.getPriority() != null ? requestParam.getPriority() : 0);
         record.setEnabled(requestParam.getEnabled() != null ? (requestParam.getEnabled() ? 1 : 0) : 1);
         record.setRemark(StrUtil.trimToNull(requestParam.getRemark()));
+        validateMatching(record);
 
         queryTermMappingMapper.insert(record);
         bizChangeLogContext.put(String.valueOf(record.getId()), null, record);
@@ -112,6 +120,7 @@ public class QueryTermMappingAdminServiceImpl implements QueryTermMappingAdminSe
         if (requestParam.getRemark() != null) {
             record.setRemark(StrUtil.trimToNull(requestParam.getRemark()));
         }
+        validateMatching(record);
 
         queryTermMappingMapper.updateById(record);
         bizChangeLogContext.put(id, before, queryTermMappingMapper.selectById(id));
@@ -155,6 +164,28 @@ public class QueryTermMappingAdminServiceImpl implements QueryTermMappingAdminSe
                         .orderByDesc(QueryTermMappingDO::getUpdateTime)
         );
         return result.convert(this::toVO);
+    }
+
+    /**
+     * 真正做匹配的是 agent-py 的 {@code retrieval/rewrite.py}，写错的正则在那边只会被跳过，所以保存时就拦下
+     */
+    private static void validateMatching(QueryTermMappingDO record) {
+        int type = record.getMatchType();
+        if (type < EXACT || type > WHOLE_WORD) {
+            throw new ClientException("匹配类型不合法: " + type);
+        }
+        if (type != REGEX) {
+            return;
+        }
+        Pattern pattern;
+        try {
+            pattern = Pattern.compile(record.getSourceTerm());
+        } catch (PatternSyntaxException e) {
+            throw new ClientException("正则表达式写错了: " + e.getDescription());
+        }
+        if (pattern.matcher("").find()) {
+            throw new ClientException("正则表达式不能匹配空内容，否则每个字之间都会插入目标词");
+        }
     }
 
     private QueryTermMappingDO loadById(String id) {

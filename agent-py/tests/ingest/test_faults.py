@@ -2,7 +2,7 @@
 
     RAGENT_INGEST_FAULTS=1 RAGENT_INGEST_JAVA_URL=http://127.0.0.1:9192 uv run pytest tests/ingest/test_faults.py
 
-服务要由 scripts/infra.sh 启动，RAGENT_INGEST_UNIT、RAGENT_INGEST_JAVA_UNIT 是它们的 systemd 单元名。
+Java 只能起一个实例，否则任务会被另一个领走。服务要由 scripts/infra.sh 启动，RAGENT_INGEST_UNIT、RAGENT_INGEST_JAVA_UNIT 是它们的 systemd 单元名。
 """
 
 import asyncio

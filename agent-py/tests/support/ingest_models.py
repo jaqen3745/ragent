@@ -29,8 +29,9 @@ class Control:
     delay: float = 0
     # MinerU 一直说还在跑
     mineru_stuck: bool = False
-    # /remote/ 下的文件内容，测定时刷新
+    # /remote/ 下的文件内容和源站声称的类型，测网址导入和定时刷新
     remote: str = "# 远程文档\n\n第一版。\n"
+    remote_type: str = "text/markdown"
 
 
 def vector(text: str, dimension: int) -> list[float]:
@@ -104,7 +105,7 @@ def create_app(port: int) -> FastAPI:
 
     @app.get("/remote/{name}")
     async def remote(name: str):
-        return Response(control.remote, media_type="text/markdown")
+        return Response(control.remote, media_type=control.remote_type)
 
     @app.get("/result.zip")
     async def archive():

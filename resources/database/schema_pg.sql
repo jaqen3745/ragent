@@ -16,9 +16,10 @@ CREATE TABLE t_user (
     avatar       VARCHAR(128),
     create_time  TIMESTAMP  DEFAULT CURRENT_TIMESTAMP,
     update_time  TIMESTAMP  DEFAULT CURRENT_TIMESTAMP,
-    deleted      SMALLINT     DEFAULT 0,
-    CONSTRAINT uk_user_username UNIQUE (username)
+    deleted      SMALLINT     DEFAULT 0
 );
+-- 逻辑删除后用户名应可重新占用，唯一性只约束未删除的行
+CREATE UNIQUE INDEX uk_user_username ON t_user (username) WHERE deleted = 0;
 COMMENT ON TABLE t_user IS '系统用户表';
 COMMENT ON COLUMN t_user.id IS '主键ID';
 COMMENT ON COLUMN t_user.username IS '用户名，唯一';
@@ -96,13 +97,14 @@ CREATE TABLE t_knowledge_base (
     name            VARCHAR(128) NOT NULL,
     embedding_model VARCHAR(64)  NOT NULL,
     collection_name VARCHAR(64) NOT NULL,
-    created_by      VARCHAR(20)  NOT NULL,
-    updated_by      VARCHAR(20),
+    created_by      VARCHAR(64)  NOT NULL,
+    updated_by      VARCHAR(64),
     create_time     TIMESTAMP  NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time     TIMESTAMP  NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    deleted         SMALLINT     NOT NULL DEFAULT 0,
-    CONSTRAINT uk_collection_name UNIQUE (collection_name)
+    deleted         SMALLINT     NOT NULL DEFAULT 0
 );
+-- 逻辑删除后 collection_name 应可重新占用，唯一性只约束未删除的行
+CREATE UNIQUE INDEX uk_collection_name ON t_knowledge_base (collection_name) WHERE deleted = 0;
 CREATE INDEX idx_kb_name ON t_knowledge_base (name);
 COMMENT ON TABLE t_knowledge_base IS '知识库表';
 
@@ -124,8 +126,8 @@ CREATE TABLE t_knowledge_document (
     schedule_cron    VARCHAR(64),
     ingestion_spec   JSONB,
     pipeline_id      VARCHAR(20),
-    created_by       VARCHAR(20)   NOT NULL,
-    updated_by       VARCHAR(20),
+    created_by       VARCHAR(64)   NOT NULL,
+    updated_by       VARCHAR(64),
     create_time      TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time      TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
     deleted          SMALLINT      NOT NULL DEFAULT 0
@@ -144,8 +146,8 @@ CREATE TABLE t_knowledge_chunk (
     token_count    INTEGER,
     embedding_text TEXT,
     enabled        SMALLINT    NOT NULL DEFAULT 1,
-    created_by     VARCHAR(20) NOT NULL,
-    updated_by     VARCHAR(20),
+    created_by     VARCHAR(64) NOT NULL,
+    updated_by     VARCHAR(64),
     create_time    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     deleted        SMALLINT    NOT NULL DEFAULT 0
@@ -270,8 +272,8 @@ CREATE TABLE t_intent_node (
     prompt_template       TEXT,
     sort_order            INTEGER      NOT NULL DEFAULT 0,
     enabled               SMALLINT     NOT NULL DEFAULT 1,
-    create_by             VARCHAR(20),
-    update_by             VARCHAR(20),
+    create_by             VARCHAR(64),
+    update_by             VARCHAR(64),
     create_time           TIMESTAMP  NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time           TIMESTAMP  NOT NULL DEFAULT CURRENT_TIMESTAMP,
     deleted               SMALLINT     NOT NULL DEFAULT 0
@@ -452,13 +454,14 @@ CREATE TABLE t_ingestion_pipeline (
     id          VARCHAR(20)      NOT NULL PRIMARY KEY,
     name        VARCHAR(100) NOT NULL,
     description TEXT,
-    created_by  VARCHAR(20) DEFAULT '',
-    updated_by  VARCHAR(20) DEFAULT '',
+    created_by  VARCHAR(64) DEFAULT '',
+    updated_by  VARCHAR(64) DEFAULT '',
     create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    deleted     SMALLINT    NOT NULL DEFAULT 0,
-    CONSTRAINT uk_ingestion_pipeline_name UNIQUE (name, deleted)
+    deleted     SMALLINT    NOT NULL DEFAULT 0
 );
+-- 逻辑删除后名称应可重新占用，唯一性只约束未删除的行
+CREATE UNIQUE INDEX uk_ingestion_pipeline_name ON t_ingestion_pipeline (name) WHERE deleted = 0;
 COMMENT ON TABLE t_ingestion_pipeline IS '摄取流水线表';
 
 CREATE TABLE t_ingestion_pipeline_node (
@@ -468,8 +471,8 @@ CREATE TABLE t_ingestion_pipeline_node (
     node_type      VARCHAR(16) NOT NULL,
     settings_json  JSONB,
     condition_json JSONB,
-    created_by     VARCHAR(20) DEFAULT '',
-    updated_by     VARCHAR(20) DEFAULT '',
+    created_by     VARCHAR(64) DEFAULT '',
+    updated_by     VARCHAR(64) DEFAULT '',
     create_time    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     deleted        SMALLINT    NOT NULL DEFAULT 0,

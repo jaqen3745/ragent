@@ -45,10 +45,10 @@ import { RelativeTime } from "@/components/RelativeTime";
 const PAGE_SIZE = 10;
 
 const MATCH_TYPE_OPTIONS = [
-  { value: 1, label: "精确匹配" },
-  { value: 2, label: "前缀匹配" },
-  { value: 3, label: "正则匹配" },
-  { value: 4, label: "整词匹配" }
+  { value: 1, label: "精确匹配", hint: "问题里出现原始词就替换" },
+  { value: 2, label: "前缀匹配", hint: "只替换问题开头的原始词" },
+  { value: 3, label: "正则匹配", hint: "原始词写正则表达式，匹配到的内容都换成目标词，不支持 $1" },
+  { value: 4, label: "整词匹配", hint: "前后紧挨英文字母、数字、下划线时不替换，适合 AI 这类缩写" }
 ];
 
 const matchTypeLabel = (type: number) => {
@@ -393,6 +393,9 @@ export function QueryTermMappingPage() {
                 />
               </div>
             </div>
+            <p className="text-xs text-muted-foreground">
+              {MATCH_TYPE_OPTIONS.find((opt) => opt.value === form.matchType)?.hint}
+            </p>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <label className="text-sm font-medium">启用状态</label>

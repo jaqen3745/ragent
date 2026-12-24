@@ -18,7 +18,6 @@
 package com.nageoffer.ai.ragent.knowledge.sink;
 
 import cn.hutool.crypto.SecureUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.nageoffer.ai.ragent.core.ingest.EmbeddedChunk;
 import com.nageoffer.ai.ragent.core.ingest.DocumentRef;
 import com.nageoffer.ai.ragent.core.ingest.VectorTarget;
@@ -81,7 +80,6 @@ public class RelationalChunkSink implements ChunkSink {
 
     @Override
     public void deleteDocument(VectorTarget target, DocumentRef doc) {
-        chunkMapper.delete(new LambdaQueryWrapper<KnowledgeChunkDO>()
-                .eq(KnowledgeChunkDO::getDocId, doc.docId()));
+        chunkMapper.physicalDeleteByDocId(doc.docId());
     }
 }

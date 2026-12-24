@@ -46,6 +46,10 @@ import org.springframework.stereotype.Service;
 public class UserServiceImpl implements UserService {
 
     private static final String DEFAULT_ADMIN_USERNAME = "admin";
+    /**
+     * 和 t_user.username 以及各表里存用户名的列一样长
+     */
+    private static final int MAX_USERNAME_LENGTH = 64;
 
     private final UserMapper userMapper;
     private final BizChangeLogContext bizChangeLogContext;
@@ -216,6 +220,9 @@ public class UserServiceImpl implements UserService {
     }
 
     private void ensureUsernameAvailable(String username, String excludeId) {
+        if (username.length() > MAX_USERNAME_LENGTH) {
+            throw new ClientException("用户名不能超过 " + MAX_USERNAME_LENGTH + " 个字");
+        }
         UserDO existing = userMapper.selectOne(
                 Wrappers.lambdaQuery(UserDO.class)
                         .eq(UserDO::getUsername, username)

@@ -1,3 +1,4 @@
+import time
 
 import pytest
 
@@ -41,8 +42,34 @@ class Router:
 
 
 # ---------------------------------------------------------------- 改写
-def test_term_mapping_skips_text_already_normalized():
-    assert normalize_terms("年休和年休假", [("年休", "年休假")]) == "年休假和年休假"
+@pytest.mark.parametrize(("text", "mapping", "expected"), [
+    # 精确：出现就替换，已经是目标词的不动
+    ("年休和年休假", ("年休", "年休假", 1), "年休假和年休假"),
+    ("开票和开发票", ("票", "发票", 1), "开发票和开发票"),
+    ("1+1 等于 11", ("1+1", r"\1", 1), r"\1 等于 11"),
+    # 前缀：只管开头那一段
+    ("专票怎么开专票", ("专票", "增值税专用发票", 2), "增值税专用发票怎么开专票"),
+    ("怎么开专票", ("专票", "增值税专用发票", 2), "怎么开专票"),
+    ("年休假几天", ("年休", "年休假", 2), "年休假几天"),
+    # 正则：目标词原样填入
+    ("苹果 耳机和苹果耳机", (r"苹果\s*耳机", "AirPods", 3), "AirPods和AirPods"),
+    ("年休、年休假", ("年休|年假", "年休假", 3), "年休假、年休假"),
+    ("a1b22", (r"(\d)\d?", r"\1", 3), r"a\1b\1"),
+    ("abc", ("x*", "y", 3), "abc"),
+    # 整词：挨着汉字算独立的词，挨着字母数字不算
+    ("用AI写，AIR 和 OpenAI、AI_2 不算", ("AI", "人工智能", 4), "用人工智能写，AIR 和 OpenAI、AI_2 不算"),
+])
+def test_term_mapping(text, mapping, expected):
+    assert normalize_terms(text, [mapping]) == expected
+
+
+def test_term_mappings_apply_in_order_and_skip_broken_ones(caplog):
+    text = "专票" + "a" * 40
+    mappings = [("(专", "坏", 3), ("(a|aa)+b", "慢", 3), ("专票", "普票", 1), ("普票", "发票", 1)]
+    started = time.perf_counter()
+    assert normalize_terms(text, mappings) == "发票" + "a" * 40
+    assert time.perf_counter() - started < 0.5
+    assert [record.args[0] for record in caplog.records] == ["(专", "(a|aa)+b"]
 
 
 @pytest.mark.parametrize("reply", [RuntimeError(), "不是 JSON", "[]", '{"rewrite":" "}'])

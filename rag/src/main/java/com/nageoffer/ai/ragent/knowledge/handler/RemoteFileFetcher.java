@@ -17,14 +17,18 @@
 
 package com.nageoffer.ai.ragent.knowledge.handler;
 
+import com.nageoffer.ai.ragent.core.ingest.MimeTypeDetector;
+import com.nageoffer.ai.ragent.core.ingest.SupportedFileTypes;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import com.nageoffer.ai.ragent.framework.exception.ServiceException;
 import com.nageoffer.ai.ragent.ingestion.util.HttpClientHelper;
 import com.nageoffer.ai.ragent.rag.dto.StoredFileDTO;
 import com.nageoffer.ai.ragent.rag.service.FileStorageService;
+import com.nageoffer.ai.ragent.rag.util.DisplayType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.util.unit.DataSize;
@@ -36,7 +40,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 远程文件拉取服务
@@ -46,6 +52,8 @@ import java.util.Map;
 @Component
 @RequiredArgsConstructor
 public class RemoteFileFetcher {
+
+    private static final Set<String> VAGUE_TYPES = Set.of("application/octet-stream", "text/plain");
 
     private final HttpClientHelper httpClientHelper;
     private final FileStorageService fileStorageService;
@@ -115,7 +123,8 @@ public class RemoteFileFetcher {
             }
 
             String fileName = StringUtils.hasText(response.fileName()) ? response.fileName() : fallbackFileName;
-            return RemoteFetchResult.changed(tempFile, copyResult.size, response.contentType(), fileName, hash, etag, fetchLastModified);
+            return RemoteFetchResult.changed(tempFile, copyResult.size, detectType(tempFile, fileName, response.contentType()),
+                    fileName, hash, etag, fetchLastModified);
         } catch (IOException e) {
             deleteTempFileQuietly(tempFile);
             throw new ServiceException("远程文件拉取失败: " + e.getMessage());
@@ -123,6 +132,16 @@ public class RemoteFileFetcher {
             deleteTempFileQuietly(tempFile);
             throw e;
         }
+    }
+
+    /**
+     * 和本地上传一样按内容和文件名识别，源站说的经常不准，比如对所有文件都说 octet-stream。
+     * 只有内容看不出具体类型、文件名也帮不上忙时才听它的
+     */
+    private static String detectType(Path file, String fileName, String declared) {
+        String detected = MimeTypeDetector.detect(new FileSystemResource(file), fileName);
+        boolean vague = VAGUE_TYPES.contains(detected) && DisplayType.of(fileName, null) == DisplayType.OTHER;
+        return vague && SupportedFileTypes.contains(declared) ? declared.split(";", 2)[0].trim().toLowerCase(Locale.ROOT) : detected;
     }
 
     private HttpClientHelper.HttpHeadResponse tryHead(String url) {
@@ -150,7 +169,8 @@ public class RemoteFileFetcher {
                 throw new ClientException("远程文件内容为空");
             }
             try (InputStream tempInputStream = Files.newInputStream(tempFile)) {
-                return fileStorageService.upload(bucketName, tempInputStream, size, fileName, contentType);
+                return fileStorageService.upload(bucketName, tempInputStream, size, fileName,
+                        detectType(tempFile, fileName, contentType));
             }
         } catch (IOException e) {
             throw new ServiceException("远程文件上传失败: " + e.getMessage());

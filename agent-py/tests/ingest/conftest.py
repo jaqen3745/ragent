@@ -5,13 +5,14 @@ import json
 import os
 import time
 import uuid
+from dataclasses import asdict
 
 import httpx
 import psycopg
 import pytest
 
 from ragent_agent.config import load_settings
-from tests.support.ingest_models import vector
+from tests.support.ingest_models import Control, vector
 
 JAVA = os.environ.get("RAGENT_INGEST_JAVA_URL")
 FAKES = os.environ.get("RAGENT_INGEST_FAKES_URL", "http://127.0.0.1:18081")
@@ -26,7 +27,10 @@ class Knowledge:
         self.id = ""
 
     async def call(self, method: str, path: str, **options):
-        body = (await self.client.request(method, "/api/ragent" + path, **options)).json()
+        response = await self.client.request(method, "/api/ragent" + path, **options)
+        if not response.content:  # 意图树的修改接口，成功时什么都不返回
+            return None
+        body = response.json()
         if body["code"] != "0":
             raise AssertionError(body["message"])
         return body.get("data")
@@ -53,7 +57,9 @@ class Knowledge:
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
             [[status]] = await self.rows("SELECT status FROM t_knowledge_document WHERE id = %s", doc)
-            if status not in ("running", "pending"):
+            # 先改文档状态，再写日志，最后才销掉任务，三步都做完才算结束
+            busy = await self.rows("SELECT 1 FROM t_knowledge_task WHERE biz_id = %s AND status <> 'failed'", doc)
+            if status not in ("running", "pending") and not busy:
                 return status
             await asyncio.sleep(0.2)
         raise AssertionError(f"{seconds} 秒没有结束，文档停在 {status}")
@@ -97,6 +103,6 @@ async def kb():
         body = {"name": name, "collectionName": name, "embeddingModel": settings.ai.embedding.default_model}
         await kb.call("POST", "/knowledge-base", json=body)
         [[kb.id]] = await kb.rows("SELECT id FROM t_knowledge_base WHERE collection_name = %s", name)
-        await kb.fake(failures=0, delay=0, mineru_stuck=False)
+        await kb.fake(**asdict(Control()))
         yield kb
-        await kb.fake(failures=0, delay=0, mineru_stuck=False)
+        await kb.fake(**asdict(Control()))

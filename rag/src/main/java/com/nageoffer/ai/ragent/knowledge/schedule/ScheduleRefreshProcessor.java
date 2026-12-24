@@ -196,7 +196,6 @@ public class ScheduleRefreshProcessor {
                 if (runtimeDoc == null) {
                     throw new ClientException("文档不存在");
                 }
-                runtimeDoc.setDocName(state.stored.getOriginalFilename());
                 runtimeDoc.setFileUrl(state.stored.getUrl());
                 runtimeDoc.setFileType(state.stored.getDetectedType());
                 runtimeDoc.setFileSize(state.stored.getSize());

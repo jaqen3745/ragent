@@ -20,6 +20,7 @@ package com.nageoffer.ai.ragent.knowledge.service.impl;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.bean.copier.CopyOptions;
 import cn.hutool.core.collection.CollUtil;
+import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.lang.Assert;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -273,7 +274,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
                     : IngestionPlan.direct(ingestionSpecCodec.read(documentDO.getIngestionSpec()));
             chunkLogMapper.updateById(KnowledgeDocumentChunkLogDO.builder()
                     .id(chunkLog.getId()).parseProfile(plan.spec().parseProfile().getCode()).build());
-            IngestionOutcome outcome = documentIngestor.run(doc, readFileBytes(documentDO), plan, target, steps::add);
+            IngestionOutcome outcome = documentIngestor.run(doc, storedName(documentDO), readFileBytes(documentDO), plan, target, steps::add);
             // 回填字节探测出的真实 MIME；展示用的 file_type 仍由扩展名决定，两者互不导出
             refreshMimeType(docId, outcome.mimeType());
             markChunkSucceeded(docId, outcome.chunkCount());
@@ -286,6 +287,14 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
 
     private DocumentRef documentRef(KnowledgeDocumentDO documentDO) {
         return new DocumentRef(documentDO.getId(), documentDO.getKbId(), documentDO.getDocName());
+    }
+
+    /**
+     * 存储路径留着上传时的扩展名；当时就没有扩展名的，用识别出来的类型
+     */
+    private static String storedName(KnowledgeDocumentDO documentDO) {
+        String fileUrl = documentDO.getFileUrl();
+        return FileUtil.extName(fileUrl).isEmpty() ? fileUrl + "." + documentDO.getFileType() : fileUrl;
     }
 
     private void markChunkSucceeded(String docId, int chunkCount) {

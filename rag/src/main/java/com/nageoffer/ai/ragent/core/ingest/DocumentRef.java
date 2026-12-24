@@ -22,7 +22,7 @@ package com.nageoffer.ai.ragent.core.ingest;
  *
  * @param docId    文档 ID
  * @param kbId     所属知识库 ID，决定关系库归属
- * @param filename 原始文件名，供类型识别与溯源，可为空（删除路径不需要）
+ * @param filename 文档名，用户能改，只用来溯源，可为空（删除路径不需要）
  */
 public record DocumentRef(String docId, String kbId, String filename) {
 

@@ -46,7 +46,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionOperations;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.HashMap;
@@ -67,7 +66,6 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
     private final TransactionOperations transactionOperations;
     private final BizChangeLogContext bizChangeLogContext;
 
-    @Transactional
     @Override
     @LogRecord(
             success = "创建知识库：{{#requestParam.name}}",
@@ -79,16 +77,7 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
             condition = BizChangeLogContext.RECORD_CONDITION
     )
     public String create(KnowledgeBaseCreateRequest requestParam) {
-        // 名称重复校验
-        String name = requestParam.getName().replaceAll("\\s+", "");
-        Long count = knowledgeBaseMapper.selectCount(
-                new LambdaQueryWrapper<KnowledgeBaseDO>()
-                        .eq(KnowledgeBaseDO::getName, name)
-                        .eq(KnowledgeBaseDO::getDeleted, 0)
-        );
-        if (count > 0) {
-            throw new ServiceException("知识库名称已存在：" + requestParam.getName());
-        }
+        String name = requireAvailableName(requestParam.getName(), null);
 
         // Collection 名重复校验（共享 collection 模型下，向量层不再拦截重复，需在此显式校验）
         Long collectionCount = knowledgeBaseMapper.selectCount(
@@ -99,9 +88,14 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
         if (collectionCount > 0) {
             throw new ServiceException("Collection 名称已存在：" + requestParam.getCollectionName());
         }
+        // 清理是按 Collection 名删的，没做完就重建，会把新知识库的数据一起删掉。
+        // 要排在上面的重名校验之后：删库和登记清理是同一个事务，看得到前者就看得到后者
+        if (taskStore.resumeByPayload(KnowledgeBaseCleanupHandler.TYPE, requestParam.getCollectionName())) {
+            throw new ClientException("同名知识库的旧数据还在清理，请稍后再试：" + requestParam.getCollectionName());
+        }
 
         KnowledgeBaseDO kbDO = KnowledgeBaseDO.builder()
-                .name(requestParam.getName())
+                .name(name)
                 .embeddingModel(requestParam.getEmbeddingModel())
                 .collectionName(requestParam.getCollectionName())
                 .createdBy(UserContext.getUsername())
@@ -109,10 +103,11 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
                 .deleted(0)
                 .build();
 
-        knowledgeBaseMapper.insert(kbDO);
-
-        // 在全局知识库桶下建立该知识库目录（幂等），collectionName 即目录名
-        fileStorageService.createKnowledgeSpace(requestParam.getCollectionName());
+        transactionOperations.executeWithoutResult(tx -> {
+            knowledgeBaseMapper.insert(kbDO);
+            // 在全局知识库桶下建立该知识库目录（幂等），collectionName 即目录名
+            fileStorageService.createKnowledgeSpace(requestParam.getCollectionName());
+        });
 
         bizChangeLogContext.put(String.valueOf(kbDO.getId()), null, kbDO);
         return String.valueOf(kbDO.getId());
@@ -177,23 +172,7 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
         }
         KnowledgeBaseDO before = BeanUtil.copyProperties(kb, KnowledgeBaseDO.class);
 
-        if (!StringUtils.hasText(requestParam.getName())) {
-            throw new ClientException("知识库名称不能为空");
-        }
-
-        // 名称重复校验（排除当前知识库）
-        String name = requestParam.getName().replaceAll("\\s+", "");
-        Long count = knowledgeBaseMapper.selectCount(
-                Wrappers.lambdaQuery(KnowledgeBaseDO.class)
-                        .eq(KnowledgeBaseDO::getName, name)
-                        .ne(KnowledgeBaseDO::getId, kbId)
-                        .eq(KnowledgeBaseDO::getDeleted, 0)
-        );
-        if (count > 0) {
-            throw new ServiceException("知识库名称已存在：" + requestParam.getName());
-        }
-
-        kb.setName(requestParam.getName());
+        kb.setName(requireAvailableName(requestParam.getName(), kbId));
         kb.setUpdatedBy(UserContext.getUsername());
         knowledgeBaseMapper.updateById(kb);
         bizChangeLogContext.put(kbId, before, knowledgeBaseMapper.selectById(kbId));
@@ -237,6 +216,27 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
             taskStore.enqueue(KnowledgeBaseCleanupHandler.TYPE, kbId, kbDO.getCollectionName(), operator);
         });
         bizChangeLogContext.put(kbId, before, null);
+    }
+
+    /**
+     * 校验名称并返回要存的写法。只差空格的算重名
+     *
+     * @param excludeId 重命名时排除自己
+     */
+    private String requireAvailableName(String name, String excludeId) {
+        if (!StringUtils.hasText(name)) {
+            throw new ClientException("知识库名称不能为空");
+        }
+        Long count = knowledgeBaseMapper.selectCount(
+                Wrappers.lambdaQuery(KnowledgeBaseDO.class)
+                        .apply("regexp_replace(name, '\\s+', '', 'g') = {0}", name.replaceAll("\\s+", ""))
+                        .ne(excludeId != null, KnowledgeBaseDO::getId, excludeId)
+                        .eq(KnowledgeBaseDO::getDeleted, 0)
+        );
+        if (count > 0) {
+            throw new ServiceException("知识库名称已存在：" + name.trim());
+        }
+        return name.trim();
     }
 
     @Override

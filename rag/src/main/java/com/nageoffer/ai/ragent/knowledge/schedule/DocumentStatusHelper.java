@@ -67,7 +67,6 @@ public class DocumentStatusHelper {
     public void applyRefreshedFileMetadata(String docId, StoredFileDTO stored) {
         KnowledgeDocumentDO update = KnowledgeDocumentDO.builder()
                 .id(docId)
-                .docName(stored.getOriginalFilename())
                 .fileUrl(stored.getUrl())
                 .fileType(stored.getDetectedType())
                 .fileSize(stored.getSize())

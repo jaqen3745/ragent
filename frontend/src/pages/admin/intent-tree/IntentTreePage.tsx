@@ -593,14 +593,16 @@ function IntentNodeDialog({
   }, [open, resolvedDefaults, form]);
 
   const parentOptions = useMemo(() => {
-    const filtered =
-        mode === "edit" && node ? treeOptions.filter((item) => item.value !== node.intentCode) : treeOptions;
+    // 自己和自己的下级不能当父节点
+    const excluded = new Set(mode === "edit" && node ? buildTreeOptions([node]).map((item) => item.value) : []);
+    const filtered = treeOptions.filter((item) => !excluded.has(item.value));
     const rootOption: TreeOption = { label: "ROOT", value: ROOT_PARENT, node: null, depth: 0 };
     return [rootOption, ...filtered];
   }, [mode, node, treeOptions]);
 
   const handleSubmit = async (values: FormValues) => {
-    const parentCode = values.parentCode === ROOT_PARENT ? null : values.parentCode || null;
+    // 空字符串表示放到顶层，后端把 null 当成不修改
+    const parentCode = values.parentCode === ROOT_PARENT ? "" : values.parentCode || "";
     const examples = values.examplesText
         ? values.examplesText
             .split("\n")
@@ -642,21 +644,22 @@ function IntentNodeDialog({
         };
         await onCreate(payload);
       } else if (node) {
+        // 清空的内容要传空值，不传后端就不改
         const payload: IntentNodeUpdatePayload = {
           name: values.name.trim(),
           level: values.level,
           parentCode,
-          description: values.description?.trim() || undefined,
-          examples: examples.length > 0 ? examples : undefined,
+          description: values.description?.trim() || "",
+          examples,
           collectionNames: values.kind === 0 ? values.collectionNames : [],
-          mcpToolId: values.kind === 2 ? values.mcpToolId?.trim() || undefined : undefined,
+          mcpToolId: values.kind === 2 ? values.mcpToolId?.trim() || "" : "",
           requireConfirm,
           kind: values.kind,
           topK: values.topK ?? undefined,
           sortOrder: values.sortOrder ?? 0,
           enabled: values.enabled ? 1 : 0,
-          promptSnippet: values.kind === 2 ? undefined : values.promptSnippet?.trim() || undefined,
-          promptTemplate: values.kind === 2 ? undefined : values.promptTemplate?.trim() || undefined
+          promptSnippet: values.kind === 2 ? undefined : values.promptSnippet?.trim() || "",
+          promptTemplate: values.kind === 2 ? undefined : values.promptTemplate?.trim() || ""
         };
         await onUpdate(node.id, payload);
       }

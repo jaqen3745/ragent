@@ -288,7 +288,8 @@ export function IntentEditPage() {
       return;
     }
 
-    const parentCode = values.parentCode === ROOT_PARENT ? null : values.parentCode || null;
+    // 空字符串表示放到顶层，后端把 null 当成不修改
+    const parentCode = values.parentCode === ROOT_PARENT ? "" : values.parentCode || "";
     const examples = values.examplesText
       ? values.examplesText
           .split("\n")

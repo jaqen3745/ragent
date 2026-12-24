@@ -104,6 +104,20 @@ class KnowledgeTaskStoreTest {
     }
 
     @Test
+    void shouldRestartGivenUpTasksWithTheSamePayload() {
+        store.enqueue("a", "1", "p", "alice");
+        assertFalse(store.resumeByPayload("a", "q"));
+        assertFalse(store.resumeByPayload("b", "p"));
+        KnowledgeTask task = store.claim(1, LEASE).get(0);
+        assertTrue(store.resumeByPayload("a", "p"));
+        // 正在处理的不受影响
+        assertTrue(store.giveUp(task, "放弃"));
+        assertTrue(store.claim(1, LEASE).isEmpty());
+        assertTrue(store.resumeByPayload("a", "p"));
+        assertEquals(1, store.claim(1, LEASE).get(0).attempts());
+    }
+
+    @Test
     void shouldWaitBeforeRetryAndNeverClaimFailed() {
         store.enqueue("a", "1", null, "alice");
         store.enqueue("a", "2", null, "alice");

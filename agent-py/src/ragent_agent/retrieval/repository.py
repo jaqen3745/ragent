@@ -18,13 +18,13 @@ class RetrievalRepository:
     def __init__(self, pool: AsyncConnectionPool):
         self._pool = pool
 
-    async def term_mappings(self) -> list[tuple[str, str]]:
-        """(原词, 目标词)，优先级高的、原词长的在前。"""
+    async def term_mappings(self) -> list[tuple[str, str, int]]:
+        """(原词, 目标词, 匹配类型)，优先级数值小的、原词长的在前。"""
         async with self._pool.connection() as conn:
             cursor = await conn.execute(
-                "SELECT source_term, target_term FROM t_query_term_mapping"
-                " WHERE enabled = 1 AND deleted = 0 AND match_type = 1 AND source_term <> '' AND target_term <> ''"
-                " ORDER BY priority DESC, length(source_term) DESC, id"
+                "SELECT source_term, target_term, match_type FROM t_query_term_mapping"
+                " WHERE enabled = 1 AND deleted = 0 AND source_term <> '' AND target_term <> ''"
+                " ORDER BY priority, length(source_term) DESC, id"
             )
             return await cursor.fetchall()
 
