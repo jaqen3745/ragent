@@ -32,12 +32,7 @@ import java.util.Map;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record IngestionStep(String name, String status, long durationMs, String message, Map<String, Object> sample) {
 
-    public static final String PARSE = "parse";
-    public static final String CHUNK = "chunk";
-    public static final String EMBED = "embed";
-    public static final String PERSIST = "persist";
-
     public static IngestionStep persisted(long durationMs) {
-        return new IngestionStep(PERSIST, "success", durationMs, "", null);
+        return new IngestionStep("persist", "success", durationMs, "", null);
     }
 }

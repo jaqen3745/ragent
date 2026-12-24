@@ -80,7 +80,7 @@ class Knowledge:
             assert json.loads(vectors[id]) == pytest.approx(vector(text, self.dimension), abs=1e-5)
 
     async def last_log(self, doc: str) -> tuple:
-        rows = await self.rows("SELECT status, chunk_count, error_message, extract_duration, embed_duration FROM "
+        rows = await self.rows("SELECT status, chunk_count, error_message, steps FROM "
                                "t_knowledge_document_chunk_log WHERE doc_id = %s ORDER BY id DESC LIMIT 1", doc)
         return rows[0]
 

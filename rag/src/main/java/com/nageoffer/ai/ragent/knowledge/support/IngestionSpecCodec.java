@@ -126,8 +126,7 @@ public class IngestionSpecCodec {
     /**
      * 四个整数 → 分块预算：哨兵翻译与缺失回落只有这一份
      * <p>
-     * 前端提交的扁平键与库里回读的嵌套 {@code budget} 都收在这里；旧数据里的 {@code Integer.MAX_VALUE}
-     * 同样落回整篇不分块，它正是 {@link ChunkBudget#wholeDocument()} 的内部取值
+     * 前端提交的扁平键与库里回读的嵌套 {@code budget} 都收在这里
      */
     private static ChunkBudget toBudget(Integer maxChars, Integer overlap, Integer rows, Integer tolerance) {
         if (maxChars != null && maxChars == WHOLE_DOCUMENT_SENTINEL) {

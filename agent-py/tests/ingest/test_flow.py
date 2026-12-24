@@ -19,8 +19,11 @@ async def test_ingest_and_ingest_again(kb):
     doc = await kb.upload("merchant-manual.md", (FIXTURES / "documents/merchant-manual.md").read_bytes())
     assert await kb.chunk(doc) == "success"
     first = await kb.chunks(doc)
-    status, count, error, parse, embed = await kb.last_log(doc)
-    assert (status, count, error) == ("success", len(first), None) and parse >= 0 and embed > 0
+    status, count, error, steps = await kb.last_log(doc)
+    assert (status, count, error) == ("success", len(first), None)
+    assert [step["name"] for step in steps] == ["parse", "chunk", "embed", "persist"]
+    [log] = (await kb.call("GET", f"/knowledge-base/docs/{doc}/chunk-logs"))["records"]
+    assert log["otherDuration"] == max(0, log["totalDuration"] - sum(step["durationMs"] for step in steps))
     await kb.check_vectors(doc)
     # 换参数重新分块，旧的要全部换掉
     await kb.call("PUT", f"/knowledge-base/docs/{doc}", json={
@@ -107,7 +110,7 @@ async def test_bad_files_fail_once_with_a_reason(kb):
     bad = await kb.upload("broken.xlsx", (FILES / "broken.xlsx").read_bytes())
     # 不重试，所以很快就有结果
     assert await kb.chunk(bad, 5) == "failed"
-    status, _, error, _, _ = await kb.last_log(bad)
+    status, _, error, _ = await kb.last_log(bad)
     assert status == "failed" and "打不开" in error
 
 

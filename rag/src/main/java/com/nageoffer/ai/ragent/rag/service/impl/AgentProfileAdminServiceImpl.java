@@ -93,9 +93,6 @@ public class AgentProfileAdminServiceImpl implements AgentProfileAdminService {
                         .select(AgentPromptDO::getAgentId, AgentPromptDO::getSlotKey)
                         .isNotNull(AgentPromptDO::getContent)
                         .ne(AgentPromptDO::getContent, ""))
-                .stream()
-                // 认不出的 slot_key 是删槽位留下的历史数据
-                .filter(prompt -> AgentPromptSlot.find(prompt.getSlotKey()).isPresent())
                 .forEach(prompt -> configured.merge(prompt.getAgentId(), 1, Integer::sum));
         return configured;
     }

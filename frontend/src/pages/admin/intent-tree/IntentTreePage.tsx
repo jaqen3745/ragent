@@ -154,16 +154,6 @@ const findNodeByCode = (nodes: IntentNodeTree[], code: string | null): IntentNod
   return null;
 };
 
-const resolveCollections = (node: {
-  collectionNames?: string[] | null;
-  collectionName?: string | null;
-}) =>
-    node.collectionNames?.length
-        ? node.collectionNames
-        : node.collectionName
-            ? [node.collectionName]
-            : [];
-
 const resolveLevelLabel = (value?: number | null) =>
     LEVEL_OPTIONS.find((option) => option.value === (value ?? 0))?.label ?? "UNKNOWN";
 
@@ -425,11 +415,11 @@ export function IntentTreePage() {
                       </div>
                       <div className="flex items-start justify-between gap-3">
                         <span className="shrink-0 text-muted-foreground">知识库</span>
-                        {resolveCollections(selectedNode).length === 0 ? (
+                        {selectedNode.collectionNames.length === 0 ? (
                           <span className="text-muted-foreground">-</span>
                         ) : (
                           <div className="flex max-w-[75%] flex-wrap justify-end gap-1">
-                            {resolveCollections(selectedNode).map((collectionName) => (
+                            {selectedNode.collectionNames.map((collectionName) => (
                               <Badge
                                 key={collectionName}
                                 variant="secondary"
@@ -542,11 +532,7 @@ function IntentNodeDialog({
         level: node.level ?? 0,
         kind: node.kind ?? 0,
         parentCode: node.parentCode || ROOT_PARENT,
-        collectionNames: node.collectionNames?.length
-          ? node.collectionNames
-          : node.collectionName
-            ? [node.collectionName]
-            : [],
+        collectionNames: node.collectionNames,
         mcpToolId: node.mcpToolId || "",
         requireConfirm: node.requireConfirm === 1,
         description: node.description || "",

@@ -59,26 +59,6 @@ public class KnowledgeDocumentChunkLogVO {
     private String pipelineName;
 
     /**
-     * 文本提取耗时（毫秒）
-     */
-    private Long extractDuration;
-
-    /**
-     * 分块耗时（毫秒）
-     */
-    private Long chunkDuration;
-
-    /**
-     * 嵌入 API 耗时（毫秒）
-     */
-    private Long embedDuration;
-
-    /**
-     * DB 持久化耗时（毫秒）
-     */
-    private Long persistDuration;
-
-    /**
      * 其他耗时（毫秒）
      */
     private Long otherDuration;
@@ -99,7 +79,7 @@ public class KnowledgeDocumentChunkLogVO {
     private String errorMessage;
 
     /**
-     * 每一步的状态、耗时和说明。早期的日志没有
+     * 每一步的状态、耗时和说明
      */
     private List<IngestionStep> steps;
 

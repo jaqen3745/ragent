@@ -98,10 +98,8 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 @Slf4j
 @Service
@@ -179,7 +177,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         bizChangeLogContext.put(String.valueOf(documentDO.getId()), null, documentDO);
         bizChangeLogContext.putName(documentDO.getDocName());
 
-        return toVO(documentDO);
+        return BeanUtil.toBean(documentDO, KnowledgeDocumentVO.class);
     }
 
     @Override
@@ -327,10 +325,6 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
                 .id(logId)
                 .status(status.getCode())
                 .chunkCount(chunkCount)
-                .extractDuration(durationOf(steps, IngestionStep.PARSE))
-                .chunkDuration(durationOf(steps, IngestionStep.CHUNK))
-                .embedDuration(durationOf(steps, IngestionStep.EMBED))
-                .persistDuration(durationOf(steps, IngestionStep.PERSIST))
                 .totalDuration(System.currentTimeMillis() - startTime)
                 .errorMessage(errorMessage)
                 .steps(writeSteps(steps))
@@ -354,10 +348,6 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
             log.warn("分块日志里的步骤读不出来: {}", json, e);
             return List.of();
         }
-    }
-
-    private static long durationOf(List<IngestionStep> steps, String name) {
-        return steps.stream().filter(step -> name.equals(step.name())).mapToLong(IngestionStep::durationMs).sum();
     }
 
     private record ProcessModeConfig(ProcessMode processMode, String ingestionSpec, String pipelineId) {
@@ -429,7 +419,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
     public KnowledgeDocumentVO get(String docId) {
         KnowledgeDocumentDO documentDO = documentMapper.selectById(docId);
         Assert.notNull(documentDO, () -> new ClientException("文档不存在"));
-        return toVO(documentDO);
+        return BeanUtil.toBean(documentDO, KnowledgeDocumentVO.class);
     }
 
     @Override
@@ -554,7 +544,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
                 .orderByDesc(KnowledgeDocumentDO::getCreateTime);
 
         IPage<KnowledgeDocumentVO> result = documentMapper.selectPage(pageParam, queryWrapper)
-                .convert(this::toVO);
+                .convert(each -> BeanUtil.toBean(each, KnowledgeDocumentVO.class));
 
         List<String> docIds = result.getRecords().stream()
                 .map(KnowledgeDocumentVO::getId)
@@ -563,21 +553,6 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         result.getRecords().forEach(vo -> vo.setChunksEdited(editedDocIds.contains(vo.getId())));
 
         return result;
-    }
-
-    /**
-     * DO → VO：摄取配置经 codec 归一化后再出参
-     * <p>
-     * 库里可能留着旧构建写下的 {@code Integer.MAX_VALUE}（整篇不分块的领域内部哨兵），
-     * 而线路上的约定是 {@code -1}。归一化放在出参这一层，旧行不刷库也能正确回显；
-     * 列为空表示"走默认"，这个语义要留着，所以空值不在此处物化成一份显式 JSON
-     */
-    private KnowledgeDocumentVO toVO(KnowledgeDocumentDO documentDO) {
-        KnowledgeDocumentVO vo = BeanUtil.toBean(documentDO, KnowledgeDocumentVO.class);
-        if (StringUtils.hasText(documentDO.getIngestionSpec())) {
-            vo.setIngestionSpec(ingestionSpecCodec.write(ingestionSpecCodec.read(documentDO.getIngestionSpec())));
-        }
-        return vo;
     }
 
     private Set<String> findEditedDocIds(List<String> docIds) {
@@ -734,7 +709,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
             }
             Long totalDuration = each.getTotalDuration();
             if (totalDuration != null) {
-                vo.setOtherDuration(getOther(vo, totalDuration));
+                vo.setOtherDuration(getOther(vo.getSteps(), totalDuration));
             }
             return vo;
         }).toList());
@@ -744,11 +719,8 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
     /**
      * 没有归到任何一步的时间，比如读文件、改状态
      */
-    private static long getOther(KnowledgeDocumentChunkLogVO log, long totalDuration) {
-        long known = log.getSteps().isEmpty()
-                ? Stream.of(log.getExtractDuration(), log.getChunkDuration(), log.getEmbedDuration(), log.getPersistDuration())
-                .filter(Objects::nonNull).mapToLong(Long::longValue).sum()
-                : log.getSteps().stream().mapToLong(IngestionStep::durationMs).sum();
+    private static long getOther(List<IngestionStep> steps, long totalDuration) {
+        long known = steps.stream().mapToLong(IngestionStep::durationMs).sum();
         return Math.max(0, totalDuration - known);
     }
 

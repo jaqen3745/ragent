@@ -69,26 +69,6 @@ public class KnowledgeDocumentChunkLogDO {
     private String pipelineId;
 
     /**
-     * 文本提取耗时（毫秒）
-     */
-    private Long extractDuration;
-
-    /**
-     * 分块耗时（毫秒）
-     */
-    private Long chunkDuration;
-
-    /**
-     * 嵌入 API 耗时（毫秒）
-     */
-    private Long embedDuration;
-
-    /**
-     * DB 持久化耗时（毫秒）
-     */
-    private Long persistDuration;
-
-    /**
      * 总耗时（毫秒）
      */
     private Long totalDuration;

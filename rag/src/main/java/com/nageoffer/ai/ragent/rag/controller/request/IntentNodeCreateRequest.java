@@ -30,7 +30,6 @@ import java.util.List;
 @Builder
 public class IntentNodeCreateRequest {
 
-    private String kbId;
     private List<String> collectionNames;
     private String intentCode;
     private String name;

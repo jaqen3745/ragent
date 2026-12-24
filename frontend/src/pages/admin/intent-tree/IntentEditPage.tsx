@@ -80,8 +80,7 @@ type FlatIntentNode = {
   parentCode?: string | null;
   description?: string | null;
   examples?: string | null;
-  collectionName?: string | null;
-  collectionNames?: string[] | null;
+  collectionNames: string[];
   mcpToolId?: string | null;
   requireConfirm: number;
   topK?: number | null;
@@ -125,7 +124,6 @@ const flattenIntentTree = (
       parentCode: node.parentCode,
       description: node.description,
       examples: node.examples,
-      collectionName: node.collectionName,
       collectionNames: node.collectionNames,
       mcpToolId: node.mcpToolId,
       requireConfirm: node.requireConfirm === 1 ? 1 : 0,
@@ -229,11 +227,7 @@ export function IntentEditPage() {
       level: currentNode.level ?? 0,
       kind: currentNode.kind ?? 0,
       parentCode: currentNode.parentCode || ROOT_PARENT,
-      collectionNames: currentNode.collectionNames?.length
-        ? currentNode.collectionNames
-        : currentNode.collectionName
-          ? [currentNode.collectionName]
-          : [],
+      collectionNames: currentNode.collectionNames,
       mcpToolId: currentNode.mcpToolId || "",
       requireConfirm: currentNode.requireConfirm === 1,
       description: currentNode.description || "",

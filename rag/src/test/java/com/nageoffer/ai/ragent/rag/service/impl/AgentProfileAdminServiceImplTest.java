@@ -70,14 +70,13 @@ class AgentProfileAdminServiceImplTest {
     }
 
     /**
-     * 库里可能还有 Workflow 时期的槽位，既不列出来，也不计入覆盖率
+     * 没填的槽位也要列出来，覆盖率只算填了的
      */
     @Test
-    void ignoresSlotsLeftOverFromWorkflow() {
+    void listsEverySlotAndCountsFilledOnes() {
         when(profileMapper.selectById("agent-b")).thenReturn(AgentProfileDO.builder().id("agent-b").builtin(0).build());
         when(profileMapper.selectList(any())).thenReturn(List.of(AgentProfileDO.builder().id("agent-b").builtin(0).build()));
         when(promptMapper.selectList(any())).thenReturn(List.of(
-                AgentPromptDO.builder().agentId("agent-b").slotKey("KB_ANSWER").content("旧的合成要求").build(),
                 AgentPromptDO.builder().agentId("agent-b").slotKey("AGENT_MAIN").content("你是客服").build()));
 
         AgentPromptConfigVO config = service.loadPrompts("agent-b");

@@ -8,8 +8,7 @@ export interface IntentNodeTree {
   parentCode?: string | null;
   description?: string | null;
   examples?: string | null;
-  collectionName?: string | null;
-  collectionNames?: string[] | null;
+  collectionNames: string[];
   mcpToolId?: string | null;
   requireConfirm?: number | null;
   topK?: number | null;
@@ -22,7 +21,6 @@ export interface IntentNodeTree {
 }
 
 export interface IntentNodeCreatePayload {
-  kbId?: string;
   collectionNames?: string[];
   intentCode: string;
   name: string;
@@ -46,8 +44,7 @@ export interface IntentNodeUpdatePayload {
   parentCode?: string | null;
   description?: string | null;
   examples?: string[];
-  collectionName?: string | null;
-  collectionNames?: string[] | null;
+  collectionNames?: string[];
   mcpToolId?: string | null;
   requireConfirm?: number | null;
   topK?: number | null;

@@ -162,10 +162,6 @@ CREATE TABLE t_knowledge_document_chunk_log (
     process_mode       VARCHAR(16),
     parse_profile      VARCHAR(16),
     pipeline_id        VARCHAR(20),
-    extract_duration   BIGINT,
-    chunk_duration     BIGINT,
-    embed_duration     BIGINT,
-    persist_duration   BIGINT,
     total_duration     BIGINT,
     chunk_count        INTEGER,
     error_message      TEXT,
@@ -255,14 +251,12 @@ COMMENT ON COLUMN t_knowledge_task.last_error IS '最近一次失败原因';
 
 CREATE TABLE t_intent_node (
     id                    VARCHAR(20)       NOT NULL PRIMARY KEY,
-    kb_id                 VARCHAR(20),
     intent_code           VARCHAR(64)  NOT NULL,
     name                  VARCHAR(64)  NOT NULL,
     level                 SMALLINT     NOT NULL,
     parent_code           VARCHAR(64),
     description           VARCHAR(512),
     examples              TEXT,
-    collection_name       VARCHAR(128),
     collection_names      JSONB        NOT NULL DEFAULT '[]'::jsonb,
     top_k                 INTEGER,
     mcp_tool_id           VARCHAR(128),
@@ -575,10 +569,6 @@ COMMENT ON COLUMN t_knowledge_document_chunk_log.status IS '状态';
 COMMENT ON COLUMN t_knowledge_document_chunk_log.process_mode IS '处理模式';
 COMMENT ON COLUMN t_knowledge_document_chunk_log.parse_profile IS '解析档位';
 COMMENT ON COLUMN t_knowledge_document_chunk_log.pipeline_id IS 'Pipeline ID';
-COMMENT ON COLUMN t_knowledge_document_chunk_log.extract_duration IS '提取耗时（毫秒）';
-COMMENT ON COLUMN t_knowledge_document_chunk_log.chunk_duration IS '分块耗时（毫秒）';
-COMMENT ON COLUMN t_knowledge_document_chunk_log.embed_duration IS '向量化耗时（毫秒）';
-COMMENT ON COLUMN t_knowledge_document_chunk_log.persist_duration IS 'DB持久化耗时（毫秒）';
 COMMENT ON COLUMN t_knowledge_document_chunk_log.total_duration IS '总耗时（毫秒）';
 COMMENT ON COLUMN t_knowledge_document_chunk_log.chunk_count IS '分块数量';
 COMMENT ON COLUMN t_knowledge_document_chunk_log.error_message IS '错误信息';
@@ -626,14 +616,12 @@ COMMENT ON COLUMN t_knowledge_document_schedule_exec.update_time IS '更新时�
 
 -- t_intent_node
 COMMENT ON COLUMN t_intent_node.id IS '自增主键';
-COMMENT ON COLUMN t_intent_node.kb_id IS '知识库ID';
 COMMENT ON COLUMN t_intent_node.intent_code IS '业务唯一标识';
 COMMENT ON COLUMN t_intent_node.name IS '展示名称';
 COMMENT ON COLUMN t_intent_node.level IS '层级 0：DOMAIN 1：CATEGORY 2：TOPIC';
 COMMENT ON COLUMN t_intent_node.parent_code IS '父节点标识';
 COMMENT ON COLUMN t_intent_node.description IS '语义描述';
 COMMENT ON COLUMN t_intent_node.examples IS '示例问题';
-COMMENT ON COLUMN t_intent_node.collection_name IS '兼容旧版本，后续删除';
 COMMENT ON COLUMN t_intent_node.collection_names IS '知识库Collection集合';
 COMMENT ON COLUMN t_intent_node.top_k IS '知识库检索TopK';
 COMMENT ON COLUMN t_intent_node.mcp_tool_id IS 'MCP工具ID';

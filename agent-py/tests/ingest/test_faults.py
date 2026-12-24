@@ -113,7 +113,7 @@ async def test_given_up_after_too_many_crashes(kb):
     await java_is_back()
     await kb.db.execute("UPDATE t_knowledge_task SET next_run_time = now() WHERE biz_id = %s", (doc,))
     assert await kb.finished(doc, 20) == "failed"
-    status, _, error, _, _ = await kb.last_log(doc)
+    status, _, error, _ = await kb.last_log(doc)
     assert (status, error) == ("failed", "处理途中服务中断")
     # 可以手工再来一次
     await kb.fake(delay=0)
@@ -139,7 +139,7 @@ async def test_image_that_cannot_be_described(kb):
     image = await kb.upload("photo.png", (FILES / "photo.png").read_bytes())
     await start(kb, image)
     await asyncio.sleep(2)
-    status, _, error, _, _ = await kb.last_log(image)
+    status, _, error, _ = await kb.last_log(image)
     assert status == "failed" and "图片识别失败" in error
     await kb.fake(failures=0)
     assert await kb.finished(image, 40) == "success"
@@ -153,7 +153,7 @@ async def test_mineru_that_never_finishes(kb):
     doc = await kb.upload("a.pdf", (FIXTURES / "documents/merchant-manual.pdf").read_bytes())
     await start(kb, doc)
     await asyncio.sleep(8)
-    status, _, error, _, _ = await kb.last_log(doc)
+    status, _, error, _ = await kb.last_log(doc)
     assert status == "failed" and "超过 5 秒没有完成" in error
     await kb.fake(mineru_stuck=False)
     assert await kb.finished(doc, 40) == "success"

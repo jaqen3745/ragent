@@ -92,8 +92,8 @@ public class AgentDashboardReader {
     /*
      * 同一批展开结果同时用于状态汇总、Top 工具、确认工具与调用趋势；未知 JSON/状态显式归入 other
      *
-     * last_call_at 取的是所在回复的创建时间而不是块里的 at：at 是字符串且历史数据只有 HH:mm:ss，
-     * 解析不出日期，两者相差的是一次回复内部的间隔，够支撑「最近一次调用」这种相对时间读数
+     * last_call_at 取的是所在回复的创建时间而不是块里的 at：at 是 JSON 里的字符串，用它要逐条转换，
+     * 而两者相差的只是一次回复内部的间隔，够支撑「最近一次调用」这种相对时间读数
      */
     static final String BLOCKS_SQL = """
             WITH blocks AS MATERIALIZED (

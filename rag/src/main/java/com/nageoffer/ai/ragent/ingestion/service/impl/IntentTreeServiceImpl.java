@@ -17,7 +17,6 @@
 
 package com.nageoffer.ai.ragent.ingestion.service.impl;
 
-import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.lang.Assert;
 import cn.hutool.core.util.StrUtil;
@@ -49,7 +48,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -93,7 +91,6 @@ public class IntentTreeServiceImpl implements IntentTreeService {
      */
     private IntentNodeTreeVO buildTree(IntentNodeDO current, Map<String, List<IntentNodeDO>> childrenMap, Set<String> shown) {
         IntentNodeTreeVO result = BeanUtil.toBean(current, IntentNodeTreeVO.class);
-        result.setCollectionNames(effectiveCollectionNames(current));
         List<IntentNodeTreeVO> children = childrenMap.getOrDefault(current.getIntentCode(), List.of()).stream()
                 .filter(child -> shown.add(child.getIntentCode()))
                 .map(child -> buildTree(child, childrenMap, shown))
@@ -129,20 +126,18 @@ public class IntentTreeServiceImpl implements IntentTreeService {
         if (Objects.equals(kind, IntentKind.MCP.getCode())) {
             requireUniqueMcpToolId(StrUtil.trim(requestParam.getMcpToolId()), null);
         }
-        CollectionBinding collectionBinding = Objects.equals(kind, IntentKind.KB.getCode())
-                ? resolveCreateCollectionBinding(requestParam)
-                : CollectionBinding.empty();
+        List<String> collectionNames = Objects.equals(kind, IntentKind.KB.getCode())
+                ? requireCollections(requestParam.getCollectionNames())
+                : List.of();
         if (Objects.equals(requestParam.getLevel(), IntentLevel.TOPIC.getCode())
                 && Objects.equals(kind, IntentKind.KB.getCode())
-                && collectionBinding.collectionNames().isEmpty()) {
+                && collectionNames.isEmpty()) {
             throw new ClientException("TOPIC级别的RAG检索节点必须至少指定一个目标知识库");
         }
 
         IntentNodeDO node = IntentNodeDO.builder()
                 .intentCode(requestParam.getIntentCode())
-                .kbId(collectionBinding.primaryKbId())
-                .collectionName(firstOrNull(collectionBinding.collectionNames()))
-                .collectionNames(collectionBinding.collectionNames())
+                .collectionNames(collectionNames)
                 .name(requestParam.getName())
                 .level(requestParam.getLevel())
                 .parentCode(parentCode)
@@ -215,16 +210,8 @@ public class IntentTreeServiceImpl implements IntentTreeService {
             node.setMcpToolId(StrUtil.trim(req.getMcpToolId()));
         }
 
-        CollectionBinding collectionBinding = null;
         if (req.getCollectionNames() != null) {
-            collectionBinding = resolveCollectionBinding(req.getCollectionNames());
-        } else if (req.getCollectionName() != null) {
-            collectionBinding = resolveCollectionBinding(
-                    StrUtil.isBlank(req.getCollectionName()) ? List.of() : List.of(req.getCollectionName())
-            );
-        }
-        if (collectionBinding != null) {
-            applyCollectionBinding(node, collectionBinding);
+            node.setCollectionNames(requireCollections(req.getCollectionNames()));
         }
         if (req.getTopK() != null) {
             node.setTopK(normalizeTopK(req.getTopK()));
@@ -242,11 +229,11 @@ public class IntentTreeServiceImpl implements IntentTreeService {
             node.setRequireConfirm(0);
         }
         if (!Objects.equals(node.getKind(), IntentKind.KB.getCode())) {
-            applyCollectionBinding(node, CollectionBinding.empty());
+            node.setCollectionNames(List.of());
         }
         if (Objects.equals(node.getKind(), IntentKind.KB.getCode())
                 && Objects.equals(node.getLevel(), IntentLevel.TOPIC.getCode())
-                && effectiveCollectionNames(node).isEmpty()) {
+                && node.getCollectionNames().isEmpty()) {
             throw new ClientException("TOPIC级别的RAG检索节点必须至少指定一个目标知识库");
         }
         if (req.getSortOrder() != null) {
@@ -402,88 +389,26 @@ public class IntentTreeServiceImpl implements IntentTreeService {
     }
 
     /**
-     * 创建接口兼容旧的 kbId，同时将新的 collectionNames 作为明确的优先输入
+     * 去掉空的和重复的，保持前端选择顺序；每个都必须是现有的知识库
      */
-    private CollectionBinding resolveCreateCollectionBinding(IntentNodeCreateRequest request) {
-        if (request.getCollectionNames() != null) {
-            return resolveCollectionBinding(request.getCollectionNames());
-        }
-        if (StrUtil.isBlank(request.getKbId())) {
-            return CollectionBinding.empty();
-        }
-        KnowledgeBaseDO knowledgeBase = knowledgeBaseMapper.selectById(request.getKbId());
-        if (knowledgeBase == null || Objects.equals(knowledgeBase.getDeleted(), 1)) {
-            throw new ClientException("知识库不存在或已删除: " + request.getKbId());
-        }
-        return new CollectionBinding(List.of(knowledgeBase.getCollectionName()), knowledgeBase.getId());
-    }
-
-    /**
-     * 校验 Collection 均来自有效知识库，并保持前端选择顺序
-     */
-    private CollectionBinding resolveCollectionBinding(List<String> requestedCollectionNames) {
-        List<String> collectionNames = normalizeCollectionNames(requestedCollectionNames);
-        if (collectionNames.isEmpty()) {
-            return CollectionBinding.empty();
-        }
-
-        List<KnowledgeBaseDO> knowledgeBases = knowledgeBaseMapper.selectList(
-                new LambdaQueryWrapper<KnowledgeBaseDO>()
-                        .in(KnowledgeBaseDO::getCollectionName, collectionNames)
-                        .eq(KnowledgeBaseDO::getDeleted, 0)
-        );
-        Map<String, KnowledgeBaseDO> byCollectionName = knowledgeBases.stream()
-                .collect(Collectors.toMap(KnowledgeBaseDO::getCollectionName, item -> item));
-        List<String> missing = collectionNames.stream()
-                .filter(collectionName -> !byCollectionName.containsKey(collectionName))
+    private List<String> requireCollections(List<String> requested) {
+        List<String> collectionNames = requested == null ? List.of() : requested.stream()
+                .filter(StrUtil::isNotBlank)
+                .map(String::trim)
+                .distinct()
                 .toList();
+        if (collectionNames.isEmpty()) {
+            return collectionNames;
+        }
+        Set<String> existing = knowledgeBaseMapper.selectList(new LambdaQueryWrapper<KnowledgeBaseDO>()
+                        .in(KnowledgeBaseDO::getCollectionName, collectionNames)
+                        .eq(KnowledgeBaseDO::getDeleted, 0))
+                .stream().map(KnowledgeBaseDO::getCollectionName).collect(Collectors.toSet());
+        List<String> missing = collectionNames.stream().filter(name -> !existing.contains(name)).toList();
         if (!missing.isEmpty()) {
             throw new ClientException("知识库 Collection 不存在或已删除: " + missing);
         }
-
-        return new CollectionBinding(
-                collectionNames,
-                byCollectionName.get(collectionNames.get(0)).getId()
-        );
-    }
-
-    private List<String> normalizeCollectionNames(List<String> collectionNames) {
-        if (collectionNames == null) {
-            return List.of();
-        }
-        LinkedHashSet<String> normalized = collectionNames.stream()
-                .filter(Objects::nonNull)
-                .map(String::trim)
-                .filter(StrUtil::isNotBlank)
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-        return List.copyOf(normalized);
-    }
-
-    private void applyCollectionBinding(IntentNodeDO node, CollectionBinding binding) {
-        node.setCollectionNames(binding.collectionNames());
-        node.setCollectionName(firstOrNull(binding.collectionNames()));
-        node.setKbId(binding.primaryKbId());
-    }
-
-    private List<String> effectiveCollectionNames(IntentNodeDO node) {
-        if (CollUtil.isNotEmpty(node.getCollectionNames())) {
-            return normalizeCollectionNames(node.getCollectionNames());
-        }
-        if (StrUtil.isNotBlank(node.getCollectionName())) {
-            return List.of(node.getCollectionName().trim());
-        }
-        return List.of();
-    }
-
-    private String firstOrNull(List<String> values) {
-        return CollUtil.isEmpty(values) ? null : values.get(0);
-    }
-
-    private record CollectionBinding(List<String> collectionNames, String primaryKbId) {
-
-        private static CollectionBinding empty() {
-            return new CollectionBinding(List.of(), null);
-        }
+        return collectionNames;
     }
 
     /**
@@ -565,7 +490,7 @@ public class IntentTreeServiceImpl implements IntentTreeService {
             return Collections.emptyList();
         }
         List<IntentNodeDO> result = new ArrayList<>();
-        // 旧数据里可能有绕成圈的，走过的不再走
+        // 两个人同时改父节点可能绕成圈，走过的不再走
         Set<String> seen = new HashSet<>(Set.of(intentCode));
         Deque<IntentNodeDO> stack = new ArrayDeque<>(
                 childrenMap.getOrDefault(intentCode, Collections.emptyList())

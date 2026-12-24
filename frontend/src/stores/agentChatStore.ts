@@ -30,8 +30,7 @@ import {
   applyTextBlockSeal,
   applyToolFrame,
   replayBlock,
-  settleToolBlocks,
-  toHms
+  settleToolBlocks
 } from "@/lib/agentTimeline";
 import { storage } from "@/utils/storage";
 
@@ -391,7 +390,7 @@ export const useAgentChatStore = create<AgentChatState>((set, get) => {
             const sealed = sealOpenBlock([...(message.blocks ?? [])], state.streamOpenBlockId);
             return {
               ...message,
-              blocks: applyToolFrame(sealed, payload, { allocId: nextBlockId, fallbackAt: nowHms() })
+              blocks: applyToolFrame(sealed, payload, nextBlockId)
             };
           })
         }));
@@ -631,37 +630,15 @@ export const useAgentChatStore = create<AgentChatState>((set, get) => {
         if (epoch !== accountEpoch || getConversation().isStreaming) return;
         const mapped: AgentMessage[] = data.map((item) => {
           const isAssistant = item.role === "assistant";
-          let blocks: AgentBlockUI[] | undefined;
-          if (isAssistant) {
-            if (Array.isArray(item.blocks) && item.blocks.length > 0) {
-              // 与流式同一组字段
-              blocks = item.blocks.map((block) => replayBlock(block, nextBlockId()));
-            } else {
-              // 旧数据无块结构 由持久化字段合成
-              const at = toHms(item.createTime);
-              blocks = [];
-              if (item.thinkingContent) {
-                blocks.push({
-                  id: nextBlockId(),
-                  kind: "reasoning",
-                  at,
-                  text: item.thinkingContent,
-                  open: false
-                });
-              }
-              if (item.content) {
-                blocks.push({ id: nextBlockId(), kind: "answer", at, text: item.content });
-              }
-            }
-          }
           return {
             id: String(item.id),
             role: isAssistant ? ("assistant" as const) : ("user" as const),
             content: item.content,
             thinking: item.thinkingContent || undefined,
-            blocks,
+            // 与流式同一组字段；模型什么都没输出时没有块
+            blocks: isAssistant ? (item.blocks ?? []).map((block) => replayBlock(block, nextBlockId())) : undefined,
             createdAt: item.createTime,
-            // 服务端耗时 旧数据为空则不显示
+            // 服务端耗时
             elapsedMs: item.durationMs ?? undefined,
             status: "done" as const,
             messageStatus: item.messageStatus ?? "NORMAL"

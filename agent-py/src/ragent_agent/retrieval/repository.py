@@ -32,7 +32,7 @@ class RetrievalRepository:
         """返回 (指定类型的叶子节点, 全部节点)。"""
         async with self._pool.connection() as conn:
             cursor = await conn.execute(
-                "SELECT intent_code, name, parent_code, description, examples, collection_names, collection_name,"
+                "SELECT intent_code, name, parent_code, description, examples, collection_names,"
                 "  top_k, prompt_snippet, mcp_tool_id, require_confirm, kind"
                 " FROM t_intent_node WHERE enabled = 1 AND deleted = 0 ORDER BY level, sort_order, intent_code"
             )
@@ -43,12 +43,12 @@ class RetrievalRepository:
             row[0]: IntentNode(
                 id=row[0], name=row[1], parent_id=row[2], full_path=_full_path(row[0], names),
                 description=row[3], examples=_parse_examples(row[0], row[4]),
-                collections=_collections(row[5], row[6]), top_k=row[7], prompt_snippet=row[8],
-                mcp_tool_id=(row[9] or "").strip() or None, require_confirm=row[10] == 1,
+                collections=tuple(row[5]), top_k=row[6], prompt_snippet=row[7],
+                mcp_tool_id=(row[8] or "").strip() or None, require_confirm=row[9] == 1,
             )
             for row in rows
         }
-        leaves = [nodes[row[0]] for row in rows if row[11] == kind and row[0] not in parents]
+        leaves = [nodes[row[0]] for row in rows if row[10] == kind and row[0] not in parents]
         return leaves, nodes
 
     async def active_collections(self) -> dict[str, str]:
@@ -94,11 +94,6 @@ def _full_path(node_id: str, names: dict[str, tuple[str, str | None]]) -> str:
         name, current = names[current]
         path.append(name)
     return " > ".join(reversed(path))
-
-
-def _collections(names: list | None, single: str | None) -> tuple[str, ...]:
-    many = tuple(dict.fromkeys(n.strip() for n in names or [] if isinstance(n, str) and n.strip()))
-    return many or ((single.strip(),) if single and single.strip() else ())
 
 
 def _parse_examples(node_id: str, raw: str | None) -> tuple[str, ...]:

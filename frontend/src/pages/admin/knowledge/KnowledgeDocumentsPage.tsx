@@ -180,7 +180,7 @@ const ProcessModeCell = ({ doc, pipelineMap, specSchema }: {
   const mode = doc.processMode?.toLowerCase();
   if (mode === "chunk") {
     // 档位对该格式没区别时不提这一句：控件都藏了，这里再显示"复杂表格"只是同一个谎言换个出口
-    // 历史数据里可能还留着当年选下的假值，按同一份门控挡掉
+    // 落库的配置总带着档位，没得选的格式也有，按同一份门控挡掉
     const detail = hasParseProfileChoice(specSchema, docExtOf(doc))
       ? parseProfileLabelOf(specSchema, readSpecValue(doc.ingestionSpec, "parseProfile"))
       : null;

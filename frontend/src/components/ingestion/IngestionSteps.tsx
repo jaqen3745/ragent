@@ -35,20 +35,6 @@ const formatSample = (value: unknown) => {
   return typeof value === "string" ? value : JSON.stringify(value);
 };
 
-/** 早期的日志只有几个耗时，也按同样的样子列出来 */
-const stepsOf = (log: KnowledgeDocumentChunkLog): IngestionStep[] => {
-  if (log.steps?.length) return log.steps;
-  const durations: Array<[string, number | null | undefined]> = [
-    ["parse", log.extractDuration],
-    ["chunk", log.chunkDuration],
-    ["embed", log.embedDuration],
-    ["persist", log.persistDuration]
-  ];
-  return durations.flatMap(([name, durationMs]) =>
-    durationMs ? [{ name, status: "success" as const, durationMs, message: "" }] : []
-  );
-};
-
 const StepRow = ({ step }: { step: IngestionStep }) => {
   const [open, setOpen] = useState(false);
   const status = STATUS_STYLES[step.status] ?? STATUS_STYLES.success;
@@ -83,7 +69,7 @@ const StepRow = ({ step }: { step: IngestionStep }) => {
 
 /** 一次入库每一步做了什么、花了多久 */
 export function IngestionSteps({ log }: { log: KnowledgeDocumentChunkLog }) {
-  const steps = stepsOf(log);
+  const { steps } = log;
   return (
     <div className="rounded-lg border">
       {steps.length > 0 ? (

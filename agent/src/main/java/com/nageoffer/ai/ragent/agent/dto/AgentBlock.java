@@ -104,11 +104,6 @@ public class AgentBlock {
     private Long durationMs;
 
     /**
-     * 耗时口径 tool / batch，缺省即 batch（老数据整批共享）；文本块留空
-     */
-    private String durationSource;
-
-    /**
      * confirm 块待用户裁决的工具调用，整卡一次决策，不逐条勾选
      */
     private List<AgentConfirmCall> calls;

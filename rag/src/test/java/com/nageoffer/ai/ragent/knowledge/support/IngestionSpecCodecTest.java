@@ -54,17 +54,6 @@ class IngestionSpecCodecTest {
     }
 
     @Test
-    void legacyMaxValueStillReadsAsWholeDocument() {
-        // 旧构建把领域内部哨兵直接序列化进了库
-        String legacy = "{\"version\":2,\"parseProfile\":\"fast\","
-                + "\"budget\":{\"maxChars\":2147483647,\"overlapChars\":0,\"rowsPerChunk\":2147483647}}";
-
-        assertTrue(codec.read(legacy).budget().isWholeDocument());
-        // 旧行不刷库也能回显正确：出参那一层重写一遍即收敛到线路哨兵
-        assertTrue(codec.write(codec.read(legacy)).contains("\"maxChars\":-1"));
-    }
-
-    @Test
     void budgetRoundTripsAndMissingFieldsFallBackToDefaults() {
         IngestionSpec spec = codec.read(codec.normalize("{\"maxChars\":600}"));
 

@@ -75,8 +75,7 @@ type FlatIntentNode = {
   parentCode?: string | null;
   description?: string | null;
   examples?: string | null;
-  collectionName?: string | null;
-  collectionNames?: string[] | null;
+  collectionNames: string[];
   mcpToolId?: string | null;
   topK?: number | null;
   enabled: number;
@@ -124,7 +123,6 @@ const flattenIntentTree = (
       parentCode: node.parentCode,
       description: node.description,
       examples: node.examples,
-      collectionName: node.collectionName,
       collectionNames: node.collectionNames,
       mcpToolId: node.mcpToolId,
       topK: node.topK,
@@ -344,12 +342,9 @@ export function IntentListPage() {
     }
   };
 
-  const resolveCollections = (row: FlatIntentNode) =>
-    row.collectionNames?.length ? row.collectionNames : row.collectionName ? [row.collectionName] : [];
-
   const resolveResourceText = (row: FlatIntentNode) => {
     if (row.kind === 0) {
-      return resolveCollections(row)
+      return row.collectionNames
         .map((collectionName) => knowledgeBaseNameMap.get(collectionName) || collectionName)
         .join("、") || "-";
     }
@@ -647,14 +642,14 @@ export function IntentListPage() {
                     <TableCell>
                       <div className="space-y-1">
                         {row.kind === 0 ? (
-                          resolveCollections(row).length === 0 ? (
+                          row.collectionNames.length === 0 ? (
                             <span className="text-sm text-slate-400">-</span>
                           ) : (
                             <div
                               className="flex flex-wrap items-center gap-1"
                               title={resolveResourceText(row)}
                             >
-                              {resolveCollections(row)
+                              {row.collectionNames
                                 .slice(0, 2)
                                 .map((collectionName) => (
                                   <Badge
@@ -665,9 +660,9 @@ export function IntentListPage() {
                                     {knowledgeBaseNameMap.get(collectionName) || collectionName}
                                   </Badge>
                                 ))}
-                              {resolveCollections(row).length > 2 ? (
+                              {row.collectionNames.length > 2 ? (
                                 <Badge variant="outline" className="font-normal text-slate-500">
-                                  +{resolveCollections(row).length - 2}
+                                  +{row.collectionNames.length - 2}
                                 </Badge>
                               ) : null}
                             </div>

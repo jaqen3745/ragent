@@ -13,7 +13,7 @@ export interface AgentMessageVO {
   role: string;
   content: string;
   thinkingContent?: string | null;
-  // 旧数据为 null 由前端按持久化字段合成
+  // 模型什么都没输出时为 null
   blocks?: AgentBlock[] | null;
   messageStatus?: AgentPersistedMessageStatus | null;
   // 服务端耗时 assistant 才有

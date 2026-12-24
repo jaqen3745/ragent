@@ -80,7 +80,7 @@ Python 的接口只给 Java 用，要放在内网。地址是 `agent.service-url
 - **文本块封口**：`{kind, at, startedAt, endedAt, durationMs}`，不带正文。换到下一块时，先发下一块的第一个事件，再补发上一块的封口。
 - **工具状态**：`pending`（模型决定调用）→ `running`（开始执行）→ `done` / `failed` / `interrupted`。等确认时库里是 `awaiting`，用户拒绝后改成 `denied`。
 - 同一批工具一起开始，全部跑完后按调用顺序逐个发结束事件，`batchId` 是 `任务ID-批次序号`。
-- `startedAt` 等三项和 `durationSource=tool` 只有真正进入工具才有。未知工具、未解锁的工具没有。
+- `startedAt`、`endedAt`、`durationMs` 只有真正进入工具才有。未知工具、未解锁的工具没有。
 - 工具结果最多保留 64000 字。
 
 ### 确认

@@ -25,7 +25,7 @@ import org.apache.ibatis.annotations.Param;
 public interface KnowledgeChunkMapper extends BaseMapper<KnowledgeChunkDO> {
 
     /**
-     * 真删，包括以前只打了删除标记的行
+     * 真删，连同单独删过、只打了删除标记的行
      */
     @Delete("DELETE FROM t_knowledge_chunk WHERE doc_id = #{docId}")
     int physicalDeleteByDocId(@Param("docId") String docId);

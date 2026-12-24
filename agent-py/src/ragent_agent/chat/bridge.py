@@ -225,7 +225,6 @@ class EventBridge:
         if fact.started_at is not None and fact.ended_at is not None:
             block["startedAt"], block["endedAt"] = fact.started_at, fact.ended_at
             block["durationMs"] = fact.ended_at - fact.started_at
-            block["durationSource"] = "tool"
 
     @staticmethod
     def _progress(block: Mapping[str, Any]) -> Block:

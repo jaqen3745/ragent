@@ -54,8 +54,7 @@ public enum SourceType {
             return null;
         }
         String normalized = value.trim().toLowerCase();
-        // 兼容多种文件类型的别名
-        if ("file".equals(normalized) || "localfile".equals(normalized) || "local_file".equals(normalized)) {
+        if ("file".equals(normalized)) {
             return FILE;
         }
         if ("url".equals(normalized)) {

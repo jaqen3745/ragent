@@ -44,12 +44,6 @@ public class IntentNodeDO {
     private String id;
 
     /**
-     * 知识库 ID
-     */
-    @TableField(updateStrategy = FieldStrategy.ALWAYS)
-    private String kbId;
-
-    /**
      * 业务唯一标识，如 group-hr / biz-oa-intro
      */
     private String intentCode;
@@ -81,14 +75,7 @@ public class IntentNodeDO {
     private String examples;
 
     /**
-     * Collection 名称，向量和存储目录按它区分知识库（仅对 kind=0 有意义）
-     */
-    @TableField(updateStrategy = FieldStrategy.ALWAYS)
-    private String collectionName;
-
-    /**
-     * 关联的 Collection 名称列表（JSONB）
-     * collectionName 仅保留用于兼容旧数据，新逻辑以此字段为准
+     * 关联的知识库（仅对 kind=0 有意义），存的是 Collection 名称，向量和存储目录按它区分知识库
      */
     @TableField(typeHandler = StringListTypeHandler.class)
     private List<String> collectionNames;

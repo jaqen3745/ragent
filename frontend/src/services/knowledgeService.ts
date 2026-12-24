@@ -73,15 +73,10 @@ export interface KnowledgeDocumentChunkLog {
   parseProfile?: string | null;
   pipelineId?: string | null;
   pipelineName?: string | null;
-  extractDuration?: number | null;
-  chunkDuration?: number | null;
-  embedDuration?: number | null;
-  persistDuration?: number | null;
   otherDuration?: number | null;
   totalDuration?: number | null;
   chunkCount?: number | null;
-  /** 早期的日志没有步骤，只有几个耗时 */
-  steps?: IngestionStep[] | null;
+  steps: IngestionStep[];
   errorMessage?: string | null;
   startTime?: string | null;
   endTime?: string | null;

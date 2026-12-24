@@ -37,7 +37,6 @@ public class IntentNodeUpdateRequest {
     private List<String> examples;
     private String mcpToolId;
     private Integer requireConfirm;
-    private String collectionName;
     private List<String> collectionNames;
     private Integer topK;
     private Integer kind;

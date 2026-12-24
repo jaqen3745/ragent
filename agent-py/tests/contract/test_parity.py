@@ -31,7 +31,7 @@ def comparable(node):
         return {
             key: value.split(";")[0] if key == "contentType" else
             "<framework>" if key == "framework" else comparable(value)
-            for key, value in node.items()
+            for key, value in node.items() if key != "durationSource"  # 只用来区分新旧数据，已经去掉
         }
     if isinstance(node, list):
         return [comparable(item) for item in node]
