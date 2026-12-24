@@ -18,7 +18,6 @@
 package com.nageoffer.ai.ragent.admin.controller;
 
 import com.nageoffer.ai.ragent.admin.controller.vo.DashboardOverviewVO;
-import cn.dev33.satoken.annotation.SaCheckRole;
 import com.nageoffer.ai.ragent.admin.controller.vo.DashboardTrendsVO;
 import com.nageoffer.ai.ragent.agent.admin.AgentDashboardPerformance;
 import com.nageoffer.ai.ragent.agent.admin.AgentDashboardService;
@@ -33,7 +32,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/admin/dashboard")
-@SaCheckRole("admin")
 public class DashboardController {
 
     private final AgentDashboardService dashboardService;

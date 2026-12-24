@@ -90,11 +90,4 @@ public final class UserContext {
     public static void clear() {
         CONTEXT.remove();
     }
-
-    /**
-     * 判断是否已存在用户上下文
-     */
-    public static boolean hasUser() {
-        return CONTEXT.get() != null;
-    }
 }

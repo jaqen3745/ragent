@@ -14,9 +14,7 @@ export interface SystemSettings {
   };
   rag: {
     default: {
-      collectionName: string;
       dimension: number;
-      metricType: string;
     };
     features: {
       queryRewrite: boolean;

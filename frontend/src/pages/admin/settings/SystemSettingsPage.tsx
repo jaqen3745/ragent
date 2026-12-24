@@ -565,9 +565,7 @@ export function SystemSettingsPage() {
           <div className="settings-card">
             <div className="settings-card-title">向量空间</div>
             <div className="settings-kv-grid">
-              <KV label="Collection" value={rag.default.collectionName} mono />
               <KV label="向量维度" value={rag.default.dimension} mono />
-              <KV label="相似度度量" value={rag.default.metricType} mono />
             </div>
           </div>
           <div className="settings-card">

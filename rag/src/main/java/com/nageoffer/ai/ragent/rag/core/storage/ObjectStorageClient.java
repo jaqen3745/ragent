@@ -43,13 +43,6 @@ public interface ObjectStorageClient {
     void streamPut(String bucket, String key, InputStream content, long size, String contentType);
 
     /**
-     * 可靠上传（SDK 原生，带自动重试）
-     * <p>
-     * 网络抖动/超时自动重发，代价是可能将 payload 缓冲到堆内存；适用于小文件或对可靠性敏感的场景
-     */
-    void reliablePut(String bucket, String key, InputStream content, long size, String contentType);
-
-    /**
      * 打开对象读取流，调用方负责关闭
      */
     InputStream getObject(String bucket, String key);
@@ -66,11 +59,6 @@ public interface ObjectStorageClient {
      * @param prefix key 前缀，如 {@code {collectionName}/}
      */
     void deleteByPrefix(String bucket, String prefix);
-
-    /**
-     * 判断对象是否存在
-     */
-    boolean objectExists(String bucket, String key);
 
     /**
      * 判断桶是否存在

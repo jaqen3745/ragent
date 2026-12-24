@@ -121,9 +121,7 @@ public class SystemSettingsController {
     private SystemSettingsVO.RagSettings toRagSettings() {
         return SystemSettingsVO.RagSettings.builder()
                 .defaultConfig(SystemSettingsVO.DefaultSettings.builder()
-                        .collectionName(ragDefaultProperties.getCollectionName())
                         .dimension(ragDefaultProperties.getDimension())
-                        .metricType(ragDefaultProperties.getMetricType())
                         .build())
                 .features(SystemSettingsVO.FeatureSettings.builder()
                         .queryRewrite(ragConfigProperties.getQueryRewriteEnabled())

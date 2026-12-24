@@ -29,7 +29,6 @@ import software.amazon.awssdk.services.s3.model.Delete;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
-import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.ObjectIdentifier;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
@@ -102,17 +101,6 @@ public class S3ObjectStorageClient implements ObjectStorageClient {
     }
 
     @Override
-    public void reliablePut(String bucket, String key, InputStream content, long size, String contentType) {
-        s3Client.putObject(
-                PutObjectRequest.builder()
-                        .bucket(bucket)
-                        .key(key)
-                        .contentType(contentType)
-                        .build(),
-                RequestBody.fromInputStream(content, size));
-    }
-
-    @Override
     public InputStream getObject(String bucket, String key) {
         return s3Client.getObject(b -> b.bucket(bucket).key(key));
     }
@@ -153,21 +141,6 @@ public class S3ObjectStorageClient implements ObjectStorageClient {
         } while (continuationToken != null);
 
         log.info("已清空前缀 bucket={}, prefix={}, 对象数={}", bucket, prefix, cleared);
-    }
-
-    @Override
-    public boolean objectExists(String bucket, String key) {
-        try {
-            s3Client.headObject(b -> b.bucket(bucket).key(key));
-            return true;
-        } catch (NoSuchKeyException e) {
-            return false;
-        } catch (S3Exception e) {
-            if (e.statusCode() == 404) {
-                return false;
-            }
-            throw e;
-        }
     }
 
     @Override

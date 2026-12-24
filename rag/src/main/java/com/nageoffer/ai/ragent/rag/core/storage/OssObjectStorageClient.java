@@ -38,7 +38,7 @@ import java.util.List;
  * 阿里云 OSS 的 {@link ObjectStorageClient} 实现
  * <p>
  * {@code rag.storage.type=oss} 时注册。OSS SDK 的 putObject 配合 contentLength 即按块流式、
- * 不整包缓冲堆内存，且内置重试，故 streamPut 与 reliablePut 共用同一调用，达到与 S3 零堆一致的目标，
+ * 不整包缓冲堆内存，且内置重试，达到与 S3 零堆一致的目标，
  * 无需把预签名技术强加到 OSS
  */
 @Slf4j
@@ -61,15 +61,6 @@ public class OssObjectStorageClient implements ObjectStorageClient {
 
     @Override
     public void streamPut(String bucket, String key, InputStream content, long size, String contentType) {
-        put(bucket, key, content, size, contentType);
-    }
-
-    @Override
-    public void reliablePut(String bucket, String key, InputStream content, long size, String contentType) {
-        put(bucket, key, content, size, contentType);
-    }
-
-    private void put(String bucket, String key, InputStream content, long size, String contentType) {
         ObjectMetadata meta = new ObjectMetadata();
         meta.setContentLength(size);
         if (StringUtils.hasText(contentType)) {
@@ -117,11 +108,6 @@ public class OssObjectStorageClient implements ObjectStorageClient {
         } while (listing.isTruncated());
 
         log.info("已清空前缀 bucket={}, prefix={}, 对象数={}", bucket, prefix, cleared);
-    }
-
-    @Override
-    public boolean objectExists(String bucket, String key) {
-        return ossClient.doesObjectExist(bucket, key);
     }
 
     @Override

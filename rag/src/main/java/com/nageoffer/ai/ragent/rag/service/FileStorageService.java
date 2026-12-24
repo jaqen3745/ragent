@@ -37,8 +37,7 @@ public interface FileStorageService {
     /**
      * 上传知识库文档（流式，低内存）
      * <p>
-     * 写入全局知识库桶，对象 key = {@code {namespace}/{uuid}.{ext}}
-     * 不具备 SDK 内置自动重试能力，失败需业务层自行重试
+     * 写入全局知识库桶，对象 key = {@code {namespace}/{uuid}.{ext}}，失败不会自动重试
      *
      * @param namespace 知识库命名空间（collectionName）
      */
@@ -50,22 +49,6 @@ public interface FileStorageService {
      * @param namespace 知识库命名空间（collectionName）
      */
     StoredFileDTO upload(String namespace, InputStream content, long size, String originalFilename, String contentType);
-
-    /**
-     * 上传知识库文档（流式，低内存）
-     *
-     * @param namespace 知识库命名空间（collectionName）
-     */
-    StoredFileDTO upload(String namespace, byte[] content, String originalFilename, String contentType);
-
-    /**
-     * 上传知识库文档（SDK 原生，带自动重试）
-     * <p>
-     * 具备自动重试机制，代价是可能将 payload 缓冲到堆内存；适用于小文件或对可靠性敏感的场景
-     *
-     * @param namespace 知识库命名空间（collectionName）
-     */
-    StoredFileDTO reliableUpload(String namespace, InputStream content, long size, String originalFilename, String contentType);
 
     /**
      * 按指定名字存一张图片到资产桶，浏览器用 {@link #assetBaseUrl()} 加名字就能打开
@@ -90,13 +73,6 @@ public interface FileStorageService {
      * 资产桶的公开地址前缀，以 / 结尾。要求资产桶已开公共读
      */
     String assetBaseUrl();
-
-    /**
-     * 创建知识库空间（幂等）：在全局知识库桶下建立目录（写 {@code {namespace}/} 标记对象）
-     *
-     * @param namespace 知识库命名空间（collectionName）
-     */
-    void createKnowledgeSpace(String namespace);
 
     /**
      * 删除知识库空间（幂等）：清空全局知识库桶下 {@code {namespace}/} 前缀的所有对象

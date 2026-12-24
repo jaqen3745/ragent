@@ -103,56 +103,10 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
                 .deleted(0)
                 .build();
 
-        transactionOperations.executeWithoutResult(tx -> {
-            knowledgeBaseMapper.insert(kbDO);
-            // 在全局知识库桶下建立该知识库目录（幂等），collectionName 即目录名
-            fileStorageService.createKnowledgeSpace(requestParam.getCollectionName());
-        });
+        knowledgeBaseMapper.insert(kbDO);
 
         bizChangeLogContext.put(String.valueOf(kbDO.getId()), null, kbDO);
         return String.valueOf(kbDO.getId());
-    }
-
-    @Override
-    @LogRecord(
-            success = "更新知识库：{{#requestParam.id}}",
-            fail = "更新知识库失败：{{#_errorMsg}}",
-            type = BizChangeBizType.KNOWLEDGE_BASE,
-            subType = BizChangeOperationType.UPDATE,
-            bizNo = "{{#requestParam.id}}",
-            extra = BizChangeLogContext.SNAPSHOT_EXPRESSION,
-            condition = BizChangeLogContext.RECORD_CONDITION
-    )
-    public void update(KnowledgeBaseUpdateRequest requestParam) {
-        KnowledgeBaseDO kb = knowledgeBaseMapper.selectById(requestParam.getId());
-        if (kb == null || kb.getDeleted() != null && kb.getDeleted() == 1) {
-            throw new ClientException("知识库不存在：" + requestParam.getId());
-        }
-        KnowledgeBaseDO before = BeanUtil.copyProperties(kb, KnowledgeBaseDO.class);
-
-        if (StringUtils.hasText(requestParam.getEmbeddingModel())
-                && !requestParam.getEmbeddingModel().equals(kb.getEmbeddingModel())) {
-
-            Long docCount = knowledgeDocumentMapper.selectCount(
-                    new LambdaQueryWrapper<KnowledgeDocumentDO>()
-                            .eq(KnowledgeDocumentDO::getKbId, requestParam.getId())
-                            .gt(KnowledgeDocumentDO::getChunkCount, 0)
-                            .eq(KnowledgeDocumentDO::getDeleted, 0)
-            );
-            if (docCount > 0) {
-                throw new ClientException("知识库已存在向量化文档，不允许修改嵌入模型");
-            }
-
-            kb.setEmbeddingModel(requestParam.getEmbeddingModel());
-        }
-
-        if (StringUtils.hasText(requestParam.getName())) {
-            kb.setName(requestParam.getName());
-        }
-
-        kb.setUpdatedBy(UserContext.getUsername());
-        knowledgeBaseMapper.updateById(kb);
-        bizChangeLogContext.put(requestParam.getId(), before, knowledgeBaseMapper.selectById(requestParam.getId()));
     }
 
     @Override

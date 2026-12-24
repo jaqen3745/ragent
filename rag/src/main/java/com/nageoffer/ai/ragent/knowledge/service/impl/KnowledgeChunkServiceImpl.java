@@ -57,7 +57,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionOperations;
-import org.springframework.util.StringUtils;
 
 import cn.hutool.crypto.SecureUtil;
 import java.util.ArrayList;
@@ -423,15 +422,6 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
             return List.of();
         }
         return embedPersisted(chunkDOList, target);
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public void deleteByDocId(String docId) {
-        if (docId == null) {
-            return;
-        }
-        chunkMapper.delete(new LambdaQueryWrapper<KnowledgeChunkDO>().eq(KnowledgeChunkDO::getDocId, docId));
     }
 
     // ==================== 私有方法 ====================

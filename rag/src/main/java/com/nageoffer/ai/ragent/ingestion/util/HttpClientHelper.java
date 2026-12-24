@@ -26,7 +26,6 @@ import okhttp3.ResponseBody;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
@@ -42,14 +41,6 @@ public class HttpClientHelper {
 
     @Qualifier("syncHttpClient")
     private final OkHttpClient client;
-
-    public HttpFetchResponse get(String url, Map<String, String> headers) {
-        return doGet(url, headers, -1);
-    }
-
-    public HttpFetchResponse getWithLimit(String url, Map<String, String> headers, long maxBytes) {
-        return doGet(url, headers, maxBytes);
-    }
 
     public HttpFetchStream openStream(String url, Map<String, String> headers, long maxBytes) {
         Request.Builder builder = new Request.Builder().url(url);
@@ -78,40 +69,6 @@ public class HttpClientHelper {
                     ? InputStream.nullInputStream()
                     : wrapWithLimit(responseBody.byteStream(), maxBytes);
             return new HttpFetchStream(response, bodyStream, contentType, fileName, etag, lastModified, contentLength);
-        } catch (IOException e) {
-            throw new ServiceException("网络请求失败: " + e.getMessage());
-        }
-    }
-
-    private HttpFetchResponse doGet(String url, Map<String, String> headers, long maxBytes) {
-        Request.Builder builder = new Request.Builder().url(url);
-        if (headers != null) {
-            headers.forEach(builder::addHeader);
-        }
-        try (Response response = client.newCall(builder.get().build()).execute()) {
-            if (!response.isSuccessful()) {
-                String body = response.body() != null ? response.body().string() : "";
-                throw new ServiceException("网络请求失败: " + response.code() + " " + body);
-            }
-            String contentType = response.header("Content-Type");
-            String disposition = response.header("Content-Disposition");
-            String fileName = resolveFileName(disposition, url);
-            String etag = response.header("ETag");
-            String lastModified = response.header("Last-Modified");
-            Long contentLength = parseContentLength(response.header("Content-Length"));
-            if (maxBytes > 0 && contentLength != null && contentLength > maxBytes) {
-                throw new ServiceException("文件大小超过限制: " + maxBytes + " bytes");
-            }
-
-            byte[] bytes;
-            if (response.body() == null) {
-                bytes = new byte[0];
-            } else if (maxBytes > 0) {
-                bytes = readWithLimit(response.body().byteStream(), maxBytes);
-            } else {
-                bytes = response.body().bytes();
-            }
-            return new HttpFetchResponse(bytes, contentType, fileName, etag, lastModified, contentLength);
         } catch (IOException e) {
             throw new ServiceException("网络请求失败: " + e.getMessage());
         }
@@ -184,22 +141,6 @@ public class HttpClientHelper {
         }
     }
 
-    private byte[] readWithLimit(InputStream inputStream, long maxBytes) throws IOException {
-        try (InputStream in = inputStream; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[8192];
-            long total = 0;
-            int len;
-            while ((len = in.read(buffer)) != -1) {
-                total += len;
-                if (maxBytes > 0 && total > maxBytes) {
-                    throw new ServiceException("文件大小超过限制: " + maxBytes + " bytes");
-                }
-                out.write(buffer, 0, len);
-            }
-            return out.toByteArray();
-        }
-    }
-
     private InputStream wrapWithLimit(InputStream inputStream, long maxBytes) {
         if (maxBytes <= 0) {
             return inputStream;
@@ -237,14 +178,6 @@ public class HttpClientHelper {
                 }
             }
         };
-    }
-
-    public record HttpFetchResponse(byte[] body,
-                                    String contentType,
-                                    String fileName,
-                                    String etag,
-                                    String lastModified,
-                                    Long contentLength) {
     }
 
     public record HttpFetchStream(Response response,

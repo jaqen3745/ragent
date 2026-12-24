@@ -98,9 +98,7 @@ public class SystemSettingsVO {
     @Data
     @Builder
     public static class DefaultSettings {
-        private String collectionName;
         private Integer dimension;
-        private String metricType;
     }
 
     /**

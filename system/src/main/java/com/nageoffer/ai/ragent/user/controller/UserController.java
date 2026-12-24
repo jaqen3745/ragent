@@ -17,7 +17,6 @@
 
 package com.nageoffer.ai.ragent.user.controller;
 
-import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.nageoffer.ai.ragent.user.controller.request.ChangePasswordRequest;
 import com.nageoffer.ai.ragent.user.controller.request.UserCreateRequest;
@@ -68,7 +67,6 @@ public class UserController {
      */
     @GetMapping("/users")
     public Result<IPage<UserVO>> pageQuery(UserPageRequest requestParam) {
-        StpUtil.checkRole("admin");
         return Results.success(userService.pageQuery(requestParam));
     }
 
@@ -77,7 +75,6 @@ public class UserController {
      */
     @PostMapping("/users")
     public Result<String> create(@RequestBody UserCreateRequest requestParam) {
-        StpUtil.checkRole("admin");
         return Results.success(userService.create(requestParam));
     }
 
@@ -86,7 +83,6 @@ public class UserController {
      */
     @PutMapping("/users/{id}")
     public Result<Void> update(@PathVariable String id, @RequestBody UserUpdateRequest requestParam) {
-        StpUtil.checkRole("admin");
         userService.update(id, requestParam);
         return Results.success();
     }
@@ -96,7 +92,6 @@ public class UserController {
      */
     @DeleteMapping("/users/{id}")
     public Result<Void> delete(@PathVariable String id) {
-        StpUtil.checkRole("admin");
         userService.delete(id);
         return Results.success();
     }

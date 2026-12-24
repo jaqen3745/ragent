@@ -94,9 +94,7 @@ rag:
       public-url:
 
   default:
-    collection-name: rag_default_store
     dimension: 1536
-    metric-type: COSINE
 
   query-rewrite:
     enabled: true

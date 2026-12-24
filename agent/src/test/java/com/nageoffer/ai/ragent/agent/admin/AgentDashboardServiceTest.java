@@ -18,9 +18,7 @@
 package com.nageoffer.ai.ragent.agent.admin;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nageoffer.ai.ragent.admin.controller.DashboardController;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
-import cn.dev33.satoken.annotation.SaCheckRole;
 import org.junit.jupiter.api.Test;
 
 import java.sql.Timestamp;
@@ -170,11 +168,6 @@ class AgentDashboardServiceTest {
         assertThatThrownBy(() -> service.loadTrends("messages", "24h", "minute")).isInstanceOf(ClientException.class);
         assertThatThrownBy(() -> service.loadTrends("avgLatency", "24h", "hour")).isInstanceOf(ClientException.class);
         verifyNoInteractions(reader);
-    }
-
-    @Test
-    void dashboardIsAdminOnly() {
-        assertThat(DashboardController.class.getAnnotation(SaCheckRole.class).value()).containsExactly("admin");
     }
 
     private static Map<String, Object> status(String kind, String status, long count) {

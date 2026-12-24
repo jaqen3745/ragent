@@ -37,13 +37,6 @@ public interface KnowledgeBaseService {
     String create(KnowledgeBaseCreateRequest requestParam);
 
     /**
-     * 更新知识库
-     *
-     * @param requestParam 更新知识库请求参数
-     */
-    void update(KnowledgeBaseUpdateRequest requestParam);
-
-    /**
      * 重命名知识库
      *
      * @param kbId         知识库ID
