@@ -17,30 +17,42 @@
 
 package com.nageoffer.ai.ragent.core.ingest;
 
-import lombok.RequiredArgsConstructor;
+import com.nageoffer.ai.ragent.knowledge.config.KnowledgeTaskProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionOperations;
 
 import java.util.List;
+import java.util.concurrent.Semaphore;
 
 /**
  * 在一个事务里把分块写到所有地方，要多写一处就加一个 {@link ChunkSink} 实现
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class ChunkIndexWriter {
 
     private final List<ChunkSink> sinks;
     private final TransactionOperations transactionOperations;
+    private final Semaphore writeSlots;
+
+    public ChunkIndexWriter(List<ChunkSink> sinks, TransactionOperations transactionOperations, KnowledgeTaskProperties properties) {
+        this.sinks = sinks;
+        this.transactionOperations = transactionOperations;
+        this.writeSlots = new Semaphore(properties.getWriteConcurrency(), true);
+    }
 
     /**
-     * 整体替换该文档的块：全部落点在同一个事务里
+     * 整体替换该文档的块：全部落点在同一个事务里。同时写的篇数有限，拿到名额才开事务，排队时不占数据库连接
      */
     public void replaceDocument(VectorTarget target, DocumentRef doc, List<EmbeddedChunk> chunks) {
-        transactionOperations.executeWithoutResult(status ->
-                sinks.forEach(sink -> sink.replaceDocument(target, doc, chunks)));
+        writeSlots.acquireUninterruptibly();
+        try {
+            transactionOperations.executeWithoutResult(status ->
+                    sinks.forEach(sink -> sink.replaceDocument(target, doc, chunks)));
+        } finally {
+            writeSlots.release();
+        }
         log.info("块索引写入完成 docId={} 分区={} 块数={} 落点数={}",
                 doc.docId(), target.partition(), chunks.size(), sinks.size());
     }

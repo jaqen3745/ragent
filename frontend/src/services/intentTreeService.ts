@@ -16,7 +16,6 @@ export interface IntentNodeTree {
   sortOrder?: number | null;
   enabled?: number | null;
   promptSnippet?: string | null;
-  promptTemplate?: string | null;
   children?: IntentNodeTree[];
 }
 
@@ -35,7 +34,6 @@ export interface IntentNodeCreatePayload {
   sortOrder?: number | null;
   enabled?: number | null;
   promptSnippet?: string | null;
-  promptTemplate?: string | null;
 }
 
 export interface IntentNodeUpdatePayload {
@@ -52,7 +50,6 @@ export interface IntentNodeUpdatePayload {
   sortOrder?: number | null;
   enabled?: number | null;
   promptSnippet?: string | null;
-  promptTemplate?: string | null;
 }
 
 export async function getIntentTree() {

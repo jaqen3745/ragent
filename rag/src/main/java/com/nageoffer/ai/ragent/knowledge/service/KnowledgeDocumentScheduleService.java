@@ -39,6 +39,11 @@ public interface KnowledgeDocumentScheduleService {
     void syncScheduleIfExists(KnowledgeDocumentDO documentDO);
 
     /**
+     * 来源地址换了，上次抓取记下的指纹是旧地址的，不能再拿来判断内容变没变
+     */
+    void forgetFingerprint(String docId);
+
+    /**
      * 删除文档关联的定时任务
      *
      * @param docId 文档ID

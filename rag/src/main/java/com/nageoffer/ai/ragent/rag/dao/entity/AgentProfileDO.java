@@ -62,9 +62,6 @@ public class AgentProfileDO {
      */
     private Integer active;
 
-    private String createBy;
-    private String updateBy;
-
     @TableField(fill = FieldFill.INSERT)
     private Date createTime;
 

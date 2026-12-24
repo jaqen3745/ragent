@@ -2,8 +2,6 @@
 
 import hashlib
 import json
-import uuid
-from types import SimpleNamespace
 
 import httpx
 
@@ -24,7 +22,6 @@ def asset_name(monkeypatch) -> None:
         return Asset(f"{'large' if large else hashlib.sha256(data).hexdigest()[:12]}.{extension}", mime, data)
 
     monkeypatch.setattr(registry, "Asset", named)
-    monkeypatch.setattr(registry, "uuid", SimpleNamespace(uuid4=uuid.uuid4))
 
 
 class FakeMineru:

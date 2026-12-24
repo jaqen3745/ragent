@@ -47,9 +47,9 @@
   "status": 200,
   "contentType": "application/json",
   "json": {
-   "code": "B000001",
+   "code": "A000001",
    "data": null,
-   "message": "系统执行出错",
+   "message": "请求参数不对",
    "requestId": null,
    "success": false
   }

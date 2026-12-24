@@ -239,7 +239,6 @@ CREATE TABLE t_intent_node (
     require_confirm       SMALLINT     NOT NULL DEFAULT 0,
     kind                  SMALLINT     NOT NULL DEFAULT 0,
     prompt_snippet        TEXT,
-    prompt_template       TEXT,
     sort_order            INTEGER      NOT NULL DEFAULT 0,
     enabled               SMALLINT     NOT NULL DEFAULT 1,
     create_by             VARCHAR(64),
@@ -253,20 +252,16 @@ COMMENT ON TABLE t_intent_node IS '意图树节点配置表';
 
 CREATE TABLE t_query_term_mapping (
     id          VARCHAR(20)       NOT NULL PRIMARY KEY,
-    domain      VARCHAR(64),
     source_term VARCHAR(128) NOT NULL,
     target_term VARCHAR(128) NOT NULL,
     match_type  SMALLINT     NOT NULL DEFAULT 1,
     priority    INTEGER      NOT NULL DEFAULT 100,
     enabled     SMALLINT     NOT NULL DEFAULT 1,
     remark      VARCHAR(255),
-    create_by   VARCHAR(20),
-    update_by   VARCHAR(20),
     create_time TIMESTAMP  NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time TIMESTAMP  NOT NULL DEFAULT CURRENT_TIMESTAMP,
     deleted     SMALLINT     NOT NULL DEFAULT 0
 );
-CREATE INDEX idx_domain ON t_query_term_mapping (domain);
 CREATE INDEX idx_source ON t_query_term_mapping (source_term);
 COMMENT ON TABLE t_query_term_mapping IS '关键词归一化映射表';
 
@@ -281,8 +276,6 @@ CREATE TABLE t_agent_profile (
     avatar      VARCHAR(32),
     builtin     SMALLINT     NOT NULL DEFAULT 0,
     active      SMALLINT     NOT NULL DEFAULT 0,
-    create_by   VARCHAR(20),
-    update_by   VARCHAR(20),
     create_time TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     deleted     SMALLINT     NOT NULL DEFAULT 0
@@ -297,8 +290,6 @@ CREATE TABLE t_agent_prompt (
     agent_id    VARCHAR(20)  NOT NULL,
     slot_key    VARCHAR(64)  NOT NULL,
     content     TEXT,
-    create_by   VARCHAR(20),
-    update_by   VARCHAR(20),
     create_time TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     deleted     SMALLINT     NOT NULL DEFAULT 0,
@@ -316,8 +307,6 @@ CREATE TABLE t_agent_skill (
     tool_ids    JSONB        NOT NULL DEFAULT '[]'::jsonb,
     sort_order  INTEGER      NOT NULL DEFAULT 0,
     enabled     SMALLINT     NOT NULL DEFAULT 1,
-    create_by   VARCHAR(20),
-    update_by   VARCHAR(20),
     create_time TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     deleted     SMALLINT     NOT NULL DEFAULT 0
@@ -585,7 +574,6 @@ COMMENT ON COLUMN t_intent_node.mcp_tool_id IS 'MCP工具ID';
 COMMENT ON COLUMN t_intent_node.require_confirm IS '执行前是否需要用户确认 1：需要 0：不需要';
 COMMENT ON COLUMN t_intent_node.kind IS '类型 0：知识库 1：系统交互 2：MCP 工具';
 COMMENT ON COLUMN t_intent_node.prompt_snippet IS '提示词片段';
-COMMENT ON COLUMN t_intent_node.prompt_template IS '提示词模板';
 COMMENT ON COLUMN t_intent_node.sort_order IS '排序字段';
 COMMENT ON COLUMN t_intent_node.enabled IS '是否启用 1：启用 0：禁用';
 COMMENT ON COLUMN t_intent_node.create_by IS '创建人';
@@ -596,15 +584,12 @@ COMMENT ON COLUMN t_intent_node.deleted IS '是否删除 0：正常 1：删除';
 
 -- t_query_term_mapping
 COMMENT ON COLUMN t_query_term_mapping.id IS 'ID';
-COMMENT ON COLUMN t_query_term_mapping.domain IS '领域';
 COMMENT ON COLUMN t_query_term_mapping.source_term IS '源词';
 COMMENT ON COLUMN t_query_term_mapping.target_term IS '目标词';
 COMMENT ON COLUMN t_query_term_mapping.match_type IS '匹配类型 1：精确 2：模糊';
 COMMENT ON COLUMN t_query_term_mapping.priority IS '优先级';
 COMMENT ON COLUMN t_query_term_mapping.enabled IS '是否启用';
 COMMENT ON COLUMN t_query_term_mapping.remark IS '备注';
-COMMENT ON COLUMN t_query_term_mapping.create_by IS '创建人';
-COMMENT ON COLUMN t_query_term_mapping.update_by IS '修改人';
 COMMENT ON COLUMN t_query_term_mapping.create_time IS '创建时间';
 COMMENT ON COLUMN t_query_term_mapping.update_time IS '修改时间';
 COMMENT ON COLUMN t_query_term_mapping.deleted IS '是否删除 0：正常 1：删除';
@@ -639,8 +624,6 @@ COMMENT ON COLUMN t_agent_profile.description IS '智能体描述';
 COMMENT ON COLUMN t_agent_profile.avatar IS '头像预设标识，取值由前端预设表定义，认不出时按 id 哈希兜底';
 COMMENT ON COLUMN t_agent_profile.builtin IS '是否内置 0：否 1：是。内置智能体不可编辑不可删除，是所有空槽位的回落终点';
 COMMENT ON COLUMN t_agent_profile.active IS '是否激活 0：否 1：是。全局仅允许一条为 1';
-COMMENT ON COLUMN t_agent_profile.create_by IS '创建人';
-COMMENT ON COLUMN t_agent_profile.update_by IS '更新人';
 COMMENT ON COLUMN t_agent_profile.create_time IS '创建时间';
 COMMENT ON COLUMN t_agent_profile.update_time IS '更新时间';
 COMMENT ON COLUMN t_agent_profile.deleted IS '是否删除 0：正常 1：删除';
@@ -650,8 +633,6 @@ COMMENT ON COLUMN t_agent_prompt.id IS '主键ID';
 COMMENT ON COLUMN t_agent_prompt.agent_id IS '所属智能体ID';
 COMMENT ON COLUMN t_agent_prompt.slot_key IS '槽位标识，见 AgentPromptSlot 枚举';
 COMMENT ON COLUMN t_agent_prompt.content IS '提示词全文，空白视为未配置并回落内置智能体';
-COMMENT ON COLUMN t_agent_prompt.create_by IS '创建人';
-COMMENT ON COLUMN t_agent_prompt.update_by IS '更新人';
 COMMENT ON COLUMN t_agent_prompt.create_time IS '创建时间';
 COMMENT ON COLUMN t_agent_prompt.update_time IS '更新时间';
 COMMENT ON COLUMN t_agent_prompt.deleted IS '是否删除 0：正常 1：删除';
@@ -665,8 +646,6 @@ COMMENT ON COLUMN t_agent_skill.content IS '技能正文 Markdown，模型加载
 COMMENT ON COLUMN t_agent_skill.tool_ids IS '加载技能后才解锁的 MCP 工具 ID，取自意图树 MCP 节点';
 COMMENT ON COLUMN t_agent_skill.sort_order IS '排序，越小越靠前';
 COMMENT ON COLUMN t_agent_skill.enabled IS '是否启用 0：停用 1：启用';
-COMMENT ON COLUMN t_agent_skill.create_by IS '创建人';
-COMMENT ON COLUMN t_agent_skill.update_by IS '更新人';
 COMMENT ON COLUMN t_agent_skill.create_time IS '创建时间';
 COMMENT ON COLUMN t_agent_skill.update_time IS '更新时间';
 COMMENT ON COLUMN t_agent_skill.deleted IS '是否删除 0：正常 1：删除';

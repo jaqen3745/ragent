@@ -115,6 +115,15 @@ public class KnowledgeDocumentScheduleServiceImpl implements KnowledgeDocumentSc
     }
 
     @Override
+    public void forgetFingerprint(String docId) {
+        scheduleMapper.update(new LambdaUpdateWrapper<KnowledgeDocumentScheduleDO>()
+                .eq(KnowledgeDocumentScheduleDO::getDocId, docId)
+                .set(KnowledgeDocumentScheduleDO::getLastEtag, null)
+                .set(KnowledgeDocumentScheduleDO::getLastModified, null)
+                .set(KnowledgeDocumentScheduleDO::getLastContentHash, null));
+    }
+
+    @Override
     public void deleteByDocId(String docId) {
         if (!StringUtils.hasText(docId)) {
             return;

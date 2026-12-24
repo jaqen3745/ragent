@@ -363,7 +363,7 @@ UPDATE t_agent_skill SET deleted = 1, update_time = CURRENT_TIMESTAMP
    AND id NOT IN ('2099000000000000101','2099000000000000102','2099000000000000103');
 
 INSERT INTO t_agent_skill (id, skill_code, name, description, content, tool_ids, sort_order, enabled,
-                           create_by, update_by, create_time, update_time, deleted)
+                           create_time, update_time, deleted)
 VALUES
 ('2099000000000000101', 'place_order', '选购下单',
  '用户要买东西时使用：确定买哪个配置、加入购物车、挑可用优惠券、确认收货信息、创建订单和付款。只问商品参数、价格、库存或优惠规则而没打算现在买的，不用本手册。',
@@ -390,7 +390,7 @@ VALUES
 - 下单会占用库存并核销所选的券；支付是演示环境的模拟支付，不产生真实扣款
 - 支付只对待支付订单有效，订单已被超时取消时支付会失败，需要重新下单
 $seed$,
- '["create_order","pay_order"]'::jsonb, 10, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+ '["create_order","pay_order"]'::jsonb, 10, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
 ('2099000000000000102', 'order_change', '订单变更',
  '用户要取消订单，或修改订单的收货人、手机号、收货地址时使用。只问"多久不付款自动取消""发货后能不能改地址"这类规则的，不用本手册。',
  $seed$## 什么时候用
@@ -420,7 +420,7 @@ $seed$,
 - 手机号格式不合法、地址太短会被直接回绝，与其被打回不如先问清楚
 - 提交时若返回「状态刚发生变化」，说明这单在两次操作之间被改了，重新查一次订单再决定，不要反复重试
 $seed$,
- '["cancel_order","change_address"]'::jsonb, 20, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+ '["cancel_order","change_address"]'::jsonb, 20, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
 ('2099000000000000103', 'after_sale', '售后办理',
  '用户要对已签收的商品申请退货退款、换货或仅退款时使用，比如商品坏了、有质量问题、不想要了、想换一个。只问售后政策，或只查已有售后单进度的，不用本手册。',
  $seed$## 什么时候用
@@ -451,11 +451,11 @@ $seed$,
 - 工具只校验订单状态、受理档位、商品归属和重复申请，判断不了是不是质量问题、商品是否完好。提交后以人工审核为准，不要向用户承诺一定能退或能换
 - 超出受理范围、用户坚持要办、或需要线下检测时，主动提出用 submit_ticket 转人工，并说明会带上哪些信息
 $seed$,
- '["apply_after_sale"]'::jsonb, 30, 1, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0)
+ '["apply_after_sale"]'::jsonb, 30, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0)
 ON CONFLICT (id) DO UPDATE SET
   skill_code = EXCLUDED.skill_code, name = EXCLUDED.name, description = EXCLUDED.description,
   content = EXCLUDED.content, tool_ids = EXCLUDED.tool_ids, sort_order = EXCLUDED.sort_order,
-  enabled = 1, deleted = 0, update_by = 'admin', update_time = CURRENT_TIMESTAMP;
+  enabled = 1, deleted = 0, update_time = CURRENT_TIMESTAMP;
 
 -- ---------- 比特严选 Agent 人设：只覆盖 AGENT_MAIN，其余槽位回落内置人设 ----------
 DO $$
@@ -463,15 +463,15 @@ BEGIN
   IF EXISTS (SELECT 1 FROM t_agent_profile WHERE name = '比特严选 Agent' AND deleted = 0 AND id <> '2099000000000000201') THEN
     RAISE NOTICE '已存在另一个名为"比特严选 Agent"的人设，跳过创建，沿用它';
   ELSE
-    INSERT INTO t_agent_profile (id, name, description, avatar, builtin, active, create_by, update_by, create_time, update_time, deleted)
+    INSERT INTO t_agent_profile (id, name, description, avatar, builtin, active, create_time, update_time, deleted)
     VALUES ('2099000000000000201', '比特严选 Agent', '比特严选商城的导购与售后助手（种子数据）', 'orbit-indigo', 0, 0,
-            'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0)
+            CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0)
     ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description, deleted = 0,
                                    update_time = CURRENT_TIMESTAMP;
   END IF;
 END $$;
 
-INSERT INTO t_agent_prompt (id, agent_id, slot_key, content, create_by, update_by, create_time, update_time, deleted)
+INSERT INTO t_agent_prompt (id, agent_id, slot_key, content, create_time, update_time, deleted)
 SELECT '2099000000000000211', p.id, 'AGENT_MAIN', $seed$# 身份
 你是比特严选 Agent，比特严选的智能助手。比特严选是 Apple 授权经销商，在售的是 Apple 全线产品与精选第三方配件，不做自有品牌产品。
 你既回答问题，也直接替用户把事办了：查商品、查订单、查物流、加购下单、改单取消、申请售后。
@@ -520,7 +520,7 @@ SELECT '2099000000000000211', p.id, 'AGENT_MAIN', $seed$# 身份
 
 Think in Chinese.
 $seed$,
-       'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0
+       CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0
   FROM t_agent_profile p
  WHERE p.name = '比特严选 Agent' AND p.deleted = 0
 ON CONFLICT (agent_id, slot_key) DO UPDATE SET content = EXCLUDED.content, deleted = 0, update_time = CURRENT_TIMESTAMP;

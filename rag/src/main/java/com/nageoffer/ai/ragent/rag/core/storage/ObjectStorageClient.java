@@ -18,6 +18,7 @@
 package com.nageoffer.ai.ragent.rag.core.storage;
 
 import java.io.InputStream;
+import java.util.Set;
 
 /**
  * 对象存储底层 SPI：只认 (bucket, key) 裸操作，不感知 namespace、key 组装与业务 DTO
@@ -51,12 +52,13 @@ public interface ObjectStorageClient {
     void deleteObject(String bucket, String key);
 
     /**
-     * 按前缀分页列举并批量删除（幂等），用于删除知识库目录
+     * 按前缀分页列举并批量删除（幂等）
      *
      * @param bucket 桶名
      * @param prefix key 前缀，如 {@code {collectionName}/}
+     * @param keep   前缀下要留着的 key
      */
-    void deleteByPrefix(String bucket, String prefix);
+    void deleteByPrefix(String bucket, String prefix, Set<String> keep);
 
     /**
      * 判断桶是否存在

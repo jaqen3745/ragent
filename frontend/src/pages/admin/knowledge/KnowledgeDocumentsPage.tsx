@@ -606,7 +606,8 @@ export function KnowledgeDocumentsPage() {
         }
       }
       await updateDocument(String(detailTarget.id), data);
-      toast.success("更新成功");
+      const moved = data.sourceLocation && data.sourceLocation !== detailTarget.sourceLocation;
+      toast.success(moved ? "已抓取新文件，重新分块后生效" : "更新成功");
       await loadDocuments(current, statusFilter, keyword);
       setDetailTarget(null);
     } catch (error) {
@@ -1070,6 +1071,7 @@ export function KnowledgeDocumentsPage() {
                       onChange={(e) => setDetailSourceLocation(e.target.value)}
                       placeholder="https://example.com/document.pdf"
                     />
+                    <div className="text-sm text-muted-foreground mt-1">改了地址，保存时会重新抓取，重新分块后生效</div>
                   </div>
                   <div className="space-y-3 rounded-lg border p-3">
                     <div className="flex items-center justify-between">

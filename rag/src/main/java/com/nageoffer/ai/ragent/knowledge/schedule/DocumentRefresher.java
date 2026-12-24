@@ -94,14 +94,14 @@ public class DocumentRefresher {
             }
             StoredFileDTO newFile = store(doc, fetched);
             try {
-                if (markRunning(task)) {
+                if (markRunning(task, doc.getSourceLocation())) {
                     documentService.executeRefresh(docId, newFile,
                             () -> recordResult(docId, startTime, ScheduleRunStatus.SUCCESS, fetched));
                 } else {
-                    log.info("抓取途中文档被删、被停用或任务被别人接手，这次的结果不要了, docId={}", docId);
+                    log.info("抓取途中文档被删、被停用、换了来源地址，或者任务被别人接手，这次的结果不要了, docId={}", docId);
                 }
             } finally {
-                deleteUnused(docId, List.of(doc.getFileUrl(), newFile.getUrl()));
+                documentService.deleteUnusedFiles(docId, List.of(doc.getFileUrl(), newFile.getUrl()));
             }
         }
     }
@@ -145,32 +145,20 @@ public class DocumentRefresher {
     /**
      * 确认任务还在自己手里，才把文档标成处理中：处理中的文档必须有对应的任务，不然服务崩溃后没人接着做，会一直停在处理中
      */
-    private boolean markRunning(KnowledgeTask task) {
+    private boolean markRunning(KnowledgeTask task, String sourceLocation) {
         return Boolean.TRUE.equals(transactionOperations.execute(tx -> {
             int updated = documentMapper.update(Wrappers.lambdaUpdate(KnowledgeDocumentDO.class)
                     .set(KnowledgeDocumentDO::getStatus, DocumentStatus.RUNNING.getCode())
                     .set(KnowledgeDocumentDO::getUpdatedBy, UserContext.getUsername())
                     .set(KnowledgeDocumentDO::getUpdateTime, new Date())
                     .eq(KnowledgeDocumentDO::getId, task.bizId())
-                    .eq(KnowledgeDocumentDO::getEnabled, 1));
+                    .eq(KnowledgeDocumentDO::getEnabled, 1)
+                    .eq(KnowledgeDocumentDO::getSourceLocation, sourceLocation));
             if (updated > 0 && taskStore.renew(task, Duration.ofSeconds(taskProperties.getLeaseSeconds()))) {
                 return true;
             }
             tx.setRollbackOnly();
             return false;
         }));
-    }
-
-    /**
-     * 新旧文件只留一个，以数据库里写的为准：事务提交了但没收到回执时，按成功失败来删会误删正在用的
-     */
-    private void deleteUnused(String docId, List<String> urls) {
-        try {
-            KnowledgeDocumentDO latest = documentMapper.selectById(docId);
-            urls.stream().filter(url -> latest == null || !url.equals(latest.getFileUrl()))
-                    .forEach(fileStorageService::deleteByUrl);
-        } catch (Exception e) {
-            log.warn("刷新后清理文件失败, docId={}, files={}", docId, urls, e);
-        }
     }
 }

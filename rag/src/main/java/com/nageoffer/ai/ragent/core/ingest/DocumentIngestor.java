@@ -25,11 +25,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
- * 把一份文件入库：识别类型 → 交给入库服务解析、分块、向量化 → 存图片 → 一个事务里替换掉旧的分块
+ * 把一份文件入库：识别类型 → 交给入库服务解析、分块、向量化 → 存图片 → 一个事务里替换掉旧的分块 → 清掉不用的图片
  */
 @Slf4j
 @Service
@@ -54,6 +56,7 @@ public class DocumentIngestor {
             throw new ClientException("无法识别文件类型：" + doc.filename());
         }
 
+        Set<String> assets = new HashSet<>();
         List<EmbeddedChunk> chunks = ingestServiceClient.process(doc, mimeType, bytes, plan, target,
                 fileStorageService.assetBaseUrl(), new IngestServiceClient.Listener() {
                     @Override
@@ -64,13 +67,26 @@ public class DocumentIngestor {
                     @Override
                     public void onAsset(String key, String assetMimeType, byte[] content) {
                         fileStorageService.putAsset(key, content, assetMimeType);
+                        assets.add(key);
                     }
                 }).stream().map(each -> new EmbeddedChunk(IdUtil.getSnowflakeNextIdStr(), each.index(), each.content(),
                 each.embeddingText(), each.metadata(), each.embedding())).toList();
 
         long start = System.currentTimeMillis();
         chunkIndexWriter.replaceDocument(target, doc, chunks);
+        deleteUnusedAssets(doc.docId(), assets);
         onStep.accept(IngestionStep.persisted(System.currentTimeMillis() - start));
         return new IngestionOutcome(mimeType, chunks.size());
+    }
+
+    /**
+     * 新的分块已经写好，以前的图片没人用了。清理失败不影响入库，下次分块时会再清一遍
+     */
+    private void deleteUnusedAssets(String docId, Set<String> keep) {
+        try {
+            fileStorageService.deleteAssets(docId, keep);
+        } catch (Exception e) {
+            log.warn("清理不用的图片失败, docId={}", docId, e);
+        }
     }
 }

@@ -132,7 +132,8 @@ export function UserListPage() {
         const payload: UserUpdatePayload = {
           username: trimmedUsername,
           role: form.role || "user",
-          avatar: form.avatar?.trim() || undefined,
+          // 清空时传空字符串，后端把不传当成不修改
+          avatar: form.avatar?.trim() ?? "",
           password: trimmedPassword || undefined
         };
         await updateUser(dialogState.user.id, payload);

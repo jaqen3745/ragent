@@ -55,10 +55,4 @@ public class IntentNodeCreateRequest {
      * 短规则片段（可选）
      */
     private String promptSnippet;
-
-    /**
-     * 场景用的完整 Prompt 模板（可选）
-     */
-    private String promptTemplate;
-
 }

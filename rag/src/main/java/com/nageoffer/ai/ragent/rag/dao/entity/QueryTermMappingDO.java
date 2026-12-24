@@ -17,7 +17,9 @@
 
 package com.nageoffer.ai.ragent.rag.dao.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
@@ -30,11 +32,6 @@ public class QueryTermMappingDO {
 
     @TableId(type = IdType.ASSIGN_ID)
     private String id;
-
-    /**
-     * 业务域/系统标识，如biz、group、data_security等，可选
-     */
-    private String domain;
 
     /**
      * 用户原始短语
@@ -64,11 +61,8 @@ public class QueryTermMappingDO {
     /**
      * 备注
      */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String remark;
-
-    private String createBy;
-
-    private String updateBy;
 
     private Date createTime;
 

@@ -110,6 +110,7 @@ rag:
       min-interval-seconds: 60  # 两次刷新最少隔多久
     task:                 # 文档分块、删库清理等后台任务，存在 t_knowledge_task 表
       concurrency: 20     # 每个实例同时处理几条
+      write-concurrency: 4 # 其中同时写数据库的最多几篇，太多会占满数据库连接
       poll-ms: 1000       # 多久查一次有没有新任务
       lease-seconds: 120  # 服务崩溃后，任务最多隔这么久被重新领取
 

@@ -159,7 +159,6 @@ public class IntentTreeServiceImpl implements IntentTreeService {
                 .createBy(UserContext.getUsername())
                 .updateBy(UserContext.getUsername())
                 .promptSnippet(Objects.equals(kind, IntentKind.MCP.getCode()) ? null : requestParam.getPromptSnippet())
-                .promptTemplate(Objects.equals(kind, IntentKind.MCP.getCode()) ? null : requestParam.getPromptTemplate())
                 .deleted(0)
                 .build();
 
@@ -245,13 +244,8 @@ public class IntentTreeServiceImpl implements IntentTreeService {
             }
             node.setEnabled(req.getEnabled());
         }
-        if (!Objects.equals(node.getKind(), IntentKind.MCP.getCode())) {
-            if (req.getPromptSnippet() != null) {
-                node.setPromptSnippet(req.getPromptSnippet());
-            }
-            if (req.getPromptTemplate() != null) {
-                node.setPromptTemplate(req.getPromptTemplate());
-            }
+        if (!Objects.equals(node.getKind(), IntentKind.MCP.getCode()) && req.getPromptSnippet() != null) {
+            node.setPromptSnippet(req.getPromptSnippet());
         }
         node.setUpdateBy(UserContext.getUsername());
         intentNodeMapper.updateById(node);
@@ -349,14 +343,14 @@ public class IntentTreeServiceImpl implements IntentTreeService {
 
     /**
      * 规范化节点级 TopK：
-     * - null 表示未配置，回退全局默认
-     * - 仅允许正整数
+     * - null 或 0 表示未配置，回退全局默认
+     * - 不能是负数
      */
     private Integer normalizeTopK(Integer topK) {
-        if (topK == null) {
+        if (topK == null || topK == 0) {
             return null;
         }
-        if (topK <= 0) {
+        if (topK < 0) {
             throw new ClientException("节点级 TopK 必须大于 0");
         }
         return topK;

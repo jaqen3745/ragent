@@ -171,6 +171,111 @@ async def test_lost_intent_nodes_show_up_as_top_level(kb, intents):
     assert await kb.rows("SELECT parent_code FROM t_intent_node WHERE id = %s", a) == [(None,)]
 
 
+async def test_top_k_goes_back_to_the_default(kb, intents):
+    id = await intents.add("节点", topK=7)
+    top_k = "SELECT top_k FROM t_intent_node WHERE id = %s"
+    await intents.edit(id, name="节点")
+    assert await kb.rows(top_k, id) == [(7,)]
+    await intents.edit(id, topK=0)
+    assert await kb.rows(top_k, id) == [(None,)]
+    with pytest.raises(AssertionError, match="TopK"):
+        await intents.edit(id, topK=-1)
+
+
+@pytest.mark.parametrize(("path", "table", "body", "optional"), [
+    ("/sample-questions", "t_sample_question", {"question": "问题"}, ("title", "description")),
+    ("/mappings", "t_query_term_mapping", {"sourceTerm": "清空测试词", "targetTerm": "新词", "enabled": False}, ("remark",)),
+    ("/users", "t_user", {"username": "", "password": "p", "role": "user"}, ("avatar",)),
+], ids=["sample-question", "mapping", "user"])
+async def test_cleared_fields_are_saved(kb, path, table, body, optional):
+    if "username" in body:
+        body = body | {"username": f"clear{uuid.uuid4().hex[:8]}"}
+    id = await kb.call("POST", path, json=body | dict.fromkeys(optional, "有内容"))
+    try:
+        saved = f"SELECT {', '.join(optional)} FROM {table} WHERE id = %s"
+        await kb.call("PUT", f"{path}/{id}", json={})
+        assert await kb.rows(saved, id) == [("有内容",) * len(optional)]
+        await kb.call("PUT", f"{path}/{id}", json=dict.fromkeys(optional, " "))
+        assert await kb.rows(saved, id) == [(None,) * len(optional)]
+    finally:
+        await kb.call("DELETE", f"{path}/{id}")
+
+
+async def test_errors_say_what_is_wrong(kb):
+    def form(**changes):
+        fields = {"sourceType": "file", "processMode": "chunk"} | changes
+        return {key: (None, value) for key, value in fields.items()} | {"file": ("a.md", b"x")}
+
+    upload = f"/knowledge-base/{kb.id}/docs/upload"
+    for method, path, options, message in (
+        ("POST", upload, {"files": form() | {"file": ("a.md", b"")}}, "上传文件不能为空"),
+        ("POST", upload, {"files": form(processMode="x")}, "不支持的处理模式: x"),
+        ("POST", upload, {"files": form(sourceType="x")}, "不支持的来源类型: x"),
+        ("POST", "/sample-questions", {"json": {"question": "长" * 300}}, "内容太长，请缩短后再试"),
+        ("POST", "/ingestion/pipelines", {"json": {"name": "长" * 120, "nodes": []}}, "内容太长，请缩短后再试"),
+        ("GET", "/rag/eval", {}, "请求参数不对"),
+        ("GET", "/users", {"params": {"current": "x"}}, "请求参数不对"),
+        ("PATCH", f"/knowledge-base/docs/{kb.id}/enable", {"params": {"value": "x"}}, "请求参数不对"),
+        ("POST", "/sample-questions", {"content": "{", "headers": {"Content-Type": "application/json"}}, "请求参数不对"),
+        ("POST", "/sample-questions", {"content": "x"}, "请求参数不对"),
+        ("GET", "/no-such", {}, "接口不存在"),
+        ("DELETE", "/sample-questions", {}, "接口不存在"),
+    ):
+        with pytest.raises(AssertionError) as error:
+            await kb.call(method, path, **options)
+        assert str(error.value) == message, (method, path)
+
+
+@pytest.fixture
+async def agents(kb):
+    """两个没激活的智能体，和本来激活着的那个。"""
+    [[active]] = await kb.rows("SELECT id FROM t_agent_profile WHERE active = 1 AND deleted = 0")
+    mark = uuid.uuid4().hex[:8]
+    ids = [await kb.call("POST", "/agents", json={"name": f"{mark}{i}"}) for i in range(2)]
+    yield active, *ids
+    await kb.call("POST", f"/agents/{active}/activate")
+    await kb.db.execute("DELETE FROM t_agent_profile WHERE name LIKE %s", (mark + "%",))
+
+
+ACTIVE = "SELECT id FROM t_agent_profile WHERE active = 1 AND deleted = 0"
+
+
+async def test_only_one_agent_is_active(kb, agents):
+    old, mine, other = agents
+    async with kb.db.transaction():  # 别人正在激活另一个，还没提交
+        await kb.db.execute("UPDATE t_agent_profile SET active = (id = %s)::int WHERE id IN (%s, %s)", (other, old, other))
+        request = asyncio.create_task(kb.call("POST", f"/agents/{mine}/activate"))
+        await asyncio.sleep(1)
+        assert not request.done()
+    await request
+    assert await kb.rows(ACTIVE) == [(mine,)]
+
+
+async def test_an_agent_being_activated_is_not_deleted(kb, agents):
+    old, mine, _ = agents
+    async with kb.db.transaction():
+        await kb.db.execute("UPDATE t_agent_profile SET active = (id = %s)::int WHERE id IN (%s, %s)", (mine, old, mine))
+        request = asyncio.create_task(kb.call("DELETE", f"/agents/{mine}"))
+        await asyncio.sleep(1)
+        assert not request.done()
+    with pytest.raises(AssertionError, match="正在激活中"):
+        await request
+    assert await kb.rows(ACTIVE) == [(mine,)]
+
+
+async def test_a_name_taken_at_the_same_moment_is_explained(kb, agents):
+    """两个人同时用同一个名字，检查时都还看不到对方，最后由数据库拦下。"""
+    name = f"撞{uuid.uuid4().hex[:8]}"
+    async with kb.db.transaction():
+        await kb.db.execute("UPDATE t_agent_profile SET name = %s WHERE id = %s", (name, agents[1]))
+        request = asyncio.create_task(kb.call("POST", "/agents", json={"name": name}))
+        await asyncio.sleep(1)
+        assert not request.done()
+    with pytest.raises(AssertionError, match="已经有相同的数据了"):
+        await request
+    await kb.db.execute("DELETE FROM t_agent_profile WHERE id = %s", (agents[1],))
+
+
 async def test_term_mappings_are_checked_when_saved(kb):
     body = {"sourceTerm": "旧词", "targetTerm": "新词"}
     for changes, problem in (({"matchType": 5}, "匹配类型"), ({"matchType": 3, "sourceTerm": "(旧"}, "正则"),

@@ -65,8 +65,7 @@ const formSchema = z.object({
   topK: z.number().int().positive("TopK 必须大于 0").optional(),
   sortOrder: z.number().int().optional(),
   enabled: z.boolean(),
-  promptSnippet: z.string().optional(),
-  promptTemplate: z.string().optional()
+  promptSnippet: z.string().optional()
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -87,7 +86,6 @@ type FlatIntentNode = {
   enabled: number;
   sortOrder: number;
   promptSnippet?: string | null;
-  promptTemplate?: string | null;
   pathText: string;
 };
 
@@ -131,7 +129,6 @@ const flattenIntentTree = (
       enabled: node.enabled === 0 ? 0 : 1,
       sortOrder: node.sortOrder ?? 0,
       promptSnippet: node.promptSnippet,
-      promptTemplate: node.promptTemplate,
       pathText: currentPath.join(" > ")
     });
     result.push(...flattenIntentTree(children, currentPath));
@@ -153,8 +150,7 @@ const emptyDefaults: FormValues = {
   topK: undefined,
   sortOrder: 0,
   enabled: true,
-  promptSnippet: "",
-  promptTemplate: ""
+  promptSnippet: ""
 };
 
 export function IntentEditPage() {
@@ -235,8 +231,7 @@ export function IntentEditPage() {
       topK: currentNode.topK ?? undefined,
       sortOrder: currentNode.sortOrder ?? 0,
       enabled: currentNode.enabled !== 0,
-      promptSnippet: currentNode.promptSnippet || "",
-      promptTemplate: currentNode.promptTemplate || ""
+      promptSnippet: currentNode.promptSnippet || ""
     };
   }, [currentNode]);
 
@@ -302,11 +297,11 @@ export function IntentEditPage() {
       // 非 MCP 节点回落 0，与后端 normalizeRequireConfirm 同口径，避免改类型后残留
       requireConfirm: values.kind === 2 && values.requireConfirm ? 1 : 0,
       kind: values.kind,
-      topK: values.topK ?? undefined,
+      // 留空传 0，表示恢复成全局默认
+      topK: values.topK ?? 0,
       sortOrder: values.sortOrder ?? 0,
       enabled: values.enabled ? 1 : 0,
-      promptSnippet: values.kind === 2 ? undefined : values.promptSnippet?.trim() || "",
-      promptTemplate: values.kind === 2 ? undefined : values.promptTemplate?.trim() || ""
+      promptSnippet: values.kind === 2 ? undefined : values.promptSnippet?.trim() || ""
     };
 
     try {
@@ -591,20 +586,6 @@ export function IntentEditPage() {
                           </FormControl>
                           <FormMessage />
                         </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="promptTemplate"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Prompt 模板（可选）</FormLabel>
-                        <FormControl>
-                          <Textarea rows={4} placeholder="场景专属完整提示词模板" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
                     )}
                   />
                 </div>

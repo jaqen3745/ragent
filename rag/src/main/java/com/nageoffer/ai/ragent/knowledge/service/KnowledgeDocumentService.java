@@ -91,7 +91,16 @@ public interface KnowledgeDocumentService {
     KnowledgeDocumentVO get(String docId);
 
     /**
-     * 更新文档信息
+     * 换文件后清理：没写在这篇文档上的都删掉。
+     * 以数据库里写的为准，因为事务提交了但没收到回执时，按成功失败来删会误删正在用的。失败只记日志
+     *
+     * @param docId    文档 ID
+     * @param fileUrls 旧文件和新文件
+     */
+    void deleteUnusedFiles(String docId, List<String> fileUrls);
+
+    /**
+     * 更新文档信息。来源地址变了会当场重新抓取，抓不到就什么都不改；抓到的新文件要再分一次块才生效
      *
      * @param docId        文档 ID
      * @param requestParam 更新请求参数

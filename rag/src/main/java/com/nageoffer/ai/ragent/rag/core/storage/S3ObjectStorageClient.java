@@ -42,6 +42,7 @@ import java.net.HttpURLConnection;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 用 S3 协议读写 RustFS，不含 namespace/key 组装与 DTO 装配
@@ -106,7 +107,7 @@ public class S3ObjectStorageClient implements ObjectStorageClient {
     }
 
     @Override
-    public void deleteByPrefix(String bucket, String prefix) {
+    public void deleteByPrefix(String bucket, String prefix, Set<String> keep) {
         if (!bucketExists(bucket)) {
             // 幂等：桶不存在视为前缀已清空
             return;
@@ -125,6 +126,7 @@ public class S3ObjectStorageClient implements ObjectStorageClient {
 
             List<ObjectIdentifier> toDelete = listResp.contents().stream()
                     .map(S3Object::key)
+                    .filter(k -> !keep.contains(k))
                     .map(k -> ObjectIdentifier.builder().key(k).build())
                     .toList();
             if (!toDelete.isEmpty()) {
@@ -135,7 +137,7 @@ public class S3ObjectStorageClient implements ObjectStorageClient {
             continuationToken = Boolean.TRUE.equals(listResp.isTruncated()) ? listResp.nextContinuationToken() : null;
         } while (continuationToken != null);
 
-        log.info("已清空前缀 bucket={}, prefix={}, 对象数={}", bucket, prefix, cleared);
+        log.info("已清理前缀 bucket={}, prefix={}, 删除={}, 保留={}", bucket, prefix, cleared, keep.size());
     }
 
     @Override

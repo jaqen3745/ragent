@@ -158,6 +158,7 @@ public class AgentProfileAdminServiceImpl implements AgentProfileAdminService {
             extra = BizChangeLogContext.SNAPSHOT_EXPRESSION
     )
     public void delete(String id) {
+        lockAll();
         AgentProfileDO profile = mustLoadEditable(id);
         if (isTrue(profile.getActive())) {
             throw new ClientException("该智能体正在激活中，请先激活其他智能体再删除");
@@ -178,6 +179,7 @@ public class AgentProfileAdminServiceImpl implements AgentProfileAdminService {
             bizNo = "{{#id}}"
     )
     public void activate(String id) {
+        lockAll();
         mustLoad(id);
 
         // 显式 set 清零，不依赖 Builder + update(entity, wrapper) 的 NOT_NULL 策略
@@ -188,6 +190,14 @@ public class AgentProfileAdminServiceImpl implements AgentProfileAdminService {
 
         // 只写 active：整行写回会把并发刚保存的名称、描述改回读出时的旧值
         agentProfileMapper.updateById(AgentProfileDO.builder().id(id).active(1).build());
+    }
+
+    /**
+     * 激活要改好几行，不锁住的话，几个人同时激活会留下好几个激活中的，或者刚激活的被删掉。按 ID 排序，免得互相等
+     */
+    private void lockAll() {
+        agentProfileMapper.selectList(Wrappers.lambdaQuery(AgentProfileDO.class)
+                .select(AgentProfileDO::getId).orderByAsc(AgentProfileDO::getId).last("FOR UPDATE"));
     }
 
     @Override

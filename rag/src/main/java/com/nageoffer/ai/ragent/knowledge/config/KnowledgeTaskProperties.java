@@ -39,6 +39,12 @@ public class KnowledgeTaskProperties {
     private int concurrency = 20;
 
     /**
+     * 每个实例同时把几篇文档写进数据库。写向量很慢，一起写会占满数据库连接，别的请求就排不上了
+     */
+    @Min(1)
+    private int writeConcurrency = 4;
+
+    /**
      * 多久查一次有没有新任务（毫秒）
      */
     @Min(100)

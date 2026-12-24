@@ -18,6 +18,7 @@
 package com.nageoffer.ai.ragent.sample.dao.entity;
 
 import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -46,11 +47,13 @@ public class SampleQuestionDO {
     /**
      * 展示标题（可选）
      */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String title;
 
     /**
      * 描述或提示（可选）
      */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String description;
 
     /**

@@ -110,8 +110,9 @@ export function SampleQuestionPage() {
 
   const handleSubmit = async () => {
     const payload = {
-      title: form.title.trim() || null,
-      description: form.description.trim() || null,
+      // 清空时传空字符串，后端把 null 当成不修改
+      title: form.title.trim(),
+      description: form.description.trim(),
       question: form.question.trim()
     };
 

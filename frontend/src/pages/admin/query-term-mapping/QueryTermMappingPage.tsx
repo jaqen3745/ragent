@@ -139,7 +139,8 @@ export function QueryTermMappingPage() {
       matchType: form.matchType,
       priority: form.priority,
       enabled: form.enabled,
-      remark: form.remark.trim() || null
+      // 清空时传空字符串，后端把 null 当成不修改
+      remark: form.remark.trim()
     };
 
     if (!payload.sourceTerm) {

@@ -96,6 +96,7 @@ public class IntentNodeDO {
      * 节点级检索 TopK（可选）
      * 为空时使用全局默认 TopK
      */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Integer topK;
 
     /**
@@ -113,12 +114,6 @@ public class IntentNodeDO {
      */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String promptSnippet;
-
-    /**
-     * 场景用的完整 Prompt 模板（可选）
-     */
-    @TableField(updateStrategy = FieldStrategy.ALWAYS)
-    private String promptTemplate;
 
     /**
      * 是否启用

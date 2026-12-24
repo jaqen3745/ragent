@@ -9,7 +9,7 @@ import asyncio
 import hashlib
 import os
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import uvicorn
 from fastapi import FastAPI, Request, Response
@@ -29,9 +29,10 @@ class Control:
     delay: float = 0
     # MinerU 一直说还在跑
     mineru_stuck: bool = False
-    # /remote/ 下的文件内容和源站声称的类型，测网址导入和定时刷新
+    # /remote/ 下的文件内容和源站声称的类型，测网址导入和定时刷新。pages 里单独指定的、样例文件里有的，用它们自己的内容
     remote: str = "# 远程文档\n\n第一版。\n"
     remote_type: str = "text/markdown"
+    pages: dict[str, str] = field(default_factory=dict)
     # 接下来几次抓取返回这个状态码；每次抓取先等多久
     remote_failures: int = 0
     remote_status: int = 500
@@ -114,7 +115,9 @@ def create_app(port: int) -> FastAPI:
         if control.remote_failures > 0:
             control.remote_failures -= 1
             return Response("故意失败", control.remote_status)
-        return Response(control.remote, media_type=control.remote_type)
+        if (FILES / name).is_file():
+            return Response((FILES / name).read_bytes(), media_type="application/octet-stream")
+        return Response(control.pages.get(name, control.remote), media_type=control.remote_type)
 
     @app.get("/result.zip")
     async def archive():

@@ -11,6 +11,7 @@ import pytest
 
 from ragent_agent.config import load_settings
 from tests.ingest.baseline import FILES, FIXTURES
+from tests.ingest.conftest import FAKES
 from tests.support.ingest_models import FAIL
 
 pytestmark = pytest.mark.skipif(not os.environ.get("RAGENT_INGEST_JAVA_URL"), reason="没有设置 RAGENT_INGEST_JAVA_URL")
@@ -53,6 +54,41 @@ async def test_images_can_be_opened(kb):
                 assert url in content
                 response = await client.get(url)
                 assert response.status_code == 200 and response.headers["content-type"].startswith("image/")
+
+
+async def image_urls(kb, doc: str) -> set[str]:
+    rows = await kb.rows("SELECT metadata FROM t_knowledge_vector WHERE metadata->>'doc_id' = %s", doc)
+    return {asset["url"] for [metadata] in rows for asset in metadata["assets"] if f"/{doc}/" in asset["url"]}
+
+
+async def statuses(urls: set[str]) -> set[int]:
+    async with httpx.AsyncClient() as client:
+        return {(await client.get(url)).status_code for url in urls}
+
+
+async def test_images_go_away_with_their_document(kb):
+    doc = await kb.remote("office.docx")
+    assert await kb.chunk(doc) == "success"
+    first = await image_urls(kb, doc)
+    assert len(first) == 2 and await statuses(first) == {200}
+    # 图片没变，重新分块后地址也不变，以前的聊天记录里照样能打开
+    assert await kb.chunk(doc) == "success"
+    assert await image_urls(kb, doc) == first and await statuses(first) == {200}
+    # 分块失败，旧分块还在用旧图片
+    await kb.fake(pages={"bad.md": f"# 坏的\n\n{FAIL}"})
+    await kb.call("PUT", f"/knowledge-base/docs/{doc}", json={"docName": "图", "sourceLocation": f"{FAKES}/remote/bad.md"})
+    await kb.call("POST", f"/knowledge-base/docs/{doc}/chunk")
+    await kb.failed_log(doc)
+    assert await image_urls(kb, doc) == first and await statuses(first) == {200}
+    await kb.db.execute("DELETE FROM t_knowledge_task WHERE biz_id = %s", (doc,))
+    await kb.db.execute("UPDATE t_knowledge_document SET status = 'failed' WHERE id = %s", (doc,))
+    # 换成别的图片，旧的就打不开了
+    await kb.call("PUT", f"/knowledge-base/docs/{doc}", json={"docName": "图", "sourceLocation": f"{FAKES}/remote/photo.png"})
+    assert await kb.chunk(doc) == "success"
+    second = await image_urls(kb, doc)
+    assert len(second) == 1 and await statuses(second) == {200} and await statuses(first - second) == {404}
+    await kb.call("DELETE", f"/knowledge-base/docs/{doc}")
+    assert await statuses(first | second) == {404}
 
 
 async def test_editing_chunks_keeps_vectors_in_step(kb):
@@ -309,23 +345,92 @@ async def test_document_disabled_while_refreshing(kb):
     assert await kb.rows("SELECT 1 FROM t_knowledge_task WHERE biz_id = %s", doc) == []
 
 
-@pytest.mark.parametrize(("method", "path", "message"), [
-    ("DELETE", "", "正在分块中，无法删除"),
-    ("PATCH", "/enable?value=false", "正在分块中，无法修改"),
-], ids=["delete", "disable"])
-async def test_refresh_that_starts_first_wins(kb, method, path, message):
+DOC_AND_SCHEDULE = ("SELECT doc_name, source_location, file_url, status, last_etag, last_modified, last_content_hash "
+                    "FROM t_knowledge_document d JOIN t_knowledge_document_schedule s ON s.doc_id = d.id WHERE d.id = %s")
+
+
+async def test_changing_the_address_fetches_the_new_file(kb):
+    doc = await kb.scheduled("old.md")
+    old = kb.files()
+    address = f"{FAKES}/remote/new.csv"
+    await kb.fake(pages={"new.csv": "编号,名称\n1,新内容\n"})
+    await kb.call("PUT", f"/knowledge-base/docs/{doc}", json={"docName": "搬家", "sourceLocation": f" {address} "})
+    [[name, location, url, status, *fingerprint]] = await kb.rows(DOC_AND_SCHEDULE, doc)
+    assert (name, location, status, fingerprint) == ("搬家", address, "pending", [None] * 3)
+    assert kb.files() == [url.split("/")[-1]] != old
+    size = len("编号,名称\n1,新内容\n".encode())
+    assert await kb.rows("SELECT file_type, mime_type, file_size FROM t_knowledge_document WHERE id = %s", doc) == [("csv", "text/csv", size)]
+    # 重新分块前旧内容还能搜到，分完就是新的
+    assert "第一版" in (await kb.chunks(doc))[0][1]
+    assert await kb.chunk(doc) == "success"
+    assert "新内容" in (await kb.chunks(doc))[0][1]
+    # 以后定时刷新也抓新地址；地址没变时保存，不重新抓取
+    await kb.due(doc)
+    assert await kb.refreshed(doc) == ("success", None)
+    fetched, before = await kb.fake(), await kb.rows(DOC_AND_SCHEDULE, doc)
+    await kb.call("PUT", f"/knowledge-base/docs/{doc}", json={"docName": "搬家", "sourceLocation": address})
+    assert await kb.fake() == fetched and await kb.rows(DOC_AND_SCHEDULE, doc) == before
+
+
+@pytest.mark.parametrize(("path", "message"), [("missing.md", "404"), ("mineru-result.zip", "暂不支持的文件类型")])
+async def test_a_bad_address_changes_nothing(kb, path, message):
+    doc = await kb.scheduled("good.md")
+    before = await kb.rows(DOC_AND_SCHEDULE, doc), await kb.chunks(doc), kb.files()
+    await kb.fake(remote_failures=1000 if path == "missing.md" else 0, remote_status=404)
+    with pytest.raises(AssertionError, match=message):
+        await kb.call("PUT", f"/knowledge-base/docs/{doc}", json={"docName": "改名", "sourceLocation": f"{FAKES}/remote/{path}"})
+    assert (await kb.rows(DOC_AND_SCHEDULE, doc), await kb.chunks(doc), kb.files()) == before
+
+
+async def test_address_changed_while_refreshing(kb):
+    """刷新抓的还是旧地址，抓回来也不能用。"""
+    doc = await fetching(kb, "moving.md")
+    await kb.fake(remote_delay=0, pages={"moved.md": "# 新地址\n\n新内容。\n"})
+    await kb.call("PUT", f"/knowledge-base/docs/{doc}", json={"docName": "搬家", "sourceLocation": f"{FAKES}/remote/moved.md"})
+    files = kb.files()
+    await asyncio.sleep(6)
+    assert await kb.rows("SELECT 1 FROM t_knowledge_task WHERE biz_id = %s", doc) == []
+    assert kb.files() == files and len(files) == 1 and "第一版" in (await kb.chunks(doc))[0][1]
+    assert await kb.rows("SELECT status FROM t_knowledge_document WHERE id = %s", doc) == [("pending",)]
+    assert await kb.chunk(doc) == "success"
+    assert "新内容" in (await kb.chunks(doc))[0][1]
+
+
+async def test_refreshed_while_the_new_address_is_fetched(kb):
+    """新地址很慢，还没抓完，定时刷新先换了文件。这时再换，刷新存的那个文件就没人清理了。"""
+    doc = await kb.scheduled("fast.md")
+    await kb.fake(remote="# 远程文档\n\n第二版。\n", remote_delay=4)
+    request = asyncio.create_task(kb.call("PUT", f"/knowledge-base/docs/{doc}", json={"docName": "搬家", "sourceLocation": f"{FAKES}/remote/slow.md"}))
+    while not (await kb.fake()).get("remote/slow.md"):
+        await asyncio.sleep(0.1)
+    await kb.fake(remote_delay=0)
+    await kb.due(doc)
+    assert await kb.refreshed(doc) == ("success", None)
+    before = await kb.rows(DOC_AND_SCHEDULE, doc)
+    assert not request.done()
+    with pytest.raises(AssertionError, match="刚被改过"):
+        await request
+    assert await kb.rows(DOC_AND_SCHEDULE, doc) == before and kb.files() == [before[0][2].split("/")[-1]]
+
+
+@pytest.mark.parametrize(("method", "path", "body", "message"), [
+    ("DELETE", "", None, "正在分块中，无法删除"),
+    ("PATCH", "/enable?value=false", None, "正在分块中，无法修改"),
+    ("PUT", "", {"docName": "改名"}, "正在分块中，无法修改"),
+], ids=["delete", "disable", "edit"])
+async def test_refresh_that_starts_first_wins(kb, method, path, body, message):
     """接口查状态时还没开始分块，等到要改的时候刷新已经抢先开始了。"""
     doc = await kb.scheduled("race.md")
     before = await kb.chunks(doc), await kb.vectors(doc), kb.files()
     async with kb.db.transaction():
         await kb.db.execute("UPDATE t_knowledge_document SET status = 'running' WHERE id = %s", (doc,))
-        request = asyncio.create_task(kb.call(method, f"/knowledge-base/docs/{doc}{path}"))
+        request = asyncio.create_task(kb.call(method, f"/knowledge-base/docs/{doc}{path}", json=body))
         await asyncio.sleep(1)
         assert not request.done()
     with pytest.raises(AssertionError, match=message):
         await request
     assert (await kb.chunks(doc), await kb.vectors(doc), kb.files()) == before
-    assert await kb.rows("SELECT status, enabled FROM t_knowledge_document WHERE id = %s", doc) == [("running", 1)]
+    assert await kb.rows("SELECT status, enabled, doc_name FROM t_knowledge_document WHERE id = %s", doc) == [("running", 1, "race.md")]
     assert await kb.rows("SELECT enabled FROM t_knowledge_document_schedule WHERE doc_id = %s", doc) == [(1,)]
     await kb.db.execute("UPDATE t_knowledge_document SET status = 'success' WHERE id = %s", (doc,))
 

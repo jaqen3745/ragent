@@ -19,6 +19,7 @@ package com.nageoffer.ai.ragent.rag.service.impl;
 
 import cn.hutool.core.lang.Assert;
 import com.nageoffer.ai.ragent.core.ingest.MimeTypeDetector;
+import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import com.nageoffer.ai.ragent.rag.config.RagStorageProperties;
 import com.nageoffer.ai.ragent.rag.core.storage.ObjectStorageClient;
 import com.nageoffer.ai.ragent.rag.dto.StoredFileDTO;
@@ -31,6 +32,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -60,7 +62,7 @@ public class DefaultFileStorageService implements FileStorageService {
     @SneakyThrows
     public StoredFileDTO upload(String namespace, MultipartFile file) {
         validateNamespace(namespace);
-        Assert.isFalse(file == null || file.isEmpty(), "上传文件不能为空");
+        Assert.isFalse(file == null || file.isEmpty(), () -> new ClientException("上传文件不能为空"));
 
         String originalFilename = file.getOriginalFilename();
         long size = file.getSize();
@@ -95,6 +97,12 @@ public class DefaultFileStorageService implements FileStorageService {
     }
 
     @Override
+    public void deleteAssets(String docId, Set<String> keep) {
+        Assert.notBlank(docId, "文档 ID 不能为空");
+        objectStorageClient.deleteByPrefix(assetBucket, docId + "/", keep);
+    }
+
+    @Override
     public InputStream openStream(String key) {
         Assert.notBlank(key, "对象 key 不能为空");
         return objectStorageClient.getObject(kbBucket, key);
@@ -114,7 +122,7 @@ public class DefaultFileStorageService implements FileStorageService {
     @Override
     public void deleteKnowledgeSpace(String namespace) {
         validateNamespace(namespace);
-        objectStorageClient.deleteByPrefix(kbBucket, namespace + "/");
+        objectStorageClient.deleteByPrefix(kbBucket, namespace + "/", Set.of());
     }
 
     /**

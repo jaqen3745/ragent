@@ -1,7 +1,7 @@
 """按文件类型和档位选解析器。类型由 Java 识别好传过来。"""
 
 import asyncio
-import uuid
+import hashlib
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
@@ -70,7 +70,8 @@ class Parsers:
         name = route(source.mime, profile)
 
         def new_asset(data: bytes, mime: str, extension: str) -> tuple[Asset, str]:
-            asset = Asset(f"{uuid.uuid4().hex}.{extension}", mime, data)
+            # 按文档归类才好清理；内容没变名字就不变，以前的聊天记录里引用的图片才一直能打开
+            asset = Asset(f"{source.document_id}/{hashlib.sha256(data).hexdigest()[:32]}.{extension}", mime, data)
             return asset, source.asset_base_url + asset.key
 
         if name == mineru.NAME:

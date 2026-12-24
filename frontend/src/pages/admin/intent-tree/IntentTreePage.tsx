@@ -95,8 +95,7 @@ const formSchema = z.object({
   topK: z.number().int().positive("TopK 必须大于 0").optional(),
   sortOrder: z.number().int().optional(),
   enabled: z.boolean(),
-  promptSnippet: z.string().optional(),
-  promptTemplate: z.string().optional()
+  promptSnippet: z.string().optional()
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -540,8 +539,7 @@ function IntentNodeDialog({
         topK: node.topK ?? undefined,
         sortOrder: node.sortOrder ?? 0,
         enabled: node.enabled !== 0,
-        promptSnippet: node.promptSnippet || "",
-        promptTemplate: node.promptTemplate || ""
+        promptSnippet: node.promptSnippet || ""
       };
     }
 
@@ -562,8 +560,7 @@ function IntentNodeDialog({
       topK: undefined,
       sortOrder: 0,
       enabled: true,
-      promptSnippet: "",
-      promptTemplate: ""
+      promptSnippet: ""
     };
   }, [mode, node, parentNode]);
 
@@ -625,12 +622,11 @@ function IntentNodeDialog({
           enabled: values.enabled ? 1 : 0,
           mcpToolId: values.kind === 2 ? values.mcpToolId?.trim() || undefined : undefined,
           requireConfirm,
-          promptSnippet: values.kind === 2 ? undefined : values.promptSnippet?.trim() || undefined,
-          promptTemplate: values.kind === 2 ? undefined : values.promptTemplate?.trim() || undefined
+          promptSnippet: values.kind === 2 ? undefined : values.promptSnippet?.trim() || undefined
         };
         await onCreate(payload);
       } else if (node) {
-        // 清空的内容要传空值，不传后端就不改
+        // 清空的内容要传空值，不传后端就不改；TopK 传 0 表示恢复成全局默认
         const payload: IntentNodeUpdatePayload = {
           name: values.name.trim(),
           level: values.level,
@@ -641,11 +637,10 @@ function IntentNodeDialog({
           mcpToolId: values.kind === 2 ? values.mcpToolId?.trim() || "" : "",
           requireConfirm,
           kind: values.kind,
-          topK: values.topK ?? undefined,
+          topK: values.topK ?? 0,
           sortOrder: values.sortOrder ?? 0,
           enabled: values.enabled ? 1 : 0,
-          promptSnippet: values.kind === 2 ? undefined : values.promptSnippet?.trim() || "",
-          promptTemplate: values.kind === 2 ? undefined : values.promptTemplate?.trim() || ""
+          promptSnippet: values.kind === 2 ? undefined : values.promptSnippet?.trim() || ""
         };
         await onUpdate(node.id, payload);
       }
@@ -906,24 +901,6 @@ function IntentNodeDialog({
                               </FormControl>
                               <FormMessage />
                             </FormItem>
-                      )}
-                  />
-
-                  <FormField
-                      control={form.control}
-                      name="promptTemplate"
-                      render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Prompt模板（可选）</FormLabel>
-                            <FormControl>
-                              <Textarea
-                                  rows={4}
-                                  placeholder="场景用的完整 Prompt 模板"
-                                  {...field}
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
                       )}
                   />
                 </div>

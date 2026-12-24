@@ -146,12 +146,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         // 摄取配置的校验排在存文件之前：它只看请求参数，而一旦落了对象再抛异常，
         // 存储里就留下一个没有文档指向它的孤儿。纯校验一律前置到第一个副作用之前
         ProcessModeConfig modeConfig = resolveProcessModeConfig(requestParam);
-        StoredFileDTO stored = resolveStoredFile(kbDO.getCollectionName(), sourceType, requestParam.getSourceLocation(), file);
-        // 前置拦截：与分块阶段同一套 MIME 路由，无解析器的类型直接拒绝，不落库
-        if (!SupportedFileTypes.contains(stored.getMimeType())) {
-            fileStorageService.deleteByUrl(stored.getUrl());
-            throw new ClientException("暂不支持的文件类型：" + stored.getDetectedType());
-        }
+        StoredFileDTO stored = storeSupportedFile(kbDO.getCollectionName(), sourceType, requestParam.getSourceLocation(), file);
 
         KnowledgeDocumentDO documentDO = KnowledgeDocumentDO.builder()
                 .kbId(kbId)
@@ -424,6 +419,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(documentDO.getKbId());
         chunkIndexWriter.deleteDocument(vectorTargetResolver.resolve(kbDO), documentRef(documentDO));
         deleteStoredFileQuietly(documentDO);
+        deleteAssetsQuietly(docId);
         bizChangeLogContext.put(docId, before, null);
     }
 
@@ -435,7 +431,6 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     @LogRecord(
             success = "更新文档：{{#bizChangeName}}",
             fail = "更新文档失败：{{#_errorMsg}}",
@@ -461,8 +456,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
             throw new ClientException("文档名称不能为空");
         }
 
-        LambdaUpdateWrapper<KnowledgeDocumentDO> updateWrapper = Wrappers.lambdaUpdate(KnowledgeDocumentDO.class)
-                .eq(KnowledgeDocumentDO::getId, documentDO.getId())
+        LambdaUpdateWrapper<KnowledgeDocumentDO> updateWrapper = unlessChunking(docId)
                 .set(KnowledgeDocumentDO::getDocName, docName.trim())
                 .set(KnowledgeDocumentDO::getUpdatedBy, UserContext.getUsername());
 
@@ -489,60 +483,77 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
             }
         }
 
-        // 处理定时调度相关字段（仅 URL 类型文档支持）
-        boolean scheduleChanged = false;
-        if (SourceType.URL.getValue().equalsIgnoreCase(documentDO.getSourceType())) {
-            String newSourceLocation = requestParam.getSourceLocation();
-            Integer newScheduleEnabled = requestParam.getScheduleEnabled();
-            String newScheduleCron = requestParam.getScheduleCron();
+        // 来源地址和定时只有网址导入的文档才有
+        boolean remote = SourceType.URL.getValue().equalsIgnoreCase(documentDO.getSourceType());
+        String newSourceLocation = remote ? StrUtil.trimToNull(requestParam.getSourceLocation()) : null;
+        Integer newScheduleEnabled = remote ? requestParam.getScheduleEnabled() : null;
+        String newScheduleCron = remote ? StrUtil.trimToNull(requestParam.getScheduleCron()) : null;
 
-            if (StringUtils.hasText(newSourceLocation)) {
-                updateWrapper.set(KnowledgeDocumentDO::getSourceLocation, newSourceLocation.trim());
-                scheduleChanged = true;
-            }
-            if (newScheduleEnabled != null) {
-                updateWrapper.set(KnowledgeDocumentDO::getScheduleEnabled, newScheduleEnabled);
-                scheduleChanged = true;
-            }
-            if (StringUtils.hasText(newScheduleCron)) {
-                try {
-                    CronScheduleHelper.nextRunTime(newScheduleCron, new Date());
-                    // 验证 cron 周期不能太短（与 upsertSchedule 保持一致）
-                    if (CronScheduleHelper.isIntervalLessThan(newScheduleCron, new Date(), 60)) {
-                        throw new ClientException("定时周期不能小于 60 秒");
-                    }
-                } catch (IllegalArgumentException e) {
-                    throw new ClientException("定时表达式不合法: " + e.getMessage());
+        if (newScheduleEnabled != null) {
+            updateWrapper.set(KnowledgeDocumentDO::getScheduleEnabled, newScheduleEnabled);
+        }
+        if (newScheduleCron != null) {
+            try {
+                CronScheduleHelper.nextRunTime(newScheduleCron, new Date());
+                // 验证 cron 周期不能太短（与 upsertSchedule 保持一致）
+                if (CronScheduleHelper.isIntervalLessThan(newScheduleCron, new Date(), 60)) {
+                    throw new ClientException("定时周期不能小于 60 秒");
                 }
-                updateWrapper.set(KnowledgeDocumentDO::getScheduleCron, newScheduleCron.trim());
-                scheduleChanged = true;
+            } catch (IllegalArgumentException e) {
+                throw new ClientException("定时表达式不合法: " + e.getMessage());
             }
-
-            // 验证：启用定时拉取时必须有 cron 和 sourceLocation
-            if (scheduleChanged) {
-                KnowledgeDocumentDO willBe = documentMapper.selectById(docId);
-                Integer finalEnabled = newScheduleEnabled != null ? newScheduleEnabled : willBe.getScheduleEnabled();
-                String finalCron = StringUtils.hasText(newScheduleCron) ? newScheduleCron.trim() : willBe.getScheduleCron();
-                String finalLocation = StringUtils.hasText(newSourceLocation) ? newSourceLocation.trim() : willBe.getSourceLocation();
-
-                if (finalEnabled != null && finalEnabled == 1) {
-                    if (!StringUtils.hasText(finalCron)) {
-                        throw new ClientException("启用定时拉取时必须设置定时表达式");
-                    }
-                    if (!StringUtils.hasText(finalLocation)) {
-                        throw new ClientException("启用定时拉取时必须设置来源地址");
-                    }
-                }
-            }
+            updateWrapper.set(KnowledgeDocumentDO::getScheduleCron, newScheduleCron);
+        }
+        Integer finalEnabled = newScheduleEnabled != null ? newScheduleEnabled : documentDO.getScheduleEnabled();
+        if (remote && Integer.valueOf(1).equals(finalEnabled) && newScheduleCron == null
+                && !StringUtils.hasText(documentDO.getScheduleCron())) {
+            throw new ClientException("启用定时拉取时必须设置定时表达式");
         }
 
-        documentMapper.update(updateWrapper);
-
-        if (scheduleChanged) {
-            KnowledgeDocumentDO updated = documentMapper.selectById(docId);
-            scheduleService.upsertSchedule(updated);
+        // 其他内容都没问题了才抓取。抓取可能很慢，不能放在事务里占着数据库连接
+        boolean moved = newSourceLocation != null && !newSourceLocation.equals(documentDO.getSourceLocation());
+        StoredFileDTO newFile = null;
+        if (moved) {
+            KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(documentDO.getKbId());
+            newFile = storeSupportedFile(kbDO.getCollectionName(), SourceType.URL, newSourceLocation, null);
+            updateWrapper.set(KnowledgeDocumentDO::getSourceLocation, newSourceLocation)
+                    .set(KnowledgeDocumentDO::getFileUrl, newFile.getUrl())
+                    .set(KnowledgeDocumentDO::getFileType, newFile.getDetectedType())
+                    .set(KnowledgeDocumentDO::getMimeType, newFile.getMimeType())
+                    .set(KnowledgeDocumentDO::getFileSize, newFile.getSize())
+                    .set(KnowledgeDocumentDO::getStatus, DocumentStatus.PENDING.getCode())
+                    // 抓取期间定时刷新或别人换过文件的话，那个文件会没人清理
+                    .eq(KnowledgeDocumentDO::getFileUrl, documentDO.getFileUrl());
+        }
+        try {
+            transactionOperations.executeWithoutResult(tx -> {
+                if (documentMapper.update(updateWrapper) == 0) {
+                    throw new ClientException(moved ? "文档正在分块或刚被改过，请稍后再试" : "文档正在分块中，无法修改");
+                }
+                if (moved) {
+                    scheduleService.forgetFingerprint(docId);
+                }
+                if (newSourceLocation != null || newScheduleEnabled != null || newScheduleCron != null) {
+                    scheduleService.upsertSchedule(documentMapper.selectById(docId));
+                }
+            });
+        } finally {
+            if (moved) {
+                deleteUnusedFiles(docId, List.of(documentDO.getFileUrl(), newFile.getUrl()));
+            }
         }
         bizChangeLogContext.put(docId, before, documentMapper.selectById(docId));
+    }
+
+    @Override
+    public void deleteUnusedFiles(String docId, List<String> fileUrls) {
+        try {
+            KnowledgeDocumentDO latest = documentMapper.selectById(docId);
+            fileUrls.stream().filter(url -> latest == null || !url.equals(latest.getFileUrl()))
+                    .forEach(fileStorageService::deleteByUrl);
+        } catch (Exception e) {
+            log.warn("换文件后清理失败, docId={}, files={}", docId, fileUrls, e);
+        }
     }
 
     @Override
@@ -782,6 +793,18 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         }
     }
 
+    /**
+     * 存下文件。和分块时用的是同一套类型，解析不了的直接拒绝
+     */
+    private StoredFileDTO storeSupportedFile(String bucketName, SourceType sourceType, String sourceLocation, MultipartFile file) {
+        StoredFileDTO stored = resolveStoredFile(bucketName, sourceType, sourceLocation, file);
+        if (!SupportedFileTypes.contains(stored.getMimeType())) {
+            fileStorageService.deleteByUrl(stored.getUrl());
+            throw new ClientException("暂不支持的文件类型：" + stored.getDetectedType());
+        }
+        return stored;
+    }
+
     private StoredFileDTO resolveStoredFile(String bucketName, SourceType sourceType, String sourceLocation, MultipartFile file) {
         if (SourceType.FILE == sourceType) {
             Assert.notNull(file, () -> new ClientException("上传文件不能为空"));
@@ -815,6 +838,14 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
             fileStorageService.deleteByUrl(documentDO.getFileUrl());
         } catch (Exception e) {
             log.warn("删除文档存储文件失败, docId={}, fileUrl={}", documentDO.getId(), documentDO.getFileUrl(), e);
+        }
+    }
+
+    private void deleteAssetsQuietly(String docId) {
+        try {
+            fileStorageService.deleteAssets(docId, Set.of());
+        } catch (Exception e) {
+            log.warn("删除文档的图片失败, docId={}", docId, e);
         }
     }
 }

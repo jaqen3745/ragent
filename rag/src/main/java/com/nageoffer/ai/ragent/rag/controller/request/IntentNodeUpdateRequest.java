@@ -38,10 +38,13 @@ public class IntentNodeUpdateRequest {
     private String mcpToolId;
     private Integer requireConfirm;
     private List<String> collectionNames;
+
+    /**
+     * 不传是不改，传 0 是恢复成全局默认
+     */
     private Integer topK;
     private Integer kind;
     private Integer sortOrder;
     private Integer enabled;
     private String promptSnippet;
-    private String promptTemplate;
 }

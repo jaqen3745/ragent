@@ -189,6 +189,30 @@ async def test_many_documents_at_once(kb):
         await kb.check_vectors(doc)
 
 
+async def test_slow_writes_leave_room_for_others(kb):
+    """写库很慢时，只有几篇占着数据库连接，别的请求照常。"""
+    docs = [await kb.upload(f"{i}.md", f"# 第 {i} 篇\n\n正文") for i in range(20)]
+    waiting = ("SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = 't_knowledge_vector'::regclass "
+               "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())")
+    async with kb.db.transaction():
+        await kb.db.execute("LOCK TABLE t_knowledge_vector IN SHARE MODE")  # 谁来写都要等
+        await asyncio.gather(*(start(kb, doc) for doc in docs))
+        for _ in range(50):
+            if await kb.rows(waiting) == [(4,)]:
+                break
+            await asyncio.sleep(0.1)
+        await asyncio.sleep(2)
+        slowest = 0
+        for _ in range(20):
+            started = time.monotonic()
+            await kb.call("GET", "/user/me", timeout=5)
+            slowest = max(slowest, time.monotonic() - started)
+        assert await kb.rows(waiting) == [(4,)] and slowest < 1
+    assert set(await asyncio.gather(*(kb.finished(doc, 60) for doc in docs))) == {"success"}
+    for doc in docs:
+        await check_result(kb, doc)
+
+
 async def test_image_that_cannot_be_described(kb):
     """单张图片识别不出来，这份文档就没有内容，要失败；文档里的插图识别不出来，只影响那张图。"""
     await kb.fake(failures=1000, status=500)

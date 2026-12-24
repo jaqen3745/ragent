@@ -21,6 +21,7 @@ import com.nageoffer.ai.ragent.rag.dto.StoredFileDTO;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.InputStream;
+import java.util.Set;
 
 /**
  * 文件存储服务
@@ -51,8 +52,17 @@ public interface FileStorageService {
 
     /**
      * 按指定名字存一张图片到资产桶，浏览器用 {@link #assetBaseUrl()} 加名字就能打开
+     *
+     * @param key {@code {文档 ID}/{内容摘要}.{ext}}，由入库服务起名
      */
     void putAsset(String key, byte[] content, String contentType);
+
+    /**
+     * 删除一篇文档的图片（幂等）
+     *
+     * @param keep 还在用、要留着的 key
+     */
+    void deleteAssets(String docId, Set<String> keep);
 
     /**
      * 打开我方文档的输入流（落知识库桶）
