@@ -185,7 +185,7 @@ export interface AgentCompletionPayload {
   durationMs?: number | null;
 }
 
-// 引擎探活身份 /agent/v1/meta
+// 对话页顶上显示的框架和模型 /agent/v1/meta
 export interface AgentEngineMeta {
   framework: string;
   model: string;

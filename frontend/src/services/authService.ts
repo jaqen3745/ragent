@@ -1,11 +1,8 @@
 import { api } from "@/services/api";
 import type { CurrentUser, User } from "@/types";
 
-export interface LoginResponse extends User {}
-export interface CurrentUserResponse extends CurrentUser {}
-
 export async function login(username: string, password: string) {
-  return api.post<LoginResponse, LoginResponse>("/auth/login", { username, password });
+  return api.post<Omit<User, "username">, Omit<User, "username">>("/auth/login", { username, password });
 }
 
 export async function logout() {
@@ -13,5 +10,5 @@ export async function logout() {
 }
 
 export async function getCurrentUser() {
-  return api.get<CurrentUserResponse, CurrentUserResponse>("/user/me");
+  return api.get<CurrentUser, CurrentUser>("/user/me");
 }

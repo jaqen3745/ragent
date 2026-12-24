@@ -61,7 +61,6 @@ const agentData: AgentDashboardPerformance = {
   replies: {
     total: n(468),
     // (468 - 415) / 415 = 12.8%，与概览四个 KPI 走同一个环比口径
-    previousTotal: n(415),
     deltaPct: empty ? null : 12.8,
     normal: n(438),
     interrupted: n(21),

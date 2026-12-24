@@ -53,12 +53,12 @@ function hms(date: Date): string {
 }
 
 /** 本地时刻 HH:mm:ss 认不出的值给空串 由调用方决定要不要显示 */
-export function toHms(value?: string | null): string {
+function toHms(value?: string | null): string {
   return value ? hms(new Date(value)) : "";
 }
 
 /** 服务端 epoch 毫秒转本地时刻 用来标批次与工具的执行起点 */
-export function epochHms(value?: number): string {
+function epochHms(value?: number): string {
   return value != null && Number.isFinite(value) ? hms(new Date(value)) : "";
 }
 
@@ -221,7 +221,7 @@ export function replayBlock(block: AgentBlock, id: number): AgentBlockUI {
  * 确认卡按 toolCallId 认领本轮的工具块 逐项结局由卡片自己显示
  * 一轮可跨多条助手消息：待确认那条只有开了头的块 结果块在续跑那条 后者自然覆盖前者
  */
-export function claimByConfirm(turn: AgentTurn): Map<string, AgentBlockUI | undefined> {
+function claimByConfirm(turn: AgentTurn): Map<string, AgentBlockUI | undefined> {
   const blocks = turn.assistants.flatMap((assistant) => assistant.blocks ?? []);
   const claimed = new Map<string, AgentBlockUI | undefined>();
   for (const block of blocks) {

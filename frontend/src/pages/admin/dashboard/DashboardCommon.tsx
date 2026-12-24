@@ -10,7 +10,6 @@ import {
 import { MessageSquare, RefreshCw, TrendingDown, TrendingUp, Users } from "lucide-react";
 
 import { CardHead, DashCard, Hint } from "@/components/admin/DashboardCard";
-import { ChartLegend, SimpleLineChart, type TrendSeries } from "@/components/admin/SimpleLineChart";
 import { VIZ_SURFACE } from "@/components/admin/vizTokens";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -23,6 +22,8 @@ import {
   type DashboardTrends
 } from "@/services/dashboardService";
 
+import { TrafficChart, TrafficLegend, type TrafficPoint } from "./TrafficChart";
+
 // ==========================================================================
 // Types
 // ==========================================================================
@@ -33,8 +34,6 @@ export type DashboardTrendBundle = {
   sessions: DashboardTrends | null;
   messages: DashboardTrends | null;
   activeUsers: DashboardTrends | null;
-  tools: DashboardTrends | null;
-  replies: DashboardTrends | null;
 };
 
 /** 流量卡的三个标签页共用一套渲染，差异只在取哪条趋势、配哪个 KPI。 */
@@ -64,9 +63,7 @@ export const WINDOW_LABEL_MAP: Record<DashboardTimeWindow, string> = {
 const EMPTY_TRENDS: DashboardTrendBundle = {
   sessions: null,
   messages: null,
-  activeUsers: null,
-  tools: null,
-  replies: null
+  activeUsers: null
 };
 
 const TRAFFIC_TABS: Array<{ value: TrafficMetric; label: string }> = [
@@ -134,16 +131,13 @@ export const useDashboardData = () => {
       setLastUpdated(overviewData.updatedAt);
 
       try {
-        const [sessions, messages, activeUsers, tools, replies] =
-          await Promise.all([
-            getDashboardTrends("sessions", windowValue, granularity),
-            getDashboardTrends("messages", windowValue, granularity),
-            getDashboardTrends("activeusers", windowValue, granularity),
-            getDashboardTrends("tools", windowValue, granularity),
-            getDashboardTrends("replies", windowValue, granularity)
-          ]);
+        const [sessions, messages, activeUsers] = await Promise.all([
+          getDashboardTrends("sessions", windowValue, granularity),
+          getDashboardTrends("messages", windowValue, granularity),
+          getDashboardTrends("activeusers", windowValue, granularity)
+        ]);
         if (requestIdRef.current !== requestId) return;
-        setTrends({ sessions, messages, activeUsers, tools, replies });
+        setTrends({ sessions, messages, activeUsers });
       } catch (trendErr) {
         if (requestIdRef.current !== requestId) return;
         console.error(trendErr);
@@ -368,10 +362,7 @@ export const toChange = (deltaPct?: number | null): KPIChange | undefined => {
   return { value: 0, trend: "flat" };
 };
 
-/**
- * KPI 带只负责"几格并排"。哪四格由分支自己列：前两格两个引擎读的是同一批数，
- * 后两格分别是各自的主体与成功率，塞进同一个组件里用 null 区分等于把两套口径缝在一起
- */
+/** KPI 带只负责把几格并排，放哪几格由 AgentDashboard 列 */
 export const KpiBand = ({ items, className }: { items: KPICardProps[]; className?: string }) => (
     <div className={cn("grid gap-4", className)}>
       {items.map((item) => (
@@ -381,9 +372,7 @@ export const KpiBand = ({ items, className }: { items: KPICardProps[]; className
 );
 
 /**
- * 活跃用户与活跃会话：两个引擎读的是同一张表的同一列，口径也是同一句话，
- * 所以由这里给出，分支只在后面接自己那两格。
- * 消息数与新建会话不占格——它们是流量卡的标签页，在那里连带趋势一起读
+ * 活跃用户与活跃会话。消息数与新建会话不占格——它们是流量卡的标签页，在那里连带趋势一起读
  */
 export const baseKpiItems = (overview: DashboardOverview | null): KPICardProps[] => {
   const kpis = overview?.kpis;
@@ -411,24 +400,15 @@ export const baseKpiItems = (overview: DashboardOverview | null): KPICardProps[]
 // Traffic Overview Section
 // ==========================================================================
 
-/**
- * 序列 → 图表色调。「上周期」在全页只认一个 tone，具体画成底槽还是折线由图表按横轴坐标制自己定：
- * 按桶计数的流量卡给底槽，逐时刻取值的响应时间给折线。这里只管别让它跟主序列同色。
- * 空序列直接丢掉：它画不出东西，却会在图例里留一个说不出所以然的条目。
- * currentKind 只作用在当前周期上：参照物无论主序列画成什么，都还是那件压低了的背景
- */
-export const mapSeries = (
-    trend: DashboardTrends | null,
-    tone: TrendSeries["tone"],
-    currentKind: TrendSeries["kind"] = "line"
-): TrendSeries[] =>
-    (trend?.series ?? [])
-        .filter((item) => item.data.length > 0)
-        .map((item) =>
-            item.name === "上周期"
-                ? { name: item.name, data: item.data, tone: "reference" as const }
-                : { name: item.name, data: item.data, tone, kind: currentKind }
-        );
+/** 接口按「当前周期、上周期」下发两条序列，时间桶一一对应 */
+const toTrafficPoints = (trend: DashboardTrends | null): TrafficPoint[] => {
+  const [current, previous] = trend?.series ?? [];
+  return (current?.data ?? []).map(({ ts, value }, index) => ({
+    ts,
+    current: value,
+    previous: previous?.data[index]?.value ?? 0
+  }));
+};
 
 /**
  * 消息流量趋势：全页唯一的主图，三个标签页换的是同一张图的度量。
@@ -456,32 +436,19 @@ export const TrafficCard = ({
     activeUsers: { trend: trends.activeUsers, kpi: kpis?.activeUsers, unit: "人", caption: "当前活跃用户数" }
   }[metric];
 
-  /*
-   * 当前周期画柱、上周期仍是线：这三个度量（消息数/新建会话数/活跃用户数）本来就是按桶计数的，
-   * 一根柱就是那一天（或那一小时）发生的量，高度可以直接互相比长短；折线在两点之间画出的那段斜坡
-   * 则暗示中间有过渡值，而这里并没有。参照物留在线上，两者形状不同，叠在一起也不会看成同一族
-   */
-  const series = useMemo(() => mapSeries(current.trend, "primary", "bar"), [current.trend]);
+  const points = useMemo(() => toTrafficPoints(current.trend), [current.trend]);
 
   const change = toChange(current.kpi?.deltaPct);
 
   const plot =
       loading ? (
           <LoadingBlock className="h-full" />
-      ) : series.length === 0 || current.kpi?.value === 0 ? (
+      ) : points.length === 0 || current.kpi?.value === 0 ? (
           <div className="flex h-full items-center justify-center text-sm text-[#98A2B3]">
             暂无流量数据
           </div>
       ) : (
-          <SimpleLineChart
-              series={series}
-              xAxisMode={timeWindow === "24h" ? "hour" : "date"}
-              height={140}
-              fillHeight
-              theme="light"
-              yAxisTickCount={4}
-              showLegend={false}
-          />
+          <TrafficChart points={points} hourly={timeWindow === "24h"} />
       );
 
   return (
@@ -548,7 +515,7 @@ export const TrafficCard = ({
             图例收进这一行的右端：读数行本来就有空位，而图内图例要在图上方再吃掉一行高。
             窗口与粒度不再重复——页头的分段器已经写了窗口，横轴自己就带着粒度
           */}
-          <ChartLegend series={series} className="pb-1.5" />
+          {points.length > 0 ? <TrafficLegend /> : null}
         </div>
 
         {/*

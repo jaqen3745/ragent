@@ -23,8 +23,7 @@ export type AgentDashboardPerformance = {
   updatedAt: number;
   replies: {
     total: number;
-    // previousTotal 只数条数不看轨迹，deltaPct 与概览四个 KPI 走同一个环比口径。
-    previousTotal: number;
+    // 与概览四个 KPI 走同一个环比口径。
     deltaPct: number | null;
     normal: number;
     interrupted: number;

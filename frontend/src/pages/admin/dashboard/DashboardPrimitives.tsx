@@ -43,7 +43,7 @@ export const successRateClass = (value: number | null) => {
   return "text-red-600";
 };
 
-/** 卡片外壳走公共的 DashCard/CardHead，两个引擎分支共用同一套卡片语言。 */
+/** 卡片外壳走公共的 DashCard/CardHead */
 export function Card({
   title,
   hint,

@@ -23,7 +23,6 @@ import {
   renameAgentSession,
   stopAgentTask
 } from "@/services/agentService";
-import { buildQuery } from "@/utils/helpers";
 import { AgentServerError, createAgentStreamResponse } from "@/hooks/useAgentStream";
 import {
   applyConfirmStatus,
@@ -323,7 +322,7 @@ export const useAgentChatStore = create<AgentChatState>((set, get) => {
         set((state) => ({
           frames: [
             ...(state.frames.length >= MAX_FRAMES ? state.frames.slice(1) : state.frames),
-            { id: ++frameSeq, ts: format(new Date(), "HH:mm:ss"), name: event, data: payload }
+            { id: ++frameSeq, ts: nowHms(), name: event, data: payload }
           ]
         }));
       },
@@ -760,12 +759,10 @@ export const useAgentChatStore = create<AgentChatState>((set, get) => {
         ...streamStartPatch(assistantId)
       }));
 
+      const query = new URLSearchParams({ question: trimmed });
       const conversationId = get().currentSessionId;
-      const query = buildQuery({
-        question: trimmed,
-        conversationId: conversationId || undefined
-      });
-      const url = `${API_BASE_URL}/agent/v1/chat${query}`;
+      if (conversationId) query.set("conversationId", conversationId);
+      const url = `${API_BASE_URL}/agent/v1/chat?${query}`;
 
       await runStream({ url, assistantId, viewKey, countsTurn: true });
     },

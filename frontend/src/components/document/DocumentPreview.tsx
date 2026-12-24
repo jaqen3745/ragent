@@ -48,7 +48,7 @@ export const isPreviewableType = (ext?: string | null) => {
 };
 
 // 剥离 markdown 头部的 front-matter，单独展示
-export const parseFrontMatter = (content: string): { head: string | null; body: string } => {
+const parseFrontMatter = (content: string): { head: string | null; body: string } => {
   if (content.startsWith("---\n")) {
     const end = content.indexOf("\n---\n", 4);
     if (end > 0) {

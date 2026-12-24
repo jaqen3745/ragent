@@ -21,7 +21,6 @@ export interface KnowledgeDocument {
   scheduleCron?: string | null;
   enabled?: boolean | null;
   chunkCount?: number | null;
-  fileUrl?: string | null;
   fileType?: string | null;
   fileSize?: number | null;
   processMode?: string | null;
@@ -302,7 +301,7 @@ export const getChunksPage = async (
 
 export const createChunk = async (
   docId: string,
-  payload: { content: string; index?: number | null; chunkId?: string }
+  payload: { content: string; index?: number | null }
 ): Promise<KnowledgeChunk> => {
   return api.post<KnowledgeChunk, KnowledgeChunk>(`/knowledge-base/docs/${docId}/chunks`, payload);
 };

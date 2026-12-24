@@ -3,11 +3,9 @@ import ReactDOM from "react-dom/client";
 
 import App from "@/App";
 import { useAuthStore } from "@/stores/authStore";
-import { useThemeStore } from "@/stores/themeStore";
 import "@/styles/globals.css";
 
-useThemeStore.getState().initialize();
-useAuthStore.getState().checkAuth();
+void useAuthStore.getState().fetchCurrentUser();
 
 let scrollIdleTimer: ReturnType<typeof setTimeout> | null = null;
 const handleScrollActivity = () => {

@@ -3,20 +3,10 @@ import { toast } from "sonner";
 
 import { storage } from "@/utils/storage";
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
-
 export const api = axios.create({
-  baseURL: API_BASE_URL,
+  baseURL: import.meta.env.VITE_API_BASE_URL || "",
   timeout: 60000
 });
-
-export function setAuthToken(token: string | null) {
-  if (token) {
-    api.defaults.headers.common.Authorization = token;
-  } else {
-    delete api.defaults.headers.common.Authorization;
-  }
-}
 
 api.interceptors.request.use((config) => {
   const token = storage.getToken();

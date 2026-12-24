@@ -8,7 +8,6 @@ export interface SystemSettings {
       assetBucket: string;
       endpoint?: string | null;
       publicUrl?: string | null;
-      region?: string | null;
     };
   };
   rag: {

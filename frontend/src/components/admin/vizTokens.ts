@@ -1,5 +1,5 @@
 /**
- * 图表与标记的颜色单一来源，SimpleLineChart 与 Dashboard 各卡共用。
+ * 图表与标记的颜色单一来源，流量图与 Dashboard 各卡共用。
  * 只有 accent 是页面主色；其余四个是状态色，仅出现在成功/待确认/中断/失败上。
  * 括号里是对白底的对比度（实测），低于 3:1 的三个只用于 ≥6px 的条与圆点，且必须有紧邻文字兜底。
  */
@@ -23,9 +23,8 @@ export const VIZ_COLORS = {
   reference: "#B8C4E8"
 } as const;
 
-/** 主色的浅底与深一档，用于图标片底色与 hover。 */
+/** 图标片的浅底。 */
 export const VIZ_SURFACE = {
   accentSoft: "#EEF2FF",
-  accentHover: "#405FE8",
   goodSoft: "#ECFDF3"
 } as const;
