@@ -11,7 +11,7 @@
 | 对话 | 登录、参数校验、会话锁、单用户和全局并发上限、转发事件流 | 输入审核、提示词、模型、工具、检索、记忆、确认卡片 |
 | 业务工具 | 不参与 | 全部在 `src/ragent_agent/tools/`，商城数据库也由它读写 |
 | 会话 | 列表、历史消息、改名、删除 | 运行中写入会话、消息和上下文 |
-| 检索评测 `/rag/eval` | 登录、转发 | 只跑检索，返回命中的分块 |
+| 检索评测 `/rag/eval` | 登录、转发，只有管理员能用 | 只跑检索，返回命中的分块 |
 
 一次对话：Java 加锁 → `POST` 给 Python → 逐个转发事件 → 收到 `finish` / `cancel` / `confirm` 时先放锁再转发。Python 保证发出这三个事件时上下文和消息都已存好。
 
@@ -31,7 +31,9 @@ Python 的接口只给 Java 用，要放在内网。地址是 `agent.service-url
 
 ## 前端接口
 
-都在 `/api/ragent` 下。登录 token 放请求头 `Authorization`，没有 `Bearer` 前缀。
+都在 `/api/ragent` 下。登录 token 放请求头 `Authorization`，没有 `Bearer` 前缀，不认 cookie。
+
+下面这些普通用户都能用。Java 的其他接口默认只给管理员，例外写在 `UserContextInterceptor.OPEN_TO_USERS`。
 
 | 接口 | 说明 |
 |---|---|

@@ -17,10 +17,13 @@
 
 package com.nageoffer.ai.ragent.user.config;
 
+import cn.dev33.satoken.exception.NotLoginException;
+import cn.dev33.satoken.exception.NotRoleException;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.util.StrUtil;
 import com.nageoffer.ai.ragent.user.dao.entity.UserDO;
 import com.nageoffer.ai.ragent.user.dao.mapper.UserMapper;
+import com.nageoffer.ai.ragent.user.enums.UserRole;
 import com.nageoffer.ai.ragent.framework.context.LoginUser;
 import com.nageoffer.ai.ragent.framework.context.UserContext;
 import jakarta.servlet.DispatcherType;
@@ -30,6 +33,9 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.HandlerMapping;
+
+import java.util.Set;
 
 /**
  * 用户上下文拦截器
@@ -40,7 +46,8 @@ import org.springframework.web.servlet.HandlerInterceptor;
  * <p>主要功能：
  * <ul>
  *   <li>在请求前置处理时，从 SaToken 获取登录用户 ID</li>
- *   <li>根据用户 ID 查询数据库获取完整用户信息</li>
+ *   <li>根据用户 ID 查询数据库获取完整用户信息，用户已被删除时按未登录处理</li>
+ *   <li>接口默认只给管理员，普通用户只能用 {@link #OPEN_TO_USERS} 里的</li>
  *   <li>将用户信息封装成 LoginUser 对象并设置到 UserContext 线程上下文中</li>
  *   <li>在请求完成后清理 UserContext，防止线程复用时的数据污染</li>
  *   <li>跳过异步调度请求（如 SSE 完成回调），避免 SaToken 上下文丢失问题</li>
@@ -55,6 +62,19 @@ import org.springframework.web.servlet.HandlerInterceptor;
 public class UserContextInterceptor implements HandlerInterceptor {
 
     private static final String DEFAULT_AVATAR_URL = "https://avatars.githubusercontent.com/u/583231?v=4";
+
+    /**
+     * 普通用户能用的接口，除此之外只有对话和会话。新加的接口不写进来就只有管理员能用
+     */
+    private static final Set<String> OPEN_TO_USERS = Set.of(
+            "GET /user/me",
+            "PUT /user/password",
+            "GET /sample-questions/random",
+            // 点开回答里引用的文档
+            "GET /knowledge-base/docs/{docId}",
+            "GET /knowledge-base/docs/{docId}/preview",
+            "GET /knowledge-base/docs/{docId}/file");
+    private static final String CHAT_PREFIX = "/agent/v1/";
 
     private final UserMapper userMapper;
 
@@ -71,6 +91,13 @@ public class UserContextInterceptor implements HandlerInterceptor {
 
         String loginId = StpUtil.getLoginIdAsString();
         UserDO user = userMapper.selectById(loginId);
+        if (user == null) {
+            throw NotLoginException.newInstance(StpUtil.getLoginType(), NotLoginException.KICK_OUT,
+                    NotLoginException.KICK_OUT_MESSAGE, StpUtil.getTokenValue());
+        }
+        if (!UserRole.ADMIN.getCode().equals(user.getRole()) && !isOpenToUsers(request)) {
+            throw new NotRoleException(UserRole.ADMIN.getCode(), StpUtil.getLoginType());
+        }
 
         UserContext.set(
                 LoginUser.builder()
@@ -81,6 +108,14 @@ public class UserContextInterceptor implements HandlerInterceptor {
                         .build()
         );
         return true;
+    }
+
+    /**
+     * 按 Spring 匹配到的接口判断，不看网址：/knowledge-base/docs/search 长得也像 /knowledge-base/docs/{docId}
+     */
+    private static boolean isOpenToUsers(HttpServletRequest request) {
+        String pattern = String.valueOf(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
+        return pattern.startsWith(CHAT_PREFIX) || OPEN_TO_USERS.contains(request.getMethod() + " " + pattern);
     }
 
     @Override

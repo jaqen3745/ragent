@@ -302,6 +302,7 @@ mineru:
 
 sa-token:
   token-name: Authorization
+  is-read-cookie: false   # 登录态只从请求头取，登录时也不下发 cookie，免得别人上传的网页借它操作
   timeout: 2592000
   is-concurrent: true
   is-share: false

@@ -2,7 +2,6 @@ import { Navigate, createBrowserRouter } from "react-router-dom";
 
 import { LoginPage } from "@/pages/LoginPage";
 import { AgentChatPage } from "@/pages/AgentChatPage";
-import { ChangeLogsPage } from "@/pages/ChangeLogsPage";
 import { DocPreviewPage } from "@/pages/DocPreviewPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { AdminLayout } from "@/pages/admin/AdminLayout";
@@ -87,14 +86,6 @@ export const router = createBrowserRouter([
     element: (
       <RequireAuth>
         <AgentChatPage />
-      </RequireAuth>
-    )
-  },
-  {
-    path: "/change-logs",
-    element: (
-      <RequireAuth>
-        <ChangeLogsPage />
       </RequireAuth>
     )
   },

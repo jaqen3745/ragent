@@ -20,16 +20,22 @@ const PdfPreview = lazy(() =>
   import("@/components/document/PdfPreview").then((m) => ({ default: m.PdfPreview }))
 );
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
-
-const IMAGE_EXTS = ["png", "jpg", "jpeg", "svg", "gif", "webp", "bmp"];
+const IMAGE_MIME_TYPES: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  svg: "image/svg+xml",
+  gif: "image/gif",
+  webp: "image/webp",
+  bmp: "image/bmp"
+};
 
 export const isSpreadsheetType = (ext?: string | null) => {
   const e = (ext || "").toLowerCase();
   return e === "xlsx" || e === "xls";
 };
 
-export const isImageType = (ext?: string | null) => IMAGE_EXTS.includes((ext || "").toLowerCase());
+export const isImageType = (ext?: string | null) => (ext || "").toLowerCase() in IMAGE_MIME_TYPES;
 
 export const isDocxType = (ext?: string | null) => (ext || "").toLowerCase() === "docx";
 
@@ -93,6 +99,44 @@ function DownloadFallback({ docId, docName, fileType }: DocumentPreviewProps) {
   );
 }
 
+// 登录态只在请求头里，<img> 直接指向接口地址拿不到图片，要先下载
+function ImagePreview({ docId, docName, fileType }: DocumentPreviewProps) {
+  const [url, setUrl] = useState("");
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    let objectUrl = "";
+    setUrl("");
+    setFailed(false);
+    fetchDocumentFile(docId)
+      .then((buffer) => {
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(new Blob([buffer], { type: IMAGE_MIME_TYPES[(fileType || "").toLowerCase()] }));
+        setUrl(objectUrl);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [docId, fileType]);
+
+  if (failed) {
+    return <DownloadFallback docId={docId} docName={docName} fileType={fileType} />;
+  }
+  if (!url) {
+    return <Centered>加载中…</Centered>;
+  }
+  return (
+    <div className="flex flex-1 items-center justify-center overflow-auto bg-[#F7F7F8] p-4">
+      <img className="max-h-full max-w-full object-contain" src={url} alt={docName || ""} onError={() => setFailed(true)} />
+    </div>
+  );
+}
+
 /**
  * 文档预览：按文件类型直出原文件
  * pdf→canvas、docx→HTML、xlsx/xls→表格预览、图片→img、csv→表格化 markdown、markdown→正文、txt→纯文本；其余类型给下载入口
@@ -139,8 +183,6 @@ export function DocumentPreview({ docId, fileType, docName }: DocumentPreviewPro
     };
   }, [docId, isCsv, isPlainText, needsText]);
 
-  const fileUrl = `${API_BASE_URL}/knowledge-base/docs/${docId}/file`;
-
   if (isPdf) {
     return (
       <Suspense fallback={<Centered>加载中…</Centered>}>
@@ -163,11 +205,7 @@ export function DocumentPreview({ docId, fileType, docName }: DocumentPreviewPro
     );
   }
   if (isImage) {
-    return (
-      <div className="flex flex-1 items-center justify-center overflow-auto bg-[#F7F7F8] p-4">
-        <img className="max-h-full max-w-full object-contain" src={fileUrl} alt={docName || ""} />
-      </div>
-    );
+    return <ImagePreview docId={docId} docName={docName} fileType={fileType} />;
   }
   if (!needsText) {
     return <DownloadFallback docId={docId} docName={docName} fileType={fileType} />;
