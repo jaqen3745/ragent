@@ -91,11 +91,6 @@ export interface PageResult<T> {
   pages: number;
 }
 
-export interface KnowledgeBaseUpdatePayload {
-  name?: string;
-  embeddingModel?: string;
-}
-
 export interface KnowledgeDocumentPageParams {
   current?: number;
   size?: number;
@@ -191,10 +186,6 @@ export const createKnowledgeBase = async (data: Partial<KnowledgeBase>): Promise
   return api.post<string, string>("/knowledge-base", data);
 };
 
-export const updateKnowledgeBase = async (id: string, data: KnowledgeBaseUpdatePayload): Promise<void> => {
-  await api.put(`/knowledge-base/${id}`, data);
-};
-
 export const renameKnowledgeBase = async (id: string, name: string): Promise<void> => {
   await api.put(`/knowledge-base/${id}`, { name });
 };
@@ -228,14 +219,6 @@ export const searchKnowledgeDocuments = async (
       limit
     }
   });
-};
-
-export const getDocuments = async (
-  kbId: string,
-  params: KnowledgeDocumentPageParams = {}
-): Promise<KnowledgeDocument[]> => {
-  const page = await getDocumentsPage(kbId, params);
-  return page.records || [];
 };
 
 export const uploadDocument = async (
@@ -317,14 +300,6 @@ export const getChunksPage = async (
       }
     }
   );
-};
-
-export const getChunks = async (
-  docId: string,
-  params: KnowledgeChunkPageParams = {}
-): Promise<KnowledgeChunk[]> => {
-  const page = await getChunksPage(docId, params);
-  return page.records || [];
 };
 
 export const createChunk = async (

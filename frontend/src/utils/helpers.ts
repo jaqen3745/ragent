@@ -1,14 +1,3 @@
-import { format } from "date-fns";
-
-export function formatTimestamp(value?: string) {
-  if (!value) return "";
-  try {
-    return format(new Date(value), "MM月dd日 HH:mm");
-  } catch {
-    return "";
-  }
-}
-
 export function truncate(text: string, max = 36) {
   if (!text) return "";
   if (text.length <= max) return text;
