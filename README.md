@@ -33,7 +33,7 @@ Ragent 是一个面向 Agentic RAG 演进的生产级 Java AI 应用平台，覆
 
 生产落地智能体会踩的坑，这里都有对应方案，一套经过真实场景锤炼的工程实践，系统补全 RAG / Agent / MCP 等知识，面试写进简历聊得起来。
 
-![](assets/ragent-framework-v2.png)
+![总体架构](assets/ragent-architecture.svg)
 
 ## 🧭 快速导航
 
@@ -49,9 +49,28 @@ Ragent 是一个面向 Agentic RAG 演进的生产级 Java AI 应用平台，覆
 |:---:|:---|:---|
 | 📖 | <a href="https://nageoffer.com/ragent" target="_blank">官网文档</a> | Ragent AI 完整文档 |
 | 🚀 | <a href="https://nageoffer.com/ragent/demo/" target="_blank">在线体验</a> | 无需部署，直接体验 Ragent AI |
-| ⚡ | <a href="https://nageoffer.com/ragent/local-dev/" target="_blank">快速启动</a> | 本地搭建 Ragent AI 前后端项目 |
+| ⚡ | <a href="#-一键部署">一键部署</a> | 用 Docker Compose 启动全部服务 |
 | 📝 | <a href="https://nageoffer.com/ragent/interview/" target="_blank">简历怎么写</a> | 项目如何写到简历上 |
 | 💡 | <a href="https://nageoffer.com/ragent/why-springai-langchain4j/" target="_blank">为什么不用 Spring AI / LangChain4j</a> | 技术选型的思考 |
+
+## ⚡ 一键部署
+
+装好 Docker，在仓库根目录执行：
+
+```bash
+cp .env.example .env                  # 填模型的 key
+docker compose up -d --build --wait   # 第一次要下载和编译，等几分钟
+```
+
+打开 <http://localhost:8080>，默认管理员 `admin` / `admin`，登录后先改密码。数据库第一次启动时自动建好，数据存在 Docker 卷里。
+
+| 要做什么 | 命令 |
+|:---|:---|
+| 更新代码后重新部署 | `docker compose up -d --build --wait` |
+| 看日志 | `docker compose logs -f java agent ingest` |
+| 停掉，数据保留 | `docker compose down` |
+| 灌演示数据（本机要有 `psql`、`curl`） | `RAGENT_URL=http://localhost:8080/api/ragent resources/database/seed/ragent-seed.sh` |
+| 只起数据库、Redis 和文件存储，在本机调代码 | `docker compose up -d postgres redis rustfs` |
 
 ## 🤝 贡献
 
@@ -195,7 +214,7 @@ RAG / Agent 项目的效果既取决于模型，也取决于工程化能力。�
 
 这个分层不是为了炫技，而是把业务编排、AI 供应商差异和通用基础设施隔离开。切换模型时，核心问答流程不需要跟着重写。
 
-![](assets/ragent-module-layering-v3.png)
+![模块划分和技术选型](assets/ragent-modules.svg)
 
 业务工具写在 `agent-py` 的 [`tools`](agent-py/src/ragent_agent/tools/__init__.py) 目录，一个函数就是一个工具，启动时自动加载；自带日期、天气、联网搜索，以及企业助手和比特严选商城两组示例。外部 MCP 服务也能接，地址配置在 `agent.mcp.servers`。意图树中的 MCP 节点指定 Agent 能用哪些工具及确认规则。
 
@@ -203,7 +222,7 @@ RAG / Agent 项目的效果既取决于模型，也取决于工程化能力。�
 
 > 下图是核心流程。实际项目代码中的逻辑比图上更复杂，落地过程中还涉及很多细节和优化。
 
-![](assets/ragent-chain-v4.png)
+![一次提问的完整过程](assets/ragent-chain.svg)
 
 ## ✨ 项目质量怎么样？
 

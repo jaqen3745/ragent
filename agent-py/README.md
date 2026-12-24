@@ -32,8 +32,8 @@ async def weather_query(ctx: ToolContext, city: Annotated[str, Field(description
 
 ## 运行
 
-部署用 `agent-py/Dockerfile`，构建上下文是仓库根目录，探活 `GET /healthz`。两个进程用同一个镜像，入库服务换一下启动命令，
-写在 Dockerfile 末尾。只在内网开放，Java 靠这两个配置找到它们：
+部署用仓库根目录的 `compose.yaml`，两个进程是同一个镜像、不同的启动命令，探活都是 `GET /healthz`。
+只在内网开放，Java 靠这两个配置找到它们：
 
 - 对话：`agent.service-url`（环境变量 `AGENT_SERVICEURL`），默认 `http://localhost:9091`。要和 Java 连同一个 PostgreSQL 和 Redis。
 - 入库：`rag.ingestion.service-url`（`RAG_INGESTION_SERVICEURL`），默认 `http://localhost:9092`。不连数据库；口令

@@ -29,8 +29,4 @@ HEALTHCHECK --interval=15s --timeout=5s --start-period=20s \
 # 停机时给在途对话 30 秒，到点断开连接；断开会触发取消，已输出的内容照常落库。
 # 单进程就够：全程异步。要扩容就多起几个容器，互斥和停止都走 Redis
 CMD ["uvicorn", "ragent_agent.main:app", "--host", "0.0.0.0", "--port", "9091", "--timeout-graceful-shutdown", "30"]
-
-# 入库服务用同一个镜像，换启动命令和探活端口：
-#   docker run --health-cmd "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:9092/healthz', timeout=4)\"" \
-#     ... uvicorn ragent_ingest.main:app --host 0.0.0.0 --port 9092 --timeout-graceful-shutdown 10
-# 解析大文件吃内存，建议给 4GB。停机时没做完的文档由 Java 重试
+# 入库服务也用这个镜像，启动命令见 compose.yaml

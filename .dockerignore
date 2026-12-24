@@ -1,0 +1,14 @@
+.git
+.env
+docs
+assets
+resources/docs
+**/target
+**/node_modules
+**/dist
+**/.output
+**/.venv
+**/.work
+**/__pycache__
+**/*.tsbuildinfo
+agent-py/tests
