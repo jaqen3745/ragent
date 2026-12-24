@@ -90,14 +90,8 @@ public class AIModelProperties {
         private String defaultTier;
 
         /**
-         * 深度思考档位名（仅 chat 使用）
-         * 用户开启深度思考时的目标档位
-         */
-        private String deepThinkingTier;
-
-        /**
          * 档位配置映射（仅 chat 使用）
-         * key: 档位名（如 fast/standard/deep），value: 该档位的候选与超时
+         * key: 档位名（如 fast/standard），value: 该档位的候选与超时
          */
         private Map<String, TierConfig> tiers = new HashMap<>();
     }
@@ -144,11 +138,6 @@ public class AIModelProperties {
         private String model;
 
         /**
-         * 模型访问 URL
-         */
-        private String url;
-
-        /**
          * 向量维度（用于 embedding 模型）
          */
         private Integer dimension;
@@ -162,14 +151,6 @@ public class AIModelProperties {
          * 是否启用该模型
          */
         private Boolean enabled = true;
-
-        /**
-         * 是否支持思考链功能
-         */
-        private Boolean supportsThinking = false;
-
-        /** 模型和端点是否支持 response_format 的 json_schema 模式。 */
-        private boolean supportsJsonSchema;
     }
 
     /**

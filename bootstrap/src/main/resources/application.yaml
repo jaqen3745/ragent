@@ -34,7 +34,6 @@ spring:
       database: 0  # 要写在这里：agent-py 只认本文件里有的配置项，漏了会和 Java 用不同的库
 
 ragent:
-  demo-mode: false
   eval:
     enabled: true
   input-guard:
@@ -187,11 +186,6 @@ ai:
       api-key: ${ZENMUX_API_KEY:}
       endpoints:
         chat: /api/v1/chat/completions
-    zenmux-anthropic:
-      url: https://zenmux.ai
-      api-key: ${ZENMUX_API_KEY:}
-      endpoints:
-        chat: /api/anthropic/v1/messages
 
   selection:
     failure-threshold: 2
@@ -218,18 +212,14 @@ ai:
       - id: deepseek-flash
         provider: deepseek
         model: deepseek-flash
-        supports-thinking: true
       - id: hy4
         provider: hunyuan
         model: hy4
-        supports-thinking: true
       - id: kimi-k3.1-pro
         provider: kimi
         model: kimi-k3.1-pro
-        supports-thinking: true
 
     default-tier: standard
-    deep-thinking-tier: deep
 
     tiers:
       fast:
@@ -238,9 +228,6 @@ ai:
       standard:
         candidates: [ qwen3.8, qwen-plus, deepseek-flash, qwen3-local ]
         timeout-ms: 120000
-      deep:
-        candidates: [ deepseek-flash ]
-        timeout-ms: 180000
 
   embedding:
     default-model: qwen-emb-8b

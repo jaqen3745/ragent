@@ -26,8 +26,6 @@ public class DashboardOverviewVO {
 
     private String window;
 
-    private String compareWindow;
-
     private Long updatedAt;
 
     private DashboardOverviewGroupVO kpis;

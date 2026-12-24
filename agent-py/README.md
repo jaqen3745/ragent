@@ -14,8 +14,7 @@
 输入审核、提示词、模型、工具、检索、记忆。登录、会话锁、限流、会话管理都在 Java 的 `agent` 模块，由 Java 转发过来。
 检索只有这一份，`/rag/eval` 评的也是它。
 
-配置直接读 `bootstrap/src/main/resources/application.yaml`，覆盖规则和 Spring 一致。没有搬过来的能力（关键词、图谱、
-联网检索，Milvus，Jev 意图识别，`aliyun` / `jev` 审核，`zenmux-anthropic`）在配置里打开时会启动失败，不会静默忽略。
+配置直接读 `bootstrap/src/main/resources/application.yaml`，覆盖规则和 Spring 一致。配错了会启动失败，不会静默忽略。
 
 业务工具在 `src/ragent_agent/tools/`，**一个函数就是一个工具**，启动时自动加载：
 

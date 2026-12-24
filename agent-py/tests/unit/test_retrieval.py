@@ -1,3 +1,5 @@
+import json
+import re
 import time
 
 import pytest
@@ -246,13 +248,37 @@ def test_render_orders_marks_gaps_and_drops_duplicates():
 
 
 # ---------------------------------------------------------------- 配置
-@pytest.mark.parametrize("override", [
-    '{"rag":{"search":{"channels":{"keyword":{"enabled":true}}}}}',
-    '{"rag":{"vector":{"type":"milvus"}}}',
-    '{"rag":{"intent":{"type":"jev"}}}',
-    '{"rag":{"rerank":{"enabled":false}}}',
-    '{"rag":{"search":{"recall-budget":5}}}',
+def configured(**search) -> RetrievalSettings:
+    return RetrievalSettings.from_config(load_settings(env={"SPRING_APPLICATION_JSON": json.dumps({"rag": {"search": search}})}))
+
+
+@pytest.mark.parametrize(("search", "message"), [
+    ({"default-top-k": 0}, "最终条数 0"),
+    ({"recall-budget": 5}, "召回条数 5"),
+    ({"fusion": {"rerank-candidate-limit": 9}}, "精排候选上限 9"),
+    ({"scope": {"min-intent-score": 0.3}}, "意图最低分 0.3"),
+    ({"scope": {"confidence-threshold": 0.4}}, "置信阈值 0.4"),
+    ({"scope": {"confidence-threshold": 1.5}}, "置信阈值 1.5"),
+    ({"scope": {"supplement-ratio": 1}}, "补充比例 1.0"),
+    ({"evidence": {"min-rerank-score": 1.5}}, "精排最低分 1.5"),
+    ({"scope": {"min-intent-score": "nan"}}, "意图最低分 nan"),
+    ({"scope": {"confidence-threshold": "nan"}}, "置信阈值 nan"),
+    ({"scope": {"supplement-ratio": "nan"}}, "补充比例 nan"),
+    ({"evidence": {"min-rerank-score": "nan"}}, "精排最低分 nan"),
 ])
-def test_unsupported_settings_fail_at_startup(override):
-    with pytest.raises(ValueError):
-        RetrievalSettings.from_config(load_settings(env={"SPRING_APPLICATION_JSON": override}))
+def test_wrong_settings_fail_at_startup(search, message):
+    with pytest.raises(ValueError, match=re.escape(message)):
+        configured(**search)
+
+
+def test_evidence_gate_needs_rerank():
+    with pytest.raises(ValueError, match="证据闸门"):
+        RetrievalSettings.from_config(load_settings(env={"RAG_RERANK_ENABLED": "false"}))
+
+
+def test_limits_themselves_and_switched_off_values_are_allowed():
+    assert configured(**{"recall-budget": 0}).recall_budget == 10
+    configured(**{"recall-budget": 10}, fusion={"rerank-candidate-limit": 10})
+    configured(fusion={"rerank-candidate-limit": 0}, evidence={"min-rerank-score": 0},
+               scope={"min-intent-score": 0.35, "confidence-threshold": 1, "supplement-ratio": 0})
+    configured(evidence={"min-rerank-score": 1})

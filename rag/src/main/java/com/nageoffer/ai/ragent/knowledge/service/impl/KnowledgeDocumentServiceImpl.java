@@ -169,7 +169,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
                 .updatedBy(UserContext.getUsername())
                 .build();
         documentMapper.insert(documentDO);
-        bizChangeLogContext.put(String.valueOf(documentDO.getId()), null, documentDO);
+        bizChangeLogContext.put(documentDO.getId(), null, documentDO);
         bizChangeLogContext.putName(documentDO.getDocName());
 
         return BeanUtil.toBean(documentDO, KnowledgeDocumentVO.class);
@@ -493,15 +493,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
             updateWrapper.set(KnowledgeDocumentDO::getScheduleEnabled, newScheduleEnabled);
         }
         if (newScheduleCron != null) {
-            try {
-                CronScheduleHelper.nextRunTime(newScheduleCron, new Date());
-                // 验证 cron 周期不能太短（与 upsertSchedule 保持一致）
-                if (CronScheduleHelper.isIntervalLessThan(newScheduleCron, new Date(), 60)) {
-                    throw new ClientException("定时周期不能小于 60 秒");
-                }
-            } catch (IllegalArgumentException e) {
-                throw new ClientException("定时表达式不合法: " + e.getMessage());
-            }
+            CronScheduleHelper.requireValid(newScheduleCron, scheduleProperties.getMinIntervalSeconds());
             updateWrapper.set(KnowledgeDocumentDO::getScheduleCron, newScheduleCron);
         }
         Integer finalEnabled = newScheduleEnabled != null ? newScheduleEnabled : documentDO.getScheduleEnabled();
@@ -561,7 +553,6 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         Page<KnowledgeDocumentDO> pageParam = new Page<>(requestParam.getCurrent(), requestParam.getSize());
         LambdaQueryWrapper<KnowledgeDocumentDO> queryWrapper = Wrappers.lambdaQuery(KnowledgeDocumentDO.class)
                 .eq(KnowledgeDocumentDO::getKbId, kbId)
-                .eq(KnowledgeDocumentDO::getDeleted, 0)
                 .like(requestParam.getKeyword() != null && !requestParam.getKeyword().isBlank(), KnowledgeDocumentDO::getDocName, requestParam.getKeyword())
                 .eq(requestParam.getStatus() != null && !requestParam.getStatus().isBlank(), KnowledgeDocumentDO::getStatus, requestParam.getStatus())
                 .orderByDesc(KnowledgeDocumentDO::getCreateTime);
@@ -600,7 +591,6 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         int size = Math.min(Math.max(limit, 1), 20);
         Page<KnowledgeDocumentDO> mpPage = new Page<>(1, size);
         LambdaQueryWrapper<KnowledgeDocumentDO> qw = new LambdaQueryWrapper<KnowledgeDocumentDO>()
-                .eq(KnowledgeDocumentDO::getDeleted, 0)
                 .like(KnowledgeDocumentDO::getDocName, keyword)
                 .orderByDesc(KnowledgeDocumentDO::getUpdateTime);
 
@@ -687,7 +677,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
             }
             documentDO.setEnabled(targetEnabled);
             scheduleService.syncScheduleIfExists(documentDO);
-            knowledgeChunkService.updateEnabledByDocId(docId, String.valueOf(kbDO.getId()), enabled);
+            knowledgeChunkService.updateEnabledByDocId(docId, kbDO.getId(), enabled);
 
             if (!enabled) {
                 vectorStoreService.deleteDocumentVectors(collectionName, docId);
@@ -767,13 +757,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         if (!StringUtils.hasText(scheduleCron)) {
             throw new ClientException("定时表达式不能为空");
         }
-        try {
-            if (CronScheduleHelper.isIntervalLessThan(scheduleCron, new java.util.Date(), scheduleProperties.getMinIntervalSeconds())) {
-                throw new ClientException("定时周期不能小于 " + scheduleProperties.getMinIntervalSeconds() + " 秒");
-            }
-        } catch (IllegalArgumentException e) {
-            throw new ClientException("定时表达式不合法");
-        }
+        CronScheduleHelper.requireValid(scheduleCron, scheduleProperties.getMinIntervalSeconds());
     }
 
     private ProcessModeConfig resolveProcessModeConfig(KnowledgeDocumentUploadRequest request) {

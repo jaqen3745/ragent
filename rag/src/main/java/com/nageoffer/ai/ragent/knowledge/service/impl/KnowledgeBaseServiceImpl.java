@@ -38,7 +38,6 @@ import com.nageoffer.ai.ragent.knowledge.dao.mapper.KnowledgeDocumentMapper;
 import com.nageoffer.ai.ragent.framework.context.UserContext;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import com.nageoffer.ai.ragent.framework.exception.ServiceException;
-import com.nageoffer.ai.ragent.rag.service.FileStorageService;
 import com.nageoffer.ai.ragent.knowledge.service.KnowledgeBaseService;
 import com.nageoffer.ai.ragent.knowledge.task.KnowledgeBaseCleanupHandler;
 import com.nageoffer.ai.ragent.knowledge.task.KnowledgeTaskStore;
@@ -61,7 +60,6 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
 
     private final KnowledgeBaseMapper knowledgeBaseMapper;
     private final KnowledgeDocumentMapper knowledgeDocumentMapper;
-    private final FileStorageService fileStorageService;
     private final KnowledgeTaskStore taskStore;
     private final TransactionOperations transactionOperations;
     private final BizChangeLogContext bizChangeLogContext;
@@ -83,7 +81,6 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
         Long collectionCount = knowledgeBaseMapper.selectCount(
                 new LambdaQueryWrapper<KnowledgeBaseDO>()
                         .eq(KnowledgeBaseDO::getCollectionName, requestParam.getCollectionName())
-                        .eq(KnowledgeBaseDO::getDeleted, 0)
         );
         if (collectionCount > 0) {
             throw new ServiceException("Collection 名称已存在：" + requestParam.getCollectionName());
@@ -100,13 +97,12 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
                 .collectionName(requestParam.getCollectionName())
                 .createdBy(UserContext.getUsername())
                 .updatedBy(UserContext.getUsername())
-                .deleted(0)
                 .build();
 
         knowledgeBaseMapper.insert(kbDO);
 
-        bizChangeLogContext.put(String.valueOf(kbDO.getId()), null, kbDO);
-        return String.valueOf(kbDO.getId());
+        bizChangeLogContext.put(kbDO.getId(), null, kbDO);
+        return kbDO.getId();
     }
 
     @Override
@@ -121,7 +117,7 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
     )
     public void rename(String kbId, KnowledgeBaseUpdateRequest requestParam) {
         KnowledgeBaseDO kb = knowledgeBaseMapper.selectById(kbId);
-        if (kb == null || kb.getDeleted() != null && kb.getDeleted() == 1) {
+        if (kb == null) {
             throw new ClientException("知识库不存在");
         }
         KnowledgeBaseDO before = BeanUtil.copyProperties(kb, KnowledgeBaseDO.class);
@@ -146,7 +142,7 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
     )
     public void delete(String kbId) {
         KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(kbId);
-        if (kbDO == null || kbDO.getDeleted() != null && kbDO.getDeleted() == 1) {
+        if (kbDO == null) {
             throw new ClientException("知识库不存在");
         }
         KnowledgeBaseDO before = BeanUtil.copyProperties(kbDO, KnowledgeBaseDO.class);
@@ -154,7 +150,6 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
         Long docCount = knowledgeDocumentMapper.selectCount(
                 Wrappers.lambdaQuery(KnowledgeDocumentDO.class)
                         .eq(KnowledgeDocumentDO::getKbId, kbId)
-                        .eq(KnowledgeDocumentDO::getDeleted, 0)
         );
         if (docCount != null && docCount > 0) {
             throw new ClientException("当前知识库下还有文档，请删除文档");
@@ -185,7 +180,6 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
                 Wrappers.lambdaQuery(KnowledgeBaseDO.class)
                         .apply("regexp_replace(name, '\\s+', '', 'g') = {0}", name.replaceAll("\\s+", ""))
                         .ne(excludeId != null, KnowledgeBaseDO::getId, excludeId)
-                        .eq(KnowledgeBaseDO::getDeleted, 0)
         );
         if (count > 0) {
             throw new ServiceException("知识库名称已存在：" + name.trim());
@@ -196,7 +190,7 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
     @Override
     public KnowledgeBaseVO queryById(String kbId) {
         KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(kbId);
-        if (kbDO == null || kbDO.getDeleted() != null && kbDO.getDeleted() == 1) {
+        if (kbDO == null) {
             throw new ClientException("知识库不存在");
         }
         return BeanUtil.toBean(kbDO, KnowledgeBaseVO.class);
@@ -206,7 +200,6 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
     public IPage<KnowledgeBaseVO> pageQuery(KnowledgeBasePageRequest requestParam) {
         LambdaQueryWrapper<KnowledgeBaseDO> queryWrapper = Wrappers.lambdaQuery(KnowledgeBaseDO.class)
                 .like(StringUtils.hasText(requestParam.getName()), KnowledgeBaseDO::getName, requestParam.getName())
-                .eq(KnowledgeBaseDO::getDeleted, 0)
                 .orderByDesc(KnowledgeBaseDO::getUpdateTime);
 
         Page<KnowledgeBaseDO> page = new Page<>(requestParam.getCurrent(), requestParam.getSize());
@@ -222,7 +215,6 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
                         Wrappers.query(KnowledgeDocumentDO.class)
                                 .select("kb_id", "COUNT(1) AS doc_count")
                                 .in("kb_id", kbIds)
-                                .eq("deleted", 0)
                                 .groupBy("kb_id")
                 );
                 for (Map<String, Object> row : rows) {

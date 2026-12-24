@@ -8,14 +8,11 @@ export type DashboardKpi = {
 
 export type DashboardOverview = {
   window: string;
-  compareWindow: string;
   updatedAt: number;
   kpis: {
     totalUsers: DashboardKpi;
     activeUsers: DashboardKpi;
-    totalSessions: DashboardKpi;
     sessions24h: DashboardKpi;
-    totalMessages: DashboardKpi;
     messages24h: DashboardKpi;
     activeSessions: DashboardKpi;
   };

@@ -1,6 +1,7 @@
 """基线里没有的情况：数字格式、编码、MinerU 出错、解压炸弹。"""
 
 import io
+import struct
 import zipfile
 
 import httpx
@@ -13,7 +14,7 @@ from ragent_ingest.parsers import excel, guard
 from ragent_ingest.parsers.blocks import HtmlTable, ListBlock, Paragraph, Picture, Table
 from ragent_ingest.parsers.encoding import decode
 from ragent_ingest.parsers.excel import parse_excel
-from ragent_ingest.parsers.image import png_size, rasterize
+from ragent_ingest.parsers.image import rasterize
 from ragent_ingest.parsers.markdown import parse_markdown
 from ragent_ingest.parsers.mineru import Mineru
 from ragent_ingest.parsers.number_format import format_number
@@ -100,7 +101,8 @@ def test_svg_text_is_drawn_whatever_font_it_asks_for(font):
 
 def test_svg_size_is_limited():
     huge = b'<svg xmlns="http://www.w3.org/2000/svg" width="90000" height="90000"><rect width="9" height="9"/></svg>'
-    assert png_size(rasterize(huge)) == (1600, 1600)
+    # PNG 的宽高
+    assert struct.unpack(">II", rasterize(huge)[16:24]) == (1600, 1600)
 
 
 def test_uncalculated_formulas_are_reported():

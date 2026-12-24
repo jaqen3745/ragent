@@ -17,6 +17,7 @@
 
 package com.nageoffer.ai.ragent.knowledge.schedule;
 
+import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import org.springframework.scheduling.support.CronExpression;
 import org.springframework.util.StringUtils;
 
@@ -46,21 +47,20 @@ public final class CronScheduleHelper {
         return Date.from(next.atZone(ZoneId.systemDefault()).toInstant());
     }
 
-    public static boolean isIntervalLessThan(String cron, Date from, long minSeconds) {
-        if (!StringUtils.hasText(cron) || from == null) {
-            return true;
+    /**
+     * 写错的、以后不会再执行的、太频繁的，都不让用
+     */
+    public static void requireValid(String cron, long minSeconds) {
+        CronExpression expression;
+        try {
+            expression = CronExpression.parse(cron.trim());
+        } catch (IllegalArgumentException e) {
+            throw new ClientException("定时表达式不合法");
         }
-        CronExpression expression = CronExpression.parse(cron.trim());
-        LocalDateTime fromTime = LocalDateTime.ofInstant(from.toInstant(), ZoneId.systemDefault());
-        LocalDateTime first = expression.next(fromTime);
-        if (first == null) {
-            return true;
+        LocalDateTime first = expression.next(LocalDateTime.now());
+        LocalDateTime second = first == null ? null : expression.next(first);
+        if (second == null || Duration.between(first, second).getSeconds() < minSeconds) {
+            throw new ClientException("定时周期不能小于 " + minSeconds + " 秒");
         }
-        LocalDateTime second = expression.next(first);
-        if (second == null) {
-            return true;
-        }
-        long diffSeconds = Duration.between(first, second).getSeconds();
-        return diffSeconds < minSeconds;
     }
 }

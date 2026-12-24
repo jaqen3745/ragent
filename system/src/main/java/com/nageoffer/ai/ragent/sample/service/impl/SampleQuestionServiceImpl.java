@@ -71,8 +71,8 @@ public class SampleQuestionServiceImpl implements SampleQuestionService {
                 .question(question)
                 .build();
         sampleQuestionMapper.insert(record);
-        bizChangeLogContext.put(String.valueOf(record.getId()), null, record);
-        return String.valueOf(record.getId());
+        bizChangeLogContext.put(record.getId(), null, record);
+        return record.getId();
     }
 
     @Override
@@ -124,19 +124,12 @@ public class SampleQuestionServiceImpl implements SampleQuestionService {
     }
 
     @Override
-    public SampleQuestionVO queryById(String id) {
-        SampleQuestionDO record = loadById(id);
-        return toVO(record);
-    }
-
-    @Override
     public IPage<SampleQuestionVO> pageQuery(SampleQuestionPageRequest requestParam) {
         String keyword = StrUtil.trimToNull(requestParam.getKeyword());
         Page<SampleQuestionDO> page = new Page<>(requestParam.getCurrent(), requestParam.getSize());
         IPage<SampleQuestionDO> result = sampleQuestionMapper.selectPage(
                 page,
                 Wrappers.lambdaQuery(SampleQuestionDO.class)
-                        .eq(SampleQuestionDO::getDeleted, 0)
                         .and(StrUtil.isNotBlank(keyword), wrapper -> wrapper
                                 .like(SampleQuestionDO::getTitle, keyword)
                                 .or()
@@ -153,7 +146,6 @@ public class SampleQuestionServiceImpl implements SampleQuestionService {
         int size = Math.min(Math.max(limit, 1), MAX_LIMIT);
         List<SampleQuestionDO> records = sampleQuestionMapper.selectList(
                 Wrappers.lambdaQuery(SampleQuestionDO.class)
-                        .eq(SampleQuestionDO::getDeleted, 0)
                         .last("ORDER BY RANDOM() LIMIT " + size)
         );
         if (records == null || records.isEmpty()) {
@@ -165,18 +157,14 @@ public class SampleQuestionServiceImpl implements SampleQuestionService {
     }
 
     private SampleQuestionDO loadById(String id) {
-        SampleQuestionDO record = sampleQuestionMapper.selectOne(
-                Wrappers.lambdaQuery(SampleQuestionDO.class)
-                        .eq(SampleQuestionDO::getId, id)
-                        .eq(SampleQuestionDO::getDeleted, 0)
-        );
+        SampleQuestionDO record = sampleQuestionMapper.selectById(id);
         Assert.notNull(record, () -> new ClientException("示例问题不存在"));
         return record;
     }
 
     private SampleQuestionVO toVO(SampleQuestionDO record) {
         return SampleQuestionVO.builder()
-                .id(String.valueOf(record.getId()))
+                .id(record.getId())
                 .title(record.getTitle())
                 .description(record.getDescription())
                 .question(record.getQuestion())

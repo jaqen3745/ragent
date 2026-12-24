@@ -382,6 +382,45 @@ async def test_a_bad_address_changes_nothing(kb, path, message):
     assert (await kb.rows(DOC_AND_SCHEDULE, doc), await kb.chunks(doc), kb.files()) == before
 
 
+async def test_schedules_follow_the_configured_interval(kb):
+    """测试环境的最小间隔是 30 秒，不是默认的 60。"""
+    # 每天凌晨 3 点连着跑两次，中间隔 20 秒或 30 秒。测试期间不会真的到点
+    too_often, just_right = "0,20 0 3 * * *", "0,30 0 3 * * *"
+    for cron, message in ((too_often, "不能小于 30 秒"), ("乱写", "定时表达式不合法")):
+        with pytest.raises(AssertionError, match=message):
+            await kb.remote("often.md", scheduleEnabled="true", scheduleCron=cron)
+    assert kb.files() == []
+    doc = await kb.remote("often.md", scheduleEnabled="true", scheduleCron=just_right)
+    other = await kb.scheduled("daily.md")
+    for cron, message in ((too_often, "不能小于 30 秒"), ("乱写", "定时表达式不合法")):
+        with pytest.raises(AssertionError, match=message):
+            await kb.call("PUT", f"/knowledge-base/docs/{other}", json={"docName": "改", "scheduleCron": cron})
+    cron = "SELECT schedule_cron FROM t_knowledge_document WHERE id = ANY(%s) ORDER BY schedule_cron"
+    assert await kb.rows(cron, [doc, other]) == [("0 0 3 * * *",), (just_right,)]
+    await kb.call("PUT", f"/knowledge-base/docs/{other}", json={"docName": "改", "scheduleCron": just_right})
+    assert await kb.rows(cron, [doc, other]) == [(just_right,)] * 2
+    assert await kb.rows("SELECT cron_expr, enabled FROM t_knowledge_document_schedule WHERE doc_id = %s", other) == [(just_right, 1)]
+
+
+async def test_deleted_documents_are_not_counted_or_found(kb):
+    keep, gone = await kb.upload("keep.md", "# 留\n"), await kb.upload("gone.md", "# 删\n")
+
+    async def seen() -> tuple:
+        [base] = [item for item in (await kb.call("GET", "/knowledge-base", params={"size": 100, "name": kb.collection}))["records"]
+                  if item["id"] == kb.id]
+        page = await kb.call("GET", f"/knowledge-base/{kb.id}/docs", params={"size": 100})
+        found = [item["id"] for name in ("keep", "gone")
+                 for item in await kb.call("GET", "/knowledge-base/docs/search", params={"keyword": name, "limit": 20}) if item["kbId"] == kb.id]
+        return base["documentCount"], {item["id"] for item in page["records"]}, set(found)
+
+    assert await seen() == (2, {keep, gone}, {keep, gone})
+    await kb.call("DELETE", f"/knowledge-base/docs/{gone}")
+    assert await seen() == (1, {keep}, {keep})
+    # 还有文档的知识库不能删
+    with pytest.raises(AssertionError, match="还有文档"):
+        await kb.call("DELETE", f"/knowledge-base/{kb.id}")
+
+
 async def test_address_changed_while_refreshing(kb):
     """刷新抓的还是旧地址，抓回来也不能用。"""
     doc = await fetching(kb, "moving.md")

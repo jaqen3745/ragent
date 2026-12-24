@@ -2,7 +2,6 @@
 
 import base64
 import re
-import struct
 from pathlib import PurePath
 
 import resvg_py
@@ -54,10 +53,6 @@ def _size(root) -> tuple[float, float]:
     if len(box) == 4 and box[2] > 0 and box[3] > 0:
         return MAX_SVG_WIDTH, MAX_SVG_WIDTH * box[3] / box[2]
     return MAX_SVG_WIDTH, MAX_SVG_WIDTH
-
-
-def png_size(data: bytes) -> tuple[int, int]:
-    return struct.unpack(">II", data[16:24])
 
 
 def data_url(data: bytes, mime: str) -> str:

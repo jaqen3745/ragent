@@ -1,6 +1,7 @@
 """后台管理接口：知识库、用户、数据通道、意图树、关键词映射的增删改。"""
 
 import asyncio
+import json
 import os
 import uuid
 
@@ -171,6 +172,22 @@ async def test_lost_intent_nodes_show_up_as_top_level(kb, intents):
     assert await kb.rows("SELECT parent_code FROM t_intent_node WHERE id = %s", a) == [(None,)]
 
 
+async def test_intent_examples_are_kept_as_written(kb, intents):
+    async def saved() -> list[str]:
+        [[raw]] = await kb.rows("SELECT examples FROM t_intent_node WHERE id = %s", id)
+        return json.loads(raw)
+
+    examples = ['带"引号"和\\反斜杠', "a<b> & c='d'", "换\n行", "😀"]
+    id = await intents.add("示例", examples=examples)
+    assert await saved() == examples
+    await intents.edit(id, name="示例")
+    assert await saved() == examples
+    await intents.edit(id, examples=examples[::-1])
+    assert await saved() == examples[::-1]
+    await intents.edit(id, examples=[])
+    assert await saved() == []
+
+
 async def test_top_k_goes_back_to_the_default(kb, intents):
     id = await intents.add("节点", topK=7)
     top_k = "SELECT top_k FROM t_intent_node WHERE id = %s"
@@ -224,6 +241,48 @@ async def test_errors_say_what_is_wrong(kb):
         with pytest.raises(AssertionError) as error:
             await kb.call(method, path, **options)
         assert str(error.value) == message, (method, path)
+
+
+@pytest.mark.parametrize(("path", "table", "body", "options"), [
+    ("/users", "t_user", {"username": "名", "password": "p", "role": "user"}, {"keyword": "名", "size": 100}),
+    ("/sample-questions", "t_sample_question", {"question": "名"}, {"keyword": "名", "size": 100}),
+    ("/ingestion/pipelines", "t_ingestion_pipeline", {"name": "名", "nodes": []}, {"keyword": "名", "pageSize": 100}),
+    ("/knowledge-base", "t_knowledge_base", {"name": "名", "collectionName": "名"}, {"name": "名", "size": 100}),
+], ids=["user", "sample-question", "pipeline", "knowledge-base"])
+async def test_deleted_ones_are_gone(kb, path, table, body, options):
+    """删除只是做个标记，之后哪里都不该再看到它，同名的能重新建。"""
+    mark = f"gone{uuid.uuid4().hex[:8]}"
+    body, options = ({key: mark if value == "名" else value for key, value in item.items()} for item in (body, options))
+    if table == "t_knowledge_base":
+        [[body["embeddingModel"]]] = await kb.rows("SELECT embedding_model FROM t_knowledge_base WHERE id = %s", kb.id)
+
+    async def listed() -> list[str]:
+        return [item["id"] for item in (await kb.call("GET", path, params=options))["records"]]
+
+    created = await kb.call("POST", path, json=body)
+    id = created["id"] if isinstance(created, dict) else created
+    assert await listed() == [id]
+    await kb.call("DELETE", f"{path}/{id}")
+    assert await kb.rows(f"SELECT deleted FROM {table} WHERE id = %s", id) == [(1,)]
+    assert await listed() == []
+    with pytest.raises(AssertionError, match="不存在|未找到"):
+        await kb.call("PUT", f"{path}/{id}", json=body)
+    if table == "t_knowledge_base":  # 等旧数据清理完才能重建，另有用例
+        return
+    again = await kb.call("POST", path, json=body)
+    await kb.call("DELETE", f"{path}/{again['id'] if isinstance(again, dict) else again}")
+
+
+async def test_a_deleted_user_cannot_log_in(kb):
+    body = {"username": f"gone{uuid.uuid4().hex[:8]}", "password": "p", "role": "user"}
+    id = await kb.call("POST", "/users", json=body)
+    login = await kb.call("POST", "/auth/login", json=body)
+    # 没设头像，登录和取自己的信息给的是同一个默认头像
+    me = await kb.call("GET", "/user/me", headers={"Authorization": login["token"]})
+    assert login["avatar"] == me["avatar"] and me["avatar"].startswith("https://")
+    await kb.call("DELETE", f"/users/{id}")
+    with pytest.raises(AssertionError, match="用户名或密码错误"):
+        await kb.call("POST", "/auth/login", json=body)
 
 
 @pytest.fixture

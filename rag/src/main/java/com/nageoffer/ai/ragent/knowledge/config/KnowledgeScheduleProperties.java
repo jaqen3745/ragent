@@ -32,11 +32,6 @@ import org.springframework.validation.annotation.Validated;
 public class KnowledgeScheduleProperties {
 
     /**
-     * 定时扫描间隔（毫秒）
-     */
-    private Long scanDelayMs = 10000L;
-
-    /**
      * 每次扫描批量大小
      */
     private Integer batchSize = 20;

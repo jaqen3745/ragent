@@ -190,10 +190,6 @@ export interface AgentCompletionPayload {
 export interface AgentEngineMeta {
   framework: string;
   model: string;
-  maxIters: number;
-  capabilities: string[];
-  toolProvider: string;
-  mcpConfigured: boolean;
 }
 
 // 原始帧抽屉逐条记录

@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from ragent_agent.config import load_settings
 
 
@@ -39,3 +41,14 @@ def test_env_and_json_override_like_spring():
     assert settings.ai.providers["bailian"].endpoint("chat").endswith("/compatible-mode/v1/chat/completions")
     # JSON 盖过环境变量，引用它的地方跟着变
     assert settings.ai.embedding.candidates[0].dimension == 1024
+
+
+@pytest.mark.parametrize("env", [{"AGENT_TRACE_MAXFIELDCHARS": "1023"}, {"AGENT_TRACE_MAXATTRIBUTECHARS": "4095"}])
+def test_trace_limits_that_would_cut_everything_fail_at_startup(env):
+    with pytest.raises(ValueError, match="greater than or equal"):
+        load_settings(env=env).agent  # noqa: B018
+
+
+def test_smallest_trace_limits_are_allowed():
+    trace = load_settings(env={"AGENT_TRACE_MAXFIELDCHARS": "1024", "AGENT_TRACE_MAXATTRIBUTECHARS": "4096"}).agent.trace
+    assert (trace.max_field_chars, trace.max_attribute_chars) == (1024, 4096)

@@ -51,7 +51,6 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -251,11 +250,9 @@ class AgentChatServiceImplTest {
 
     @Test
     void shouldReadMeta() {
-        python.enqueue(json("""
-                {"code":"0","data":{"framework":"Pydantic AI","model":"m","maxIters":10,"capabilities":["react"],
-                "toolProvider":"native","mcpConfigured":false}}"""));
+        python.enqueue(json("{\"code\":\"0\",\"data\":{\"framework\":\"Pydantic AI\",\"model\":\"m\"}}"));
         AgentMetaVO meta = client.get("/agent/v1/meta", AgentMetaVO.class, TOKEN);
-        assertThat(meta).isEqualTo(new AgentMetaVO("Pydantic AI", "m", 10, List.of("react"), "native", false));
+        assertThat(meta).isEqualTo(new AgentMetaVO("Pydantic AI", "m"));
     }
 
     private static void await(CountDownLatch latch) {

@@ -28,11 +28,7 @@ public class DashboardOverviewGroupVO {
 
     private DashboardOverviewKpiVO activeUsers;
 
-    private DashboardOverviewKpiVO totalSessions;
-
     private DashboardOverviewKpiVO sessions24h;
-
-    private DashboardOverviewKpiVO totalMessages;
 
     private DashboardOverviewKpiVO messages24h;
 

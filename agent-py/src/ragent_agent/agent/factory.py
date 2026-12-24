@@ -97,10 +97,6 @@ class AgentFactory:
         )
         return ActiveAgent(agent, toolbox, skills, self._settings.max_iters + 1)
 
-    async def has_business_tools(self) -> bool:
-        (nodes, _), available = await asyncio.gather(self._repository.intent_leaves(KIND_MCP), self.tools.discover())
-        return any(node.mcp_tool_id in available for node in nodes)
-
 
 def _required(prompts: dict[str, str], slot: str) -> str:
     if not prompts.get(slot):

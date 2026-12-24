@@ -63,7 +63,6 @@ public class UserServiceImpl implements UserService {
         IPage<UserDO> result = userMapper.selectPage(
                 page,
                 Wrappers.lambdaQuery(UserDO.class)
-                        .eq(UserDO::getDeleted, 0)
                         .and(StrUtil.isNotBlank(keyword), wrapper -> wrapper
                                 .like(UserDO::getUsername, keyword)
                                 .or()
@@ -104,8 +103,8 @@ public class UserServiceImpl implements UserService {
                 .avatar(StrUtil.trimToNull(requestParam.getAvatar()))
                 .build();
         userMapper.insert(record);
-        bizChangeLogContext.put(String.valueOf(record.getId()), null, toVO(record));
-        return String.valueOf(record.getId());
+        bizChangeLogContext.put(record.getId(), null, toVO(record));
+        return record.getId();
     }
 
     @Override
@@ -194,12 +193,7 @@ public class UserServiceImpl implements UserService {
         Assert.notBlank(next, () -> new ClientException("新密码不能为空"));
 
         LoginUser loginUser = UserContext.requireUser();
-        UserDO record = userMapper.selectOne(
-                Wrappers.lambdaQuery(UserDO.class)
-                        .eq(UserDO::getId, loginUser.getUserId())
-                        .eq(UserDO::getDeleted, 0)
-        );
-        Assert.notNull(record, () -> new ClientException("用户不存在"));
+        UserDO record = loadById(loginUser.getUserId());
         UserVO before = toVO(record);
         if (!Passwords.matches(current, record.getPassword())) {
             throw new ClientException("当前密码不正确");
@@ -215,11 +209,7 @@ public class UserServiceImpl implements UserService {
     }
 
     private UserDO loadById(String id) {
-        UserDO record = userMapper.selectOne(
-                Wrappers.lambdaQuery(UserDO.class)
-                        .eq(UserDO::getId, id)
-                        .eq(UserDO::getDeleted, 0)
-        );
+        UserDO record = userMapper.selectById(id);
         Assert.notNull(record, () -> new ClientException("用户不存在"));
         return record;
     }
@@ -237,7 +227,6 @@ public class UserServiceImpl implements UserService {
         UserDO existing = userMapper.selectOne(
                 Wrappers.lambdaQuery(UserDO.class)
                         .eq(UserDO::getUsername, username)
-                        .eq(UserDO::getDeleted, 0)
                         .ne(excludeId != null, UserDO::getId, excludeId)
         );
         if (existing != null) {
@@ -261,7 +250,7 @@ public class UserServiceImpl implements UserService {
 
     private UserVO toVO(UserDO record) {
         return UserVO.builder()
-                .id(String.valueOf(record.getId()))
+                .id(record.getId())
                 .username(record.getUsername())
                 .role(record.getRole())
                 .avatar(record.getAvatar())

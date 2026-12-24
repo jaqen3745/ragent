@@ -120,10 +120,7 @@ class SystemSettingsControllerTest {
     }
 
     @Test
-    void shouldOmitTraceCredentialsAndMaskProviderKey() {
-        trace.setPublicKey("test-public-credential");
-        trace.setSecretKey("test-private-credential");
-        trace.setEndpoint("http://private-observer.example/api");
+    void shouldMaskProviderKey() {
         var provider = new AIModelProperties.ProviderConfig();
         provider.setApiKey("sk-test-sensitive-provider-key");
         ai.setProviders(Map.of("test", provider));
@@ -131,8 +128,7 @@ class SystemSettingsControllerTest {
         context().run(ctx -> {
             var result = ctx.getBean(SystemSettingsController.class).settings().getData();
             String json = new ObjectMapper().writeValueAsString(result);
-            assertThat(json).doesNotContain("credential", "publicKey", "secretKey", "private-observer",
-                    "sk-test-sensitive-provider-key");
+            assertThat(json).doesNotContain("sk-test-sensitive-provider-key");
             assertThat(result.getAi().getProviders().get("test").getApiKey()).isEqualTo("sk-tes***-key");
         });
     }

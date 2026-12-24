@@ -71,12 +71,6 @@ public class PgVectorStoreService implements VectorStoreService {
     }
 
     @Override
-    public void deleteChunkById(String collectionName, String chunkId) {
-        // noinspection SqlDialectInspection,SqlNoDataSourceInspection
-        jdbcTemplate.update("DELETE FROM t_knowledge_vector WHERE id = ?", chunkId);
-    }
-
-    @Override
     public void deleteChunksByIds(String collectionName, List<String> chunkIds) {
         if (chunkIds == null || chunkIds.isEmpty()) {
             return;

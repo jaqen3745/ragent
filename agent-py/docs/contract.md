@@ -37,7 +37,7 @@ Python 的接口只给 Java 用，要放在内网。地址是 `agent.service-url
 
 | 接口 | 说明 |
 |---|---|
-| `GET /agent/v1/meta` | 框架、模型、能力清单 |
+| `GET /agent/v1/meta` | 用的什么框架和模型 |
 | `GET /agent/v1/chat?question=&conversationId=` | 提问，返回事件流。不带会话 ID 就新建 |
 | `POST /agent/v1/chat/confirm` | `{conversationId, messageId, approved}`，返回事件流 |
 | `POST /agent/v1/stop?taskId=` | 停止 |
@@ -106,6 +106,7 @@ Python 的接口只给 Java 用，要放在内网。地址是 `agent.service-url
 | 项 | 原来 | 现在 |
 |---|---|---|
 | `/meta` 的 `framework` | `AgentScope ReAct` | `Pydantic AI` |
+| `/meta` 的其他字段 | 模型、能力清单等 | 只留页面在用的 `model` |
 | “记住”“清空”撞上后台学习 | 立刻回复没有执行 | 最多等 15 秒，等到就执行 |
 | 工具无参数时模型给空字符串 | 按回复不完整处理，整轮中断 | 当作没有参数 |
 | 达到迭代上限时给模型的收尾要求 | 英文 | 中文 |

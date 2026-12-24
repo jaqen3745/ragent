@@ -17,6 +17,7 @@
 
 package com.nageoffer.ai.ragent.ingestion.util;
 
+import com.nageoffer.ai.ragent.framework.exception.ClientException;
 import com.nageoffer.ai.ragent.framework.exception.ServiceException;
 import lombok.RequiredArgsConstructor;
 import okhttp3.OkHttpClient;
@@ -30,7 +31,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
 
 /**
  * HTTP 请求工具类，用于获取网络资源
@@ -42,13 +42,12 @@ public class HttpClientHelper {
     @Qualifier("syncHttpClient")
     private final OkHttpClient client;
 
-    public HttpFetchStream openStream(String url, Map<String, String> headers, long maxBytes) {
-        Request.Builder builder = new Request.Builder().url(url);
-        if (headers != null) {
-            headers.forEach(builder::addHeader);
-        }
+    /**
+     * @param maxBytes 超过就报 {@link ClientException}，不管源站有没有说大小。小于等于 0 表示不限
+     */
+    public HttpFetchStream openStream(String url, long maxBytes) {
         try {
-            Response response = client.newCall(builder.get().build()).execute();
+            Response response = client.newCall(new Request.Builder().url(url).build()).execute();
             if (!response.isSuccessful()) {
                 String body = response.body() != null ? response.body().string() : "";
                 response.close();
@@ -63,23 +62,19 @@ public class HttpClientHelper {
             Long contentLength = parseContentLength(response.header("Content-Length"));
             if (maxBytes > 0 && contentLength != null && contentLength > maxBytes) {
                 response.close();
-                throw new ServiceException("文件大小超过限制: " + maxBytes + " bytes");
+                throw tooLarge(maxBytes);
             }
             InputStream bodyStream = responseBody == null
                     ? InputStream.nullInputStream()
                     : wrapWithLimit(responseBody.byteStream(), maxBytes);
-            return new HttpFetchStream(response, bodyStream, contentType, fileName, etag, lastModified, contentLength);
+            return new HttpFetchStream(response, bodyStream, contentType, fileName, etag, lastModified);
         } catch (IOException e) {
             throw new ServiceException("网络请求失败: " + e.getMessage());
         }
     }
 
-    public HttpHeadResponse head(String url, Map<String, String> headers) {
-        Request.Builder builder = new Request.Builder().url(url);
-        if (headers != null) {
-            headers.forEach(builder::addHeader);
-        }
-        try (Response response = client.newCall(builder.head().build()).execute()) {
+    public HttpHeadResponse head(String url) {
+        try (Response response = client.newCall(new Request.Builder().url(url).head().build()).execute()) {
             if (!response.isSuccessful()) {
                 throw new ServiceException("网络请求失败: " + response.code());
             }
@@ -88,8 +83,7 @@ public class HttpClientHelper {
             String fileName = resolveFileName(disposition, url);
             String etag = response.header("ETag");
             String lastModified = response.header("Last-Modified");
-            Long contentLength = parseContentLength(response.header("Content-Length"));
-            return new HttpHeadResponse(etag, lastModified, contentType, contentLength, fileName);
+            return new HttpHeadResponse(etag, lastModified, contentType, fileName);
         } catch (IOException e) {
             throw new ServiceException("网络请求失败: " + e.getMessage());
         }
@@ -141,6 +135,10 @@ public class HttpClientHelper {
         }
     }
 
+    private static ClientException tooLarge(long maxBytes) {
+        return new ClientException("远程文件大小超过限制: " + maxBytes + " bytes");
+    }
+
     private InputStream wrapWithLimit(InputStream inputStream, long maxBytes) {
         if (maxBytes <= 0) {
             return inputStream;
@@ -174,7 +172,7 @@ public class HttpClientHelper {
             private void ensureWithinLimit(int delta) {
                 total += delta;
                 if (total > maxBytes) {
-                    throw new ServiceException("文件大小超过限制: " + maxBytes + " bytes");
+                    throw tooLarge(maxBytes);
                 }
             }
         };
@@ -185,8 +183,7 @@ public class HttpClientHelper {
                                   String contentType,
                                   String fileName,
                                   String etag,
-                                  String lastModified,
-                                  Long contentLength) implements AutoCloseable {
+                                  String lastModified) implements AutoCloseable {
 
         @Override
         public void close() {
@@ -194,7 +191,6 @@ public class HttpClientHelper {
         }
     }
 
-    public record HttpHeadResponse(String etag, String lastModified, String contentType, Long contentLength,
-                                   String fileName) {
+    public record HttpHeadResponse(String etag, String lastModified, String contentType, String fileName) {
     }
 }

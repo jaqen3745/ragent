@@ -60,7 +60,6 @@ import org.springframework.transaction.support.TransactionOperations;
 
 import cn.hutool.crypto.SecureUtil;
 import java.util.ArrayList;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -136,7 +135,7 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
         String collectionName = kbDO.getCollectionName();
 
         KnowledgeChunkDO chunkDO = KnowledgeChunkDO.builder()
-                .id(StrUtil.blankToDefault(requestParam.getChunkId(), IdUtil.getSnowflakeNextIdStr()))
+                .id(IdUtil.getSnowflakeNextIdStr())
                 .kbId(documentDO.getKbId())
                 .docId(docId)
                 .chunkIndex(chunkIndex)
@@ -162,7 +161,7 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
         });
         log.info("新增 Chunk 成功, kbId={}, docId={}, chunkId={}, chunkIndex={}", documentDO.getKbId(), docId, chunkDO.getId(), chunkIndex);
 
-        bizChangeLogContext.put(String.valueOf(chunkDO.getId()), null, chunkDO);
+        bizChangeLogContext.put(chunkDO.getId(), null, chunkDO);
         return BeanUtil.toBean(chunkDO, KnowledgeChunkVO.class);
     }
 
@@ -253,7 +252,7 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
 
         log.info("删除 Chunk 成功, kbId={}, docId={}, chunkId={}", documentDO.getKbId(), docId, chunkId);
 
-        deleteChunkFromVector(collectionName, chunkId);
+        vectorStoreService.deleteChunksByIds(collectionName, List.of(chunkId));
         bizChangeLogContext.put(chunkId, before, null);
     }
 
@@ -299,7 +298,7 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
             if (enabled) {
                 vectorStoreService.indexDocumentChunks(collectionName, docId, vectors);
             } else {
-                deleteChunkFromVector(collectionName, chunkId);
+                vectorStoreService.deleteChunksByIds(collectionName, List.of(chunkId));
             }
         });
         log.info("{}Chunk 成功, kbId={}, docId={}, chunkId={}", enabled ? "启用" : "禁用", documentDO.getKbId(), docId, chunkId);
@@ -341,19 +340,10 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
                 throw new ClientException("Chunk " + c.getId() + " 不属于文档 " + docId);
             }
         });
-        List<String> targetIds = found.stream().map(KnowledgeChunkDO::getId).collect(Collectors.toList());
-
-        if (CollUtil.isEmpty(targetIds)) {
-            bizChangeLogContext.skip();
-            return;
-        }
-
         int enabledValue = enabled ? 1 : 0;
-        List<KnowledgeChunkDO> needUpdateChunks = chunkMapper.selectList(
-                new LambdaQueryWrapper<KnowledgeChunkDO>()
-                        .in(KnowledgeChunkDO::getId, targetIds)
-                        .ne(KnowledgeChunkDO::getEnabled, enabledValue)
-        );
+        List<KnowledgeChunkDO> needUpdateChunks = found.stream()
+                .filter(each -> !each.getEnabled().equals(enabledValue))
+                .toList();
         List<String> needUpdateIds = needUpdateChunks.stream().map(KnowledgeChunkDO::getId).collect(Collectors.toList());
 
         if (CollUtil.isEmpty(needUpdateIds)) {
@@ -436,14 +426,6 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
         if (!Integer.valueOf(1).equals(documentDO.getEnabled())) {
             throw new ClientException("文档未启用，无法启用Chunk，请先启用文档");
         }
-    }
-
-    /**
-     * 从向量库删除单个 chunk
-     */
-    private void deleteChunkFromVector(String collectionName, String chunkId) {
-        vectorStoreService.deleteChunkById(collectionName, chunkId);
-        log.debug("从向量库删除 Chunk, collectionName={}, chunkId={}", collectionName, chunkId);
     }
 
     /**

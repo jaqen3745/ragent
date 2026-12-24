@@ -457,8 +457,6 @@ export function SystemSettingsPage() {
             检索与内部任务 Chat 路由
             <span className="settings-card-title-hint">
               默认 <code className="font-mono text-slate-500">{ai.chat.defaultTier ?? "—"}</code>
-              <span className="mx-1.5 text-slate-200">|</span>
-              深度思考 <code className="font-mono text-slate-500">{ai.chat.deepThinkingTier ?? "—"}</code>
             </span>
           </div>
           <p className="settings-scope-note mb-4">ai.chat 供检索及内部模型任务使用；主 Agent 使用上方独立配置的单模型</p>
@@ -468,7 +466,6 @@ export function SystemSettingsPage() {
                 <span className="settings-tier-name">
                   {name}
                   {name === ai.chat.defaultTier ? <StateTag on tone="indigo" onText="默认" /> : null}
-                  {name === ai.chat.deepThinkingTier ? <StateTag on tone="violet" onText="深度思考" /> : null}
                 </span>
                 <TierChain candidates={tier.candidates ?? []} timeoutMs={tier.timeoutMs} />
               </div>
@@ -485,7 +482,6 @@ export function SystemSettingsPage() {
                   <TableHead>ID</TableHead>
                   <TableHead>Provider</TableHead>
                   <TableHead>Model</TableHead>
-                  <TableHead className="w-[100px] whitespace-nowrap">深度思考</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -494,9 +490,6 @@ export function SystemSettingsPage() {
                     <TableCell className="whitespace-nowrap font-mono text-xs font-medium">{item.id}</TableCell>
                     <TableCell className="text-xs">{item.provider}</TableCell>
                     <TableCell className="font-mono text-xs text-slate-600">{item.model}</TableCell>
-                    <TableCell>
-                      {item.supportsThinking ? <StateTag on tone="violet" onText="支持" /> : <span className="text-xs text-slate-300">—</span>}
-                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

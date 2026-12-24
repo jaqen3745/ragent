@@ -70,8 +70,9 @@ class Trace(Section):
     endpoint: str = ""
     public_key: str = ""
     secret_key: str = ""
-    max_field_chars: int = 32768
-    max_attribute_chars: int = 131072
+    # 单个字段、单条属性最多记多少字
+    max_field_chars: int = Field(default=32768, ge=1024)
+    max_attribute_chars: int = Field(default=131072, ge=4096)
     service_version: str | None = None
     environment: str | None = None
 
@@ -107,7 +108,6 @@ class Candidate(Section):
     enabled: bool = True
     priority: int = 100
     dimension: int | None = None
-    supports_thinking: bool = False
     supports_json_schema: bool = False
 
 

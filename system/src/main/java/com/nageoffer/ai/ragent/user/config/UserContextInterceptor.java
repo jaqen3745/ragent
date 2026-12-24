@@ -20,7 +20,6 @@ package com.nageoffer.ai.ragent.user.config;
 import cn.dev33.satoken.exception.NotLoginException;
 import cn.dev33.satoken.exception.NotRoleException;
 import cn.dev33.satoken.stp.StpUtil;
-import cn.hutool.core.util.StrUtil;
 import com.nageoffer.ai.ragent.user.dao.entity.UserDO;
 import com.nageoffer.ai.ragent.user.dao.mapper.UserMapper;
 import com.nageoffer.ai.ragent.user.enums.UserRole;
@@ -61,8 +60,6 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class UserContextInterceptor implements HandlerInterceptor {
 
-    private static final String DEFAULT_AVATAR_URL = "https://avatars.githubusercontent.com/u/583231?v=4";
-
     /**
      * 普通用户能用的接口，除此之外只有对话和会话。新加的接口不写进来就只有管理员能用
      */
@@ -101,10 +98,10 @@ public class UserContextInterceptor implements HandlerInterceptor {
 
         UserContext.set(
                 LoginUser.builder()
-                        .userId(user.getId().toString())
+                        .userId(user.getId())
                         .username(user.getUsername())
                         .role(user.getRole())
-                        .avatar(StrUtil.isBlank(user.getAvatar()) ? DEFAULT_AVATAR_URL : user.getAvatar())
+                        .avatar(user.avatarOrDefault())
                         .build()
         );
         return true;

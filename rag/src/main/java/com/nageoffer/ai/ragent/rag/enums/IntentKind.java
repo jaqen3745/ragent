@@ -47,14 +47,4 @@ public enum IntentKind {
      * 意图类型编码
      */
     private final int code;
-
-    /**
-     * 返回枚举名称
-     *
-     * @return 枚举的名称字符串
-     */
-    @Override
-    public String toString() {
-        return name();
-    }
 }

@@ -97,12 +97,9 @@ public class AgentDashboardService {
     }
 
     private DashboardOverviewVO overview(AgentDashboardWindow window, Map<String, Object> row) {
-        return DashboardOverviewVO.builder().window(window.label())
-                .compareWindow("prev_" + window.label()).updatedAt(window.updatedAt())
+        return DashboardOverviewVO.builder().window(window.label()).updatedAt(window.updatedAt())
                 .kpis(DashboardOverviewGroupVO.builder()
                         .totalUsers(kpi(count(row, "total_users"), count(row, "new_users"), null))
-                        .totalSessions(kpi(count(row, "total_sessions"), count(row, "sessions"), null))
-                        .totalMessages(kpi(count(row, "total_messages"), count(row, "messages"), null))
                         .sessions24h(compared(row, "sessions"))
                         .messages24h(compared(row, "messages"))
                         .activeUsers(compared(row, "active_users"))

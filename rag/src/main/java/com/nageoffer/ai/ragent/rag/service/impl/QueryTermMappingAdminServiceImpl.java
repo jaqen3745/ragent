@@ -79,8 +79,8 @@ public class QueryTermMappingAdminServiceImpl implements QueryTermMappingAdminSe
         validateMatching(record);
 
         queryTermMappingMapper.insert(record);
-        bizChangeLogContext.put(String.valueOf(record.getId()), null, record);
-        return String.valueOf(record.getId());
+        bizChangeLogContext.put(record.getId(), null, record);
+        return record.getId();
     }
 
     @Override
@@ -144,12 +144,6 @@ public class QueryTermMappingAdminServiceImpl implements QueryTermMappingAdminSe
     }
 
     @Override
-    public QueryTermMappingVO queryById(String id) {
-        QueryTermMappingDO record = loadById(id);
-        return toVO(record);
-    }
-
-    @Override
     public IPage<QueryTermMappingVO> pageQuery(QueryTermMappingPageRequest requestParam) {
         String keyword = StrUtil.trimToNull(requestParam.getKeyword());
         Page<QueryTermMappingDO> page = new Page<>(requestParam.getCurrent(), requestParam.getSize());
@@ -196,7 +190,7 @@ public class QueryTermMappingAdminServiceImpl implements QueryTermMappingAdminSe
 
     private QueryTermMappingVO toVO(QueryTermMappingDO record) {
         return QueryTermMappingVO.builder()
-                .id(String.valueOf(record.getId()))
+                .id(record.getId())
                 .sourceTerm(record.getSourceTerm())
                 .targetTerm(record.getTargetTerm())
                 .matchType(record.getMatchType())

@@ -174,14 +174,11 @@ api.defaults.adapter = async (config) => {
   if (config.url.endsWith("/overview")) {
     data = {
       window: windowValue,
-      compareWindow: `prev_${windowValue}`,
       updatedAt: end,
       kpis: {
         totalUsers: kpi(218),
         activeUsers: kpi(72, 8.4),
-        totalSessions: kpi(2630),
         sessions24h: kpi(156, -79.4),
-        totalMessages: kpi(18420),
         messages24h: kpi(964, 12.8),
         // 无对比期：验证涨跌行整行不渲染，而不是画一个占位破折号
         activeSessions: kpi(184, null)

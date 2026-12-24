@@ -17,7 +17,6 @@
 
 package com.nageoffer.ai.ragent.audit.service.impl;
 
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -75,29 +74,17 @@ public class BizChangeLogRecordService implements ILogRecordService {
         bizChangeLogMapper.insert(record);
     }
 
+    /**
+     * 审计页面有自己的查询，这两个只是接口要求有
+     */
     @Override
     public List<LogRecord> queryLog(String bizNo, String type) {
-        return bizChangeLogMapper.selectList(Wrappers.lambdaQuery(BizChangeLogDO.class)
-                        .eq(BizChangeLogDO::getBizId, bizNo)
-                        .eq(BizChangeLogDO::getBizType, type)
-                        .orderByDesc(BizChangeLogDO::getCreateTime)
-                        .last("LIMIT 100"))
-                .stream()
-                .map(this::toLogRecord)
-                .toList();
+        return List.of();
     }
 
     @Override
     public List<LogRecord> queryLogByBizNo(String bizNo, String type, String subType) {
-        return bizChangeLogMapper.selectList(Wrappers.lambdaQuery(BizChangeLogDO.class)
-                        .eq(BizChangeLogDO::getBizId, bizNo)
-                        .eq(BizChangeLogDO::getBizType, type)
-                        .eq(BizChangeLogDO::getOperationType, subType)
-                        .orderByDesc(BizChangeLogDO::getCreateTime)
-                        .last("LIMIT 100"))
-                .stream()
-                .map(this::toLogRecord)
-                .toList();
+        return List.of();
     }
 
     private JsonNode parseExtra(String extra) {
@@ -177,18 +164,5 @@ public class BizChangeLogRecordService implements ILogRecordService {
             return value;
         }
         return value.substring(0, maxLength);
-    }
-
-    private LogRecord toLogRecord(BizChangeLogDO record) {
-        return LogRecord.builder()
-                .id(record.getId())
-                .type(record.getBizType())
-                .bizNo(record.getBizId())
-                .subType(record.getOperationType())
-                .operator(record.getOperatorId())
-                .action(record.getActionDesc())
-                .fail(!Boolean.TRUE.equals(record.getSuccess()))
-                .createTime(record.getCreateTime())
-                .build();
     }
 }

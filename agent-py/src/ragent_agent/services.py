@@ -40,7 +40,6 @@ class Services:
     settings: Settings
     pool: AsyncConnectionPool
     redis: Redis
-    store: ConversationStore
     chat: ChatService
     factory: AgentFactory
     search: KnowledgeSearch
@@ -87,7 +86,7 @@ async def open_services(settings: Settings):
         log.info("Agent 服务就绪, 模型: %s, 工具: %s 个, 机器号: %s-%s", settings.agent.chat.model, len(tools),
                  ids.datacenter_id, ids.worker_id)
         try:
-            yield Services(settings, pool, redis, store, chat, factory, search, tasks)
+            yield Services(settings, pool, redis, chat, factory, search, tasks)
         finally:
             await chat.drain()
             await tasks.close()

@@ -44,14 +44,4 @@ public enum IntentLevel {
     TOPIC(2);
 
     private final int code;
-
-    /**
-     * 返回枚举的名称
-     *
-     * @return 枚举名称字符串
-     */
-    @Override
-    public String toString() {
-        return name();
-    }
 }

@@ -42,13 +42,11 @@ public class AgentDashboardReader {
                        count(*) FILTER (WHERE create_time >= :start) AS new_users
                 FROM t_user WHERE deleted = 0 AND create_time < :end
             ), sessions AS (
-                SELECT count(*) AS total_sessions,
-                       count(*) FILTER (WHERE create_time >= :start) AS sessions,
+                SELECT count(*) FILTER (WHERE create_time >= :start) AS sessions,
                        count(*) FILTER (WHERE create_time >= :previousStart AND create_time < :start) AS previous_sessions
                 FROM t_agent_conversation WHERE deleted = 0 AND create_time < :end
             ), messages AS (
-                SELECT count(*) AS total_messages,
-                       count(*) FILTER (WHERE create_time >= :start) AS messages,
+                SELECT count(*) FILTER (WHERE create_time >= :start) AS messages,
                        count(*) FILTER (WHERE create_time >= :previousStart AND create_time < :start) AS previous_messages,
                        count(DISTINCT user_id) FILTER (WHERE create_time >= :start) AS active_users,
                        count(DISTINCT user_id) FILTER (WHERE create_time >= :previousStart AND create_time < :start) AS previous_active_users,

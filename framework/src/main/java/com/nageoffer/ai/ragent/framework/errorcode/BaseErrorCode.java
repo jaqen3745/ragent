@@ -20,7 +20,7 @@ package com.nageoffer.ai.ragent.framework.errorcode;
 /**
  * 错误码。A 开头是用户端错误，B 开头是系统执行错误
  */
-public enum BaseErrorCode implements IErrorCode {
+public enum BaseErrorCode {
 
     // ========== A 类错误：用户端错误 ==========
 
@@ -57,12 +57,10 @@ public enum BaseErrorCode implements IErrorCode {
         this.message = message;
     }
 
-    @Override
     public String code() {
         return code;
     }
 
-    @Override
     public String message() {
         return message;
     }

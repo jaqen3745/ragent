@@ -150,10 +150,6 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Result<Void>> abstractException(HttpServletRequest request,
                                                          HttpServletResponse response,
                                                          AbstractException ex) {
-        if (ex.getCause() != null) {
-            log.error("[{}] {} [ex] {}", request.getMethod(), getUrl(request), ex, ex.getCause());
-            return jsonError(response, Results.failure(ex));
-        }
         // 客户端错误是预期内的拒绝，一行够用，堆栈只会淹没真正的故障
         if (ex instanceof ClientException) {
             log.warn("[{}] {} [client] code={} msg={}", request.getMethod(), getUrl(request), ex.getErrorCode(), ex.getErrorMessage());

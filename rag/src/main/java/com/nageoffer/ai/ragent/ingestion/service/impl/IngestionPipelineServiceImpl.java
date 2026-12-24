@@ -96,7 +96,7 @@ public class IngestionPipelineServiceImpl implements IngestionPipelineService {
             replaceNodes(pipeline.getId(), request.getNodes());
         });
         IngestionPipelineVO result = toVO(pipeline, fetchNodes(pipeline.getId()));
-        bizChangeLogContext.put(String.valueOf(pipeline.getId()), null, result);
+        bizChangeLogContext.put(pipeline.getId(), null, result);
         return result;
     }
 
@@ -143,7 +143,6 @@ public class IngestionPipelineServiceImpl implements IngestionPipelineService {
     public IPage<IngestionPipelineVO> page(Page<IngestionPipelineVO> page, String keyword) {
         Page<IngestionPipelineDO> mpPage = new Page<>(page.getCurrent(), page.getSize());
         LambdaQueryWrapper<IngestionPipelineDO> qw = new LambdaQueryWrapper<IngestionPipelineDO>()
-                .eq(IngestionPipelineDO::getDeleted, 0)
                 .like(StringUtils.hasText(keyword), IngestionPipelineDO::getName, keyword)
                 .orderByDesc(IngestionPipelineDO::getUpdateTime);
         IPage<IngestionPipelineDO> result = pipelineMapper.selectPage(mpPage, qw);
@@ -169,7 +168,6 @@ public class IngestionPipelineServiceImpl implements IngestionPipelineService {
         IngestionPipelineDO pipeline = pipelineMapper.selectById(pipelineId);
         Assert.notNull(pipeline, () -> new ClientException("未找到数据通道"));
         IngestionPipelineVO before = toVO(BeanUtil.copyProperties(pipeline, IngestionPipelineDO.class), fetchNodes(pipeline.getId()));
-        pipeline.setDeleted(1);
         pipeline.setUpdatedBy(UserContext.getUsername());
         pipelineMapper.deleteById(pipeline);
 
@@ -265,8 +263,7 @@ public class IngestionPipelineServiceImpl implements IngestionPipelineService {
 
     private List<IngestionPipelineNodeDO> fetchNodes(String pipelineId) {
         LambdaQueryWrapper<IngestionPipelineNodeDO> qw = new LambdaQueryWrapper<IngestionPipelineNodeDO>()
-                .eq(IngestionPipelineNodeDO::getPipelineId, pipelineId)
-                .eq(IngestionPipelineNodeDO::getDeleted, 0);
+                .eq(IngestionPipelineNodeDO::getPipelineId, pipelineId);
         return nodeMapper.selectList(qw);
     }
 

@@ -34,9 +34,4 @@ public class KnowledgeChunkCreateRequest {
      * 下标
      */
     private Integer index;
-
-    /**
-     * 分块 ID
-     */
-    private String chunkId;
 }

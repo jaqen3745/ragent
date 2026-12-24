@@ -53,14 +53,6 @@ public interface VectorStoreService {
     void deleteDocumentVectors(String collectionName, String docId);
 
     /**
-     * 删除指定的单个 chunk 向量索引
-     *
-     * @param collectionName 向量空间名称（知识库 collectionName）
-     * @param chunkId        chunk 的唯一标识
-     */
-    void deleteChunkById(String collectionName, String chunkId);
-
-    /**
      * 批量删除指定 chunk 的向量索引
      *
      * @param collectionName 向量空间名称（知识库 collectionName）

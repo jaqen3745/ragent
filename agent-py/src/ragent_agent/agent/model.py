@@ -13,14 +13,10 @@ from ragent_agent.config import AgentSettings, Settings
 
 _CHAT_SUFFIX = "/chat/completions"
 _PROVIDERS: dict[str, type[Provider]] = {"deepseek": DeepSeekProvider, "bailian": AlibabaProvider}
-# 协议不是 OpenAI 兼容格式，没有搬
-_UNSUPPORTED = {"zenmux-anthropic"}
 
 
 def build_chat_model(settings: Settings) -> OpenAIChatModel:
     chat = settings.agent.chat
-    if chat.provider in _UNSUPPORTED:
-        raise ValueError(f"agent.chat.provider 暂不支持 {chat.provider}")
     config = settings.ai.providers.get(chat.provider)
     if config is None:
         raise ValueError(f"agent.chat.provider 在 ai.providers 中不存在: {chat.provider}")

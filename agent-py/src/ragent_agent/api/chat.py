@@ -53,13 +53,4 @@ async def stop(user: UserDep, services: ServicesDep, body: StopCommand):
 
 @router.get("/meta")
 async def meta(user: UserDep, services: ServicesDep):
-    agent = services.settings.agent
-    mcp = await services.factory.has_business_tools()
-    return ok({
-        "framework": "Pydantic AI",
-        "model": agent.chat.model,
-        "maxIters": agent.max_iters,
-        "capabilities": ["react", "knowledge-base", *(["mcp-tools"] if mcp else [])],
-        "toolProvider": "native + mcp" if mcp else "native",
-        "mcpConfigured": mcp,
-    })
+    return ok({"framework": "Pydantic AI", "model": services.settings.agent.chat.model})

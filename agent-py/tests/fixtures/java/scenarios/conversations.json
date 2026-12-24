@@ -6,15 +6,7 @@
    "code": "0",
    "data": {
     "framework": "AgentScope ReAct",
-    "model": "qwen4-35b-a3b",
-    "maxIters": 10,
-    "capabilities": [
-     "react",
-     "knowledge-base",
-     "mcp-tools"
-    ],
-    "toolProvider": "native + mcp",
-    "mcpConfigured": true
+    "model": "qwen4-35b-a3b"
    },
    "message": null,
    "requestId": null,

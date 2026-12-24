@@ -1,8 +1,9 @@
-"""检索参数。没搬过来的能力在配置里打开时直接启动失败，不静默忽略。"""
+"""检索参数。配错了直接启动失败，不静默忽略。"""
 
 from dataclasses import dataclass
 
 from ragent_agent.config import Settings
+from ragent_agent.retrieval.intent import MIN_SCORE
 
 
 @dataclass(frozen=True)
@@ -29,15 +30,6 @@ class RetrievalSettings:
         def enabled(path: str, default: bool) -> bool:
             return str(settings.get(path, default)).lower() == "true"
 
-        for path, expected in {"rag.vector.type": "pg", "rag.intent.type": "llm"}.items():
-            if (actual := settings.get(path, expected)) != expected:
-                raise ValueError(f"{path}={actual} 没有迁移到 Python，只支持 {expected}")
-        for channel in ("keyword", "graph", "web-search"):
-            if enabled(f"rag.search.channels.{channel}.enabled", False):
-                raise ValueError(f"检索通道 {channel} 没有迁移到 Python，请关闭 rag.search.channels.{channel}.enabled")
-        if not enabled("rag.search.channels.vector.enabled", True):
-            raise ValueError("向量通道是唯一的检索通道，不能关闭")
-
         top_k = search("default-top-k", 10)
         recall = search("recall-budget", 20)
         result = cls(
@@ -59,9 +51,20 @@ class RetrievalSettings:
         return result
 
     def _check(self) -> None:
-        if self.recall_budget < self.top_k:
-            raise ValueError(f"召回条数 {self.recall_budget} 小于最终条数 {self.top_k}")
-        if 0 < self.candidate_limit < self.top_k:
-            raise ValueError(f"精排候选上限 {self.candidate_limit} 小于最终条数 {self.top_k}")
-        if self.min_rerank_score > 0 and not self.rerank:
-            raise ValueError("证据闸门要读精排分，关闭精排时请把 rag.search.evidence.min-rerank-score 设为 0")
+        """都写成“满足才放行”，这样 nan 也通不过。"""
+        def require(satisfied: bool, message: str) -> None:
+            if not satisfied:
+                raise ValueError(f"rag.search 配置有误：{message}")
+
+        require(self.top_k > 0, f"最终条数 {self.top_k} 必须大于 0")
+        require(self.recall_budget >= self.top_k, f"召回条数 {self.recall_budget} 小于最终条数 {self.top_k}")
+        require(self.candidate_limit <= 0 or self.candidate_limit >= self.top_k,
+                f"精排候选上限 {self.candidate_limit} 小于最终条数 {self.top_k}")
+        require(self.min_intent_score >= MIN_SCORE,
+                f"意图最低分 {self.min_intent_score} 低于意图识别自己的下限 {MIN_SCORE}，不会起作用")
+        require(self.min_intent_score < self.confidence_threshold <= 1,
+                f"置信阈值 {self.confidence_threshold} 必须大于意图最低分 {self.min_intent_score}，且不超过 1，"
+                "否则“只查命中的库”和“改查全部库”总有一个永远走不到")
+        require(self.supplement_ratio < 1, f"补充比例 {self.supplement_ratio} 必须小于 1，否则命中的库一条都分不到")
+        require(self.min_rerank_score <= 1, f"精排最低分 {self.min_rerank_score} 不能超过 1，否则所有资料都会被丢掉")
+        require(self.min_rerank_score <= 0 or self.rerank, "证据闸门要读精排分，关闭精排时请把 evidence.min-rerank-score 设为 0")

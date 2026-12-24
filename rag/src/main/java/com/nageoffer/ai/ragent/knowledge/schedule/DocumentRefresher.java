@@ -20,7 +20,6 @@ package com.nageoffer.ai.ragent.knowledge.schedule;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.nageoffer.ai.ragent.framework.context.UserContext;
 import com.nageoffer.ai.ragent.framework.exception.ClientException;
-import com.nageoffer.ai.ragent.framework.exception.ServiceException;
 import com.nageoffer.ai.ragent.knowledge.config.KnowledgeTaskProperties;
 import com.nageoffer.ai.ragent.knowledge.dao.entity.KnowledgeBaseDO;
 import com.nageoffer.ai.ragent.knowledge.dao.entity.KnowledgeDocumentDO;
@@ -36,15 +35,11 @@ import com.nageoffer.ai.ragent.knowledge.service.KnowledgeDocumentService;
 import com.nageoffer.ai.ragent.knowledge.task.KnowledgeTask;
 import com.nageoffer.ai.ragent.knowledge.task.KnowledgeTaskStore;
 import com.nageoffer.ai.ragent.rag.dto.StoredFileDTO;
-import com.nageoffer.ai.ragent.rag.service.FileStorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionOperations;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.file.Files;
 import java.time.Duration;
 import java.util.Date;
 import java.util.List;
@@ -64,7 +59,6 @@ public class DocumentRefresher {
     private final KnowledgeBaseMapper knowledgeBaseMapper;
     private final KnowledgeDocumentService documentService;
     private final RemoteFileFetcher remoteFileFetcher;
-    private final FileStorageService fileStorageService;
     private final KnowledgeTaskStore taskStore;
     private final KnowledgeTaskProperties taskProperties;
     private final TransactionOperations transactionOperations;
@@ -135,11 +129,7 @@ public class DocumentRefresher {
         if (kb == null) {
             throw new ClientException("知识库不存在");
         }
-        try (InputStream content = Files.newInputStream(fetched.tempFile())) {
-            return fileStorageService.upload(kb.getCollectionName(), content, fetched.size(), fetched.fileName(), fetched.contentType());
-        } catch (IOException e) {
-            throw new ServiceException("保存抓取的文件失败: " + e.getMessage());
-        }
+        return remoteFileFetcher.store(kb.getCollectionName(), fetched);
     }
 
     /**

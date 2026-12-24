@@ -74,7 +74,6 @@ class AgentDashboardReaderTest {
                 assertThat(overview.getKpis().getTotalUsers().getValue()).isEqualTo(2);
                 assertThat(overview.getKpis().getSessions24h().getValue()).isEqualTo(1);
                 assertThat(overview.getKpis().getMessages24h().getValue()).isEqualTo(7);
-                assertThat(overview.getKpis().getTotalMessages().getValue()).isEqualTo(8);
                 assertThat(overview.getKpis().getActiveSessions().getValue()).isEqualTo(2);
                 assertThat(overview.getKpis().getActiveUsers().getValue()).isEqualTo(2);
 

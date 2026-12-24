@@ -84,7 +84,6 @@ export interface ModelGroup {
   candidates: ModelCandidate[];
   // chat 组档位机制字段，embedding/rerank/vlm 为空
   defaultTier?: string | null;
-  deepThinkingTier?: string | null;
   tiers?: Record<string, TierConfig> | null;
 }
 
@@ -97,11 +96,9 @@ export interface ModelCandidate {
   id: string;
   provider: string;
   model: string;
-  url?: string | null;
   dimension?: number | null;
   priority?: number | null;
   enabled?: boolean | null;
-  supportsThinking?: boolean | null;
 }
 
 export async function getSystemSettings(): Promise<SystemSettings> {

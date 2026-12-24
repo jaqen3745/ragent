@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from psycopg_pool import AsyncConnectionPool
 from redis.asyncio import Redis
 
-DEFAULT_AVATAR = "https://avatars.githubusercontent.com/u/583231?v=4"
 # sa-token.token-name；键格式见 StpLogic.splicingKeyTokenValue
 _TOKEN_KEY = "Authorization:login:token:"
 # Sa-Token 用负数标记被顶下线、被踢下线等状态，见 NotLoginException
@@ -21,7 +20,6 @@ class LoginUser:
     user_id: str
     username: str
     role: str
-    avatar: str
 
 
 async def resolve_login_id(redis: Redis, token: str | None) -> str:
@@ -40,9 +38,9 @@ async def load_user(redis: Redis, pool: AsyncConnectionPool, token: str | None) 
     login_id = await resolve_login_id(redis, token)
     async with pool.connection() as conn:
         cursor = await conn.execute(
-            "SELECT id, username, role, avatar FROM t_user WHERE id = %s AND deleted = 0", (login_id,)
+            "SELECT id, username, role FROM t_user WHERE id = %s AND deleted = 0", (login_id,)
         )
         row = await cursor.fetchone()
     if row is None:
         raise NotLoggedIn
-    return LoginUser(row[0], row[1], row[2], row[3] if row[3] and row[3].strip() else DEFAULT_AVATAR)
+    return LoginUser(*row)

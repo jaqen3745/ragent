@@ -34,8 +34,6 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
 
-    private static final String DEFAULT_AVATAR_URL = "https://avatars.githubusercontent.com/u/583231?v=4";
-
     private final UserMapper userMapper;
 
     @Override
@@ -49,13 +47,8 @@ public class AuthServiceImpl implements AuthService {
         if (user == null || !Passwords.matches(password, user.getPassword())) {
             throw new ClientException("用户名或密码错误");
         }
-        if (user.getId() == null) {
-            throw new ClientException("用户信息异常");
-        }
-        String loginId = user.getId().toString();
-        StpUtil.login(loginId);
-        String avatar = StrUtil.isBlank(user.getAvatar()) ? DEFAULT_AVATAR_URL : user.getAvatar();
-        return new LoginVO(loginId, user.getRole(), StpUtil.getTokenValue(), avatar);
+        StpUtil.login(user.getId());
+        return new LoginVO(user.getId(), user.getRole(), StpUtil.getTokenValue(), user.avatarOrDefault());
     }
 
     @Override
@@ -70,7 +63,6 @@ public class AuthServiceImpl implements AuthService {
         return userMapper.selectOne(
                 Wrappers.lambdaQuery(UserDO.class)
                         .eq(UserDO::getUsername, username)
-                        .eq(UserDO::getDeleted, 0)
         );
     }
 }

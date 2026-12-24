@@ -185,15 +185,12 @@ public class SystemSettingsController {
                                     .id(c.getId())
                                     .provider(c.getProvider())
                                     .model(c.getModel())
-                                    .url(c.getUrl())
                                     .dimension(c.getDimension())
                                     .priority(c.getPriority())
                                     .enabled(c.getEnabled())
-                                    .supportsThinking(c.getSupportsThinking())
                                     .build())
                           .collect(Collectors.toList()))
                 .defaultTier(group.getDefaultTier())
-                .deepThinkingTier(group.getDeepThinkingTier())
                 .tiers(toTiers(group.getTiers()))
                 .build();
     }

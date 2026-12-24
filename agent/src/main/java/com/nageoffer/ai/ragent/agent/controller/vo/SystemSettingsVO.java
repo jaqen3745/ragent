@@ -166,7 +166,6 @@ public class SystemSettingsVO {
             private String defaultModel;
             private List<ModelCandidate> candidates;
             private String defaultTier;
-            private String deepThinkingTier;
             private Map<String, TierConfig> tiers;
         }
 
@@ -183,11 +182,9 @@ public class SystemSettingsVO {
             private String id;
             private String provider;
             private String model;
-            private String url;
             private Integer dimension;
             private Integer priority;
             private Boolean enabled;
-            private Boolean supportsThinking;
         }
 
         @Data
