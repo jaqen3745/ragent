@@ -21,16 +21,11 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 定时任务执行状态
+ * 定时刷新最近一次的结果
  */
 @Getter
 @RequiredArgsConstructor
 public enum ScheduleRunStatus {
-
-    /**
-     * 正在运行
-     */
-    RUNNING("running"),
 
     /**
      * 执行成功

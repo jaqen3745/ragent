@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import subprocess
 import time
 import uuid
 from dataclasses import asdict
@@ -25,6 +26,7 @@ class Knowledge:
         self.db = db
         self.dimension = dimension
         self.id = ""
+        self.collection = ""
 
     async def call(self, method: str, path: str, **options):
         response = await self.client.request(method, "/api/ragent" + path, **options)
@@ -79,10 +81,55 @@ class Knowledge:
         for id, _, text, _ in chunks:
             assert json.loads(vectors[id]) == pytest.approx(vector(text, self.dimension), abs=1e-5)
 
+    async def failed_log(self, doc: str, seconds: float = 20) -> tuple:
+        """等最近一次处理失败，返回它的日志。后面还会不会重试不管。"""
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            logs = await self.rows("SELECT 1 FROM t_knowledge_document_chunk_log WHERE doc_id = %s", doc)
+            if logs and (log := await self.last_log(doc))[0] == "failed":
+                return log
+            await asyncio.sleep(0.1)
+        raise AssertionError(f"{seconds} 秒内没有失败")
+
     async def last_log(self, doc: str) -> tuple:
         rows = await self.rows("SELECT status, chunk_count, error_message, steps FROM "
                                "t_knowledge_document_chunk_log WHERE doc_id = %s ORDER BY id DESC LIMIT 1", doc)
         return rows[0]
+
+    def files(self) -> list[str]:
+        """这个知识库在存储里的文件。"""
+        # 一个文件是一个目录，删光了连上级目录也没有
+        command = f"ls /data/*/{self.collection} 2>/dev/null || true"
+        return subprocess.run(["podman", "exec", "ragent-py-rustfs", "sh", "-c", command], check=True, capture_output=True, text=True).stdout.split()
+
+    async def remote(self, path: str, **fields) -> str:
+        return await self.upload("", sourceType="url", sourceLocation=f"{FAKES}/remote/{path}", **fields)
+
+    async def scheduled(self, path: str) -> str:
+        """定时刷新的文档，已经分过一次块，也刷新过一次，所以再刷新时内容没变就会跳过。"""
+        doc = await self.remote(path, scheduleEnabled="true", scheduleCron="0 0 3 * * *")
+        assert await self.chunk(doc) == "success"
+        await self.due(doc)
+        assert (await self.refreshed(doc))[0] == "success"
+        return doc
+
+    async def due(self, *docs: str) -> None:
+        """让定时刷新马上到点。"""
+        await self.db.execute("UPDATE t_knowledge_document_schedule SET next_run_time = now() - interval '1 second' "
+                              "WHERE doc_id = ANY(%s)", (list(docs),))
+
+    async def refreshed(self, doc: str, seconds: float = 40) -> tuple[str, str]:
+        """等这次刷新结束，返回定时表里记下的结果和原因。不等重试的间隔。"""
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            await self.db.execute("UPDATE t_knowledge_task SET next_run_time = now() WHERE biz_id = %s AND status = 'pending'", (doc,))
+            rows = await self.rows("SELECT last_status, last_error FROM t_knowledge_document_schedule s "
+                                   "WHERE doc_id = %s AND (enabled = 0 OR next_run_time > now()) AND NOT EXISTS "
+                                   "(SELECT 1 FROM t_knowledge_task t WHERE t.biz_id = s.doc_id AND t.status <> 'failed')", doc)
+            if rows:
+                return rows[0]
+            await asyncio.sleep(0.2)
+        raise AssertionError(f"{seconds} 秒没有刷新完")
 
     async def fake(self, **changes) -> dict:
         async with httpx.AsyncClient() as client:
@@ -99,7 +146,7 @@ async def kb():
         kb = Knowledge(client, db, int(settings.get("rag.default.dimension")))
         login = await kb.call("POST", "/auth/login", json={"username": "admin", "password": "admin"})
         client.headers["Authorization"] = login["token"]
-        name = f"flow{uuid.uuid4().hex[:10]}"
+        name = kb.collection = f"flow{uuid.uuid4().hex[:10]}"
         body = {"name": name, "collectionName": name, "embeddingModel": settings.ai.embedding.default_model}
         await kb.call("POST", "/knowledge-base", json=body)
         [[kb.id]] = await kb.rows("SELECT id FROM t_knowledge_base WHERE collection_name = %s", name)

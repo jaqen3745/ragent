@@ -39,7 +39,7 @@ public interface KnowledgeDocumentScheduleService {
     void syncScheduleIfExists(KnowledgeDocumentDO documentDO);
 
     /**
-     * 删除文档关联的定时任务及执行记录
+     * 删除文档关联的定时任务
      *
      * @param docId 文档ID
      */

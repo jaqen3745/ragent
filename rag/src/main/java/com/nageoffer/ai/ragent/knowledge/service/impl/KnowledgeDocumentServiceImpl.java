@@ -204,7 +204,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         String operator = UserContext.getUsername();
         // 改状态和登记任务在同一个事务里，要么都成，要么都不成
         transactionOperations.executeWithoutResult(tx -> {
-            // Wrapper 更新不触发 updateTime 自动填充, 显式刷新, 使卡死恢复以分块开始时刻为基准
+            // 用 Wrapper 更新不会自动填 updateTime
             int updated = documentMapper.update(
                     new LambdaUpdateWrapper<KnowledgeDocumentDO>()
                             .set(KnowledgeDocumentDO::getStatus, DocumentStatus.RUNNING.getCode())
@@ -230,7 +230,18 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
             return;
         }
         closeInterruptedLogs(docId);
-        runChunkTask(documentDO);
+        runChunkTask(documentDO, () -> {
+        });
+    }
+
+    @Override
+    public void executeRefresh(String docId, StoredFileDTO newFile, Runnable onSuccess) {
+        KnowledgeDocumentDO documentDO = documentMapper.selectById(docId);
+        documentDO.setFileUrl(newFile.getUrl());
+        documentDO.setFileType(newFile.getDetectedType());
+        documentDO.setFileSize(newFile.getSize());
+        closeInterruptedLogs(docId);
+        runChunkTask(documentDO, onSuccess);
     }
 
     /**
@@ -247,8 +258,11 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
 
     /**
      * 分块并把文档标成成功。失败时只记日志，抛给调用方决定重试还是标成失败
+     *
+     * @param documentDO 文件信息用这里的，定时刷新时是还没写进库的新文件
+     * @param onSuccess  和标成成功在同一个事务里执行
      */
-    private void runChunkTask(KnowledgeDocumentDO documentDO) {
+    private void runChunkTask(KnowledgeDocumentDO documentDO, Runnable onSuccess) {
         String docId = documentDO.getId();
         ProcessMode processMode = ProcessMode.normalize(documentDO.getProcessMode());
         KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(documentDO.getKbId());
@@ -273,10 +287,11 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
             chunkLogMapper.updateById(KnowledgeDocumentChunkLogDO.builder()
                     .id(chunkLog.getId()).parseProfile(plan.spec().parseProfile().getCode()).build());
             IngestionOutcome outcome = documentIngestor.run(doc, storedName(documentDO), readFileBytes(documentDO), plan, target, steps::add);
-            // 回填字节探测出的真实 MIME；展示用的 file_type 仍由扩展名决定，两者互不导出
-            refreshMimeType(docId, outcome.mimeType());
-            markChunkSucceeded(docId, outcome.chunkCount());
-            finishChunkLog(chunkLog.getId(), DocumentStatus.SUCCESS, outcome.chunkCount(), steps, startTime, null);
+            transactionOperations.executeWithoutResult(tx -> {
+                markChunkSucceeded(documentDO, outcome);
+                finishChunkLog(chunkLog.getId(), DocumentStatus.SUCCESS, outcome.chunkCount(), steps, startTime, null);
+                onSuccess.run();
+            });
         } catch (Exception e) {
             finishChunkLog(chunkLog.getId(), DocumentStatus.FAILED, 0, steps, startTime, e.getMessage());
             throw e;
@@ -295,20 +310,35 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         return FileUtil.extName(fileUrl).isEmpty() ? fileUrl + "." + documentDO.getFileType() : fileUrl;
     }
 
-    private void markChunkSucceeded(String docId, int chunkCount) {
-        documentMapper.updateById(KnowledgeDocumentDO.builder()
-                .id(docId)
-                .chunkCount(chunkCount)
+    private void markChunkSucceeded(KnowledgeDocumentDO documentDO, IngestionOutcome outcome) {
+        KnowledgeDocumentDO update = KnowledgeDocumentDO.builder()
                 .status(DocumentStatus.SUCCESS.getCode())
+                .chunkCount(outcome.chunkCount())
+                .fileUrl(documentDO.getFileUrl())
+                .fileType(documentDO.getFileType())
+                .fileSize(documentDO.getFileSize())
+                // 按内容识别出的真实 MIME；展示用的 file_type 仍由扩展名决定，两者互不导出
+                .mimeType(outcome.mimeType())
                 .updatedBy(UserContext.getUsername())
-                .build());
+                .build();
+        if (documentMapper.update(update, whileChunking(documentDO.getId())) == 0) {
+            throw new ServiceException("文档已不在分块状态，这次的结果作废");
+        }
     }
 
-    private void refreshMimeType(String docId, String mimeType) {
-        if (!StringUtils.hasText(mimeType)) {
-            return;
-        }
-        documentMapper.updateById(KnowledgeDocumentDO.builder().id(docId).mimeType(mimeType).build());
+    private static LambdaUpdateWrapper<KnowledgeDocumentDO> whileChunking(String docId) {
+        return Wrappers.lambdaUpdate(KnowledgeDocumentDO.class)
+                .eq(KnowledgeDocumentDO::getId, docId)
+                .eq(KnowledgeDocumentDO::getStatus, DocumentStatus.RUNNING.getCode());
+    }
+
+    /**
+     * 只查状态不够：从查到改之间，定时刷新可能刚好开始分块，所以要写进更新条件
+     */
+    private static LambdaUpdateWrapper<KnowledgeDocumentDO> unlessChunking(String docId) {
+        return Wrappers.lambdaUpdate(KnowledgeDocumentDO.class)
+                .eq(KnowledgeDocumentDO::getId, docId)
+                .ne(KnowledgeDocumentDO::getStatus, DocumentStatus.RUNNING.getCode());
     }
 
     private byte[] readFileBytes(KnowledgeDocumentDO documentDO) {
@@ -353,26 +383,13 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
     private record ProcessModeConfig(ProcessMode processMode, String ingestionSpec, String pipelineId) {
     }
 
-    public void chunkDocument(KnowledgeDocumentDO documentDO) {
-        if (documentDO == null) {
-            return;
-        }
-        try {
-            runChunkTask(documentDO);
-        } catch (Exception e) {
-            log.error("文档分块失败：docId={}", documentDO.getId(), e);
-            markChunkFailed(documentDO.getId());
-        }
-    }
-
     @Override
     public void markChunkFailed(String docId) {
         transactionOperations.executeWithoutResult(status -> {
-            KnowledgeDocumentDO update = new KnowledgeDocumentDO();
-            update.setId(docId);
-            update.setStatus(DocumentStatus.FAILED.getCode());
-            update.setUpdatedBy(UserContext.getUsername());
-            documentMapper.updateById(update);
+            documentMapper.update(KnowledgeDocumentDO.builder()
+                    .status(DocumentStatus.FAILED.getCode())
+                    .updatedBy(UserContext.getUsername())
+                    .build(), whileChunking(docId));
             closeInterruptedLogs(docId);
         });
     }
@@ -394,19 +411,14 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         bizChangeLogContext.putName(documentDO.getDocName());
         KnowledgeDocumentDO before = BeanUtil.copyProperties(documentDO, KnowledgeDocumentDO.class);
 
-        // 禁止在文档分块运行时删除
-        if (DocumentStatus.RUNNING.getCode().equals(documentDO.getStatus())) {
+        if (documentMapper.update(KnowledgeDocumentDO.builder().updatedBy(UserContext.getUsername()).build(),
+                unlessChunking(docId).set(KnowledgeDocumentDO::getDeleted, 1)) == 0) {
             throw new ClientException("文档正在分块中，无法删除");
         }
-
-        scheduleService.deleteByDocId(docId);
         taskStore.remove(KnowledgeDocumentChunkHandler.TYPE, docId);
+        scheduleService.deleteByDocId(docId);
         chunkLogMapper.delete(Wrappers.lambdaQuery(KnowledgeDocumentChunkLogDO.class)
                 .eq(KnowledgeDocumentChunkLogDO::getDocId, docId));
-
-        documentDO.setDeleted(1);
-        documentDO.setUpdatedBy(UserContext.getUsername());
-        documentMapper.deleteById(documentDO);
 
         // 一次调用覆盖全部落点：关系库块与向量都在扇出里，未来加索引后端也自动跟随
         KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(documentDO.getKbId());
@@ -656,9 +668,13 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
 
         final List<EmbeddedChunk> finalEmbeddedChunks = vectorChunks;
         transactionOperations.executeWithoutResult(status -> {
+            if (documentMapper.update(KnowledgeDocumentDO.builder()
+                    .enabled(targetEnabled)
+                    .updatedBy(UserContext.getUsername())
+                    .build(), unlessChunking(docId)) == 0) {
+                throw new ClientException("文档正在分块中，无法修改");
+            }
             documentDO.setEnabled(targetEnabled);
-            documentDO.setUpdatedBy(UserContext.getUsername());
-            documentMapper.updateById(documentDO);
             scheduleService.syncScheduleIfExists(documentDO);
             knowledgeChunkService.updateEnabledByDocId(docId, String.valueOf(kbDO.getId()), enabled);
 

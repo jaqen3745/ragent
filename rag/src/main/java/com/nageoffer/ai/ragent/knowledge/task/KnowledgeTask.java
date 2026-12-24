@@ -22,7 +22,7 @@ package com.nageoffer.ai.ragent.knowledge.task;
  *
  * @param type     任务类型，对应一个 {@link KnowledgeTaskHandler}
  * @param bizId    业务对象 ID，同一类型下一个对象最多一条任务
- * @param payload  处理时要用、但到时可能已经查不到的数据
+ * @param payload  交给处理器的参数，含义看任务类型
  * @param operator 触发人用户名
  * @param attempts 第几次处理，从 1 开始
  * @param token    本次领取的凭证，任务被别人接手后就失效

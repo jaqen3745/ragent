@@ -45,7 +45,9 @@ public interface KnowledgeTaskHandler {
 
     /**
      * 不再重试时调用，和任务状态在同一个事务里
+     *
+     * @param error 最后一次失败的原因
      */
-    default void onGiveUp(KnowledgeTask task) {
+    default void onGiveUp(KnowledgeTask task, String error) {
     }
 }

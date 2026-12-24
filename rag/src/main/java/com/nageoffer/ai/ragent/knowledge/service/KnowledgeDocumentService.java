@@ -25,6 +25,7 @@ import com.nageoffer.ai.ragent.knowledge.controller.request.KnowledgeDocumentUpd
 import com.nageoffer.ai.ragent.knowledge.controller.vo.KnowledgeDocumentVO;
 import com.nageoffer.ai.ragent.knowledge.controller.vo.KnowledgeDocumentChunkLogVO;
 import com.nageoffer.ai.ragent.knowledge.controller.vo.KnowledgeDocumentSearchVO;
+import com.nageoffer.ai.ragent.rag.dto.StoredFileDTO;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
@@ -59,7 +60,16 @@ public interface KnowledgeDocumentService {
     void executeChunk(String docId);
 
     /**
-     * 把文档标成分块失败，后台任务放弃重试时调用
+     * 换成新抓取的文件重新分块，由定时刷新调用，文档要已经标成分块中。失败时抛异常，旧文件和旧分块不动
+     *
+     * @param docId     文档 ID
+     * @param newFile   新文件
+     * @param onSuccess 和“标成成功、换成新文件”在同一个事务里执行
+     */
+    void executeRefresh(String docId, StoredFileDTO newFile, Runnable onSuccess);
+
+    /**
+     * 把分块中的文档标成分块失败，后台任务放弃重试时调用。不在分块中的不动
      *
      * @param docId 文档 ID
      */

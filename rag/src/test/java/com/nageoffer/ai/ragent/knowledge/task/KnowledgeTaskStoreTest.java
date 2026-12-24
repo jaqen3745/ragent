@@ -32,6 +32,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -132,6 +133,17 @@ class KnowledgeTaskStoreTest {
         store.remove("a", "1");
         store.remove("a", "2");
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM t_knowledge_task", Integer.class));
+    }
+
+    @Test
+    void shouldClaimRefreshesAfterEverythingElse() {
+        store.enqueue("a", "1", KnowledgeDocumentChunkHandler.REFRESH, "system");
+        store.enqueue("a", "2", null, "alice");
+        store.enqueue("b", "3", "p", "alice");
+        jdbc.update("UPDATE t_knowledge_task SET next_run_time = CURRENT_TIMESTAMP - interval '1 hour' WHERE biz_id = '1'");
+
+        assertEquals(Set.of("2", "3"), store.claim(2, LEASE).stream().map(KnowledgeTask::bizId).collect(Collectors.toSet()));
+        assertEquals("1", store.claim(2, LEASE).get(0).bizId());
     }
 
     @Test

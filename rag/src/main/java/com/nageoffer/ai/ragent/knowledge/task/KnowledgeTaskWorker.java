@@ -174,7 +174,7 @@ public class KnowledgeTaskWorker implements SmartLifecycle {
     private void giveUp(KnowledgeTaskHandler handler, KnowledgeTask task, String error) {
         transactionOperations.executeWithoutResult(status -> {
             if (store.giveUp(task, error)) {
-                handler.onGiveUp(task);
+                handler.onGiveUp(task, error);
             }
         });
     }

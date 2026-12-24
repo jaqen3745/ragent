@@ -37,11 +37,6 @@ public class KnowledgeScheduleProperties {
     private Long scanDelayMs = 10000L;
 
     /**
-     * 分布式锁持有时长（秒）
-     */
-    private Long lockSeconds = 900L;
-
-    /**
      * 每次扫描批量大小
      */
     private Integer batchSize = 20;
@@ -50,9 +45,4 @@ public class KnowledgeScheduleProperties {
      * 定时拉取最小间隔（秒）
      */
     private Long minIntervalSeconds = 60L;
-
-    /**
-     * RUNNING 状态超时阈值（分钟），超过此时间未完成的文档重置为 FAILED
-     */
-    private Long runningTimeoutMinutes = 30L;
 }

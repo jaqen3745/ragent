@@ -6,10 +6,11 @@ import os
 import uuid
 
 import httpx
+import psycopg
 import pytest
 
+from ragent_agent.config import load_settings
 from tests.ingest.baseline import FILES, FIXTURES
-from tests.ingest.conftest import FAKES
 from tests.support.ingest_models import FAIL
 
 pytestmark = pytest.mark.skipif(not os.environ.get("RAGENT_INGEST_JAVA_URL"), reason="没有设置 RAGENT_INGEST_JAVA_URL")
@@ -182,36 +183,194 @@ async def test_pipeline_problems_are_explained(kb):
     assert "已被删除" in (await kb.last_log(doc))[2]
 
 
-async def refresh(kb, doc: str, expected: str) -> list[tuple]:
-    """让定时刷新马上到点，等到新内容出现。"""
-    await kb.db.execute("UPDATE t_knowledge_document_schedule SET next_run_time = now() - interval '1 second' WHERE doc_id = %s", (doc,))
-    for _ in range(60):
-        await asyncio.sleep(0.5)
-        chunks = await kb.chunks(doc)
-        if chunks and expected in chunks[0][1]:
-            break
-    assert len(chunks) == 1 and expected in chunks[0][1]
-    assert await kb.finished(doc, 5) == "success"
-    return chunks
-
-
-async def remote(kb, path: str, **fields) -> str:
-    return await kb.upload("", sourceType="url", sourceLocation=f"{FAKES}/remote/{path}", **fields)
-
-
 async def test_scheduled_refresh_replaces_the_content(kb):
     await kb.fake(remote="# 远程文档\n\n第一版。\n")
-    doc = await remote(kb, "page.md", scheduleEnabled="true", scheduleCron="0 0 3 * * *")
-    assert await kb.chunk(doc) == "success"
+    doc = await kb.scheduled("page.md")
     assert "第一版" in (await kb.chunks(doc))[0][1]
+    old = kb.files()
     # 用户起的名字不能被刷新改回去
     await kb.call("PUT", f"/knowledge-base/docs/{doc}", json={"docName": "我起的名字"})
     await kb.fake(remote="# 远程文档\n\n第二版。\n", remote_type="application/octet-stream")
-    await refresh(kb, doc, "第二版")
+    await kb.due(doc)
+    assert await kb.refreshed(doc) == ("success", None)
+    [chunk] = await kb.chunks(doc)
+    assert "第二版" in chunk[1]
     await kb.check_vectors(doc)
-    assert await kb.rows("SELECT doc_name, file_type, mime_type FROM t_knowledge_document WHERE id = %s", doc) == [
-        ("我起的名字", "markdown", "text/x-web-markdown")
-    ]
+    [[name, status, file_type, mime_type, url, size, operator]] = await kb.rows(
+        "SELECT doc_name, status, file_type, mime_type, file_url, file_size, updated_by FROM t_knowledge_document WHERE id = %s", doc)
+    assert (name, status, file_type, mime_type, operator) == ("我起的名字", "success", "markdown", "text/x-web-markdown", "system")
+    assert size == len("# 远程文档\n\n第二版。\n".encode())
+    # 旧文件换成了新文件，没有多留
+    assert kb.files() == [url.split("/")[-1]] != old
+    assert "第二版" in (await kb.client.get(f"/api/ragent/knowledge-base/docs/{doc}/file")).text
+    assert (await kb.last_log(doc))[:3] == ("success", 1, None)
+
+
+async def test_refresh_without_changes_does_nothing(kb):
+    doc = await kb.scheduled("same.md")
+    before = await kb.chunks(doc), kb.files(), await kb.last_log(doc)
+    logs = "SELECT count(*) FROM t_knowledge_document_chunk_log WHERE doc_id = %s"
+    count = await kb.rows(logs, doc)
+    await kb.due(doc)
+    assert await kb.refreshed(doc) == ("skipped", "内容哈希未变化")
+    assert (await kb.chunks(doc), kb.files(), await kb.last_log(doc)) == before and await kb.rows(logs, doc) == count
+
+
+async def test_refresh_retries_until_the_site_is_back(kb):
+    doc = await kb.scheduled("flaky.md")
+    fetched = (await kb.fake(remote="# 远程文档\n\n第二版。\n", remote_failures=2))["remote/flaky.md"]
+    await kb.due(doc)
+    assert await kb.refreshed(doc) == ("success", None)
+    assert "第二版" in (await kb.chunks(doc))[0][1]
+    assert (await kb.fake())["remote/flaky.md"] == fetched + 3
+
+
+async def test_refresh_of_a_missing_page_leaves_the_document_alone(kb):
+    doc = await kb.scheduled("gone.md")
+    before = await kb.chunks(doc), kb.files()
+    fetched = (await kb.fake(remote_failures=1000, remote_status=404))["remote/gone.md"]
+    await kb.due(doc)
+    status, error = await kb.refreshed(doc)
+    assert status == "failed" and "404" in error
+    assert (await kb.fake(remote_failures=0))["remote/gone.md"] == fetched + 3
+    assert await kb.rows("SELECT status FROM t_knowledge_document WHERE id = %s", doc) == [("success",)]
+    assert (await kb.chunks(doc), kb.files()) == before
+    # 网站恢复后，下个周期照常刷新
+    await kb.fake(remote="# 远程文档\n\n第二版。\n")
+    await kb.due(doc)
+    assert await kb.refreshed(doc) == ("success", None)
+
+
+async def test_refresh_keeps_old_content_when_chunking_fails(kb):
+    doc = await kb.scheduled("broken.md")
+    before = await kb.chunks(doc), kb.files(), await kb.vectors(doc)
+    await kb.fake(remote=f"# 远程文档\n\n第二版{FAIL}。\n")
+    await kb.due(doc)
+    status, error = await kb.refreshed(doc)
+    assert status == "failed" and error
+    assert await kb.finished(doc, 5) == "failed"
+    assert (await kb.chunks(doc), kb.files(), await kb.vectors(doc)) == before
+    assert "第一版" in (await kb.client.get(f"/api/ragent/knowledge-base/docs/{doc}/file")).text
+    await kb.fake(remote="# 远程文档\n\n第三版。\n")
+    await kb.due(doc)
+    assert await kb.refreshed(doc) == ("success", None)
+    assert await kb.finished(doc, 5) == "success" and "第三版" in (await kb.chunks(doc))[0][1]
+
+
+async def fetching(kb, path: str) -> str:
+    """一篇内容变了、正在抓取的文档，抓取还要几秒才结束。"""
+    doc = await kb.scheduled(path)
+    fetched = (await kb.fake(remote="# 远程文档\n\n第二版。\n", remote_delay=4))[f"remote/{path}"]
+    await kb.due(doc)
+    for _ in range(100):
+        if (await kb.fake())[f"remote/{path}"] > fetched:
+            return doc
+        await asyncio.sleep(0.1)
+    raise AssertionError("没有开始抓取")
+
+
+async def test_chunking_by_hand_while_refreshing(kb):
+    doc = await fetching(kb, "busy.md")
+    with pytest.raises(AssertionError, match="正在进行中"):
+        await kb.call("POST", f"/knowledge-base/docs/{doc}/chunk")
+    # 没抢到就什么都不改，刷新照常做完
+    assert await kb.rows("SELECT status FROM t_knowledge_document WHERE id = %s", doc) == [("success",)]
+    assert await kb.refreshed(doc) == ("success", None)
+    assert "第二版" in (await kb.chunks(doc))[0][1]
+
+
+async def test_refresh_is_skipped_while_chunking_by_hand(kb):
+    doc = await kb.scheduled("manual.md")
+    await kb.fake(delay=3, remote="# 远程文档\n\n第二版。\n")
+    await kb.call("POST", f"/knowledge-base/docs/{doc}/chunk")
+    await kb.due(doc)
+    assert await kb.refreshed(doc) == ("skipped", "到点时文档正在处理，跳过这次")
+    assert await kb.finished(doc, 5) == "success" and "第一版" in (await kb.chunks(doc))[0][1]
+
+
+async def test_document_deleted_while_refreshing(kb):
+    doc = await fetching(kb, "deleted.md")
+    await kb.call("DELETE", f"/knowledge-base/docs/{doc}")
+    await asyncio.sleep(6)
+    assert await kb.chunks(doc) == [] and await kb.vectors(doc) == {} and kb.files() == []
+    for table in ("t_knowledge_task WHERE biz_id", "t_knowledge_document_schedule WHERE doc_id", "t_knowledge_document_chunk_log WHERE doc_id"):
+        assert await kb.rows(f"SELECT 1 FROM {table} = %s", doc) == []
+
+
+async def test_document_disabled_while_refreshing(kb):
+    doc = await fetching(kb, "disabled.md")
+    files = kb.files()
+    await kb.call("PATCH", f"/knowledge-base/docs/{doc}/enable", params={"value": "false"})
+    await asyncio.sleep(6)
+    assert await kb.vectors(doc) == {} and kb.files() == files
+    assert await kb.rows("SELECT status, enabled FROM t_knowledge_document WHERE id = %s", doc) == [("success", 0)]
+    [chunk] = await kb.chunks(doc)
+    assert "第一版" in chunk[1] and chunk[3] == 0
+    assert await kb.rows("SELECT 1 FROM t_knowledge_task WHERE biz_id = %s", doc) == []
+
+
+@pytest.mark.parametrize(("method", "path", "message"), [
+    ("DELETE", "", "正在分块中，无法删除"),
+    ("PATCH", "/enable?value=false", "正在分块中，无法修改"),
+], ids=["delete", "disable"])
+async def test_refresh_that_starts_first_wins(kb, method, path, message):
+    """接口查状态时还没开始分块，等到要改的时候刷新已经抢先开始了。"""
+    doc = await kb.scheduled("race.md")
+    before = await kb.chunks(doc), await kb.vectors(doc), kb.files()
+    async with kb.db.transaction():
+        await kb.db.execute("UPDATE t_knowledge_document SET status = 'running' WHERE id = %s", (doc,))
+        request = asyncio.create_task(kb.call(method, f"/knowledge-base/docs/{doc}{path}"))
+        await asyncio.sleep(1)
+        assert not request.done()
+    with pytest.raises(AssertionError, match=message):
+        await request
+    assert (await kb.chunks(doc), await kb.vectors(doc), kb.files()) == before
+    assert await kb.rows("SELECT status, enabled FROM t_knowledge_document WHERE id = %s", doc) == [("running", 1)]
+    assert await kb.rows("SELECT enabled FROM t_knowledge_document_schedule WHERE doc_id = %s", doc) == [(1,)]
+    await kb.db.execute("UPDATE t_knowledge_document SET status = 'success' WHERE id = %s", (doc,))
+
+
+async def test_refresh_stops_when_the_task_was_taken_over(kb):
+    """抓取太久任务被别人接手了，就不能再动文档，否则没人负责把它从处理中带出来。"""
+    doc = await fetching(kb, "taken.md")
+    before = await kb.chunks(doc), kb.files()
+    await kb.db.execute("UPDATE t_knowledge_task SET lock_owner = '别人' WHERE biz_id = %s", (doc,))
+    await asyncio.sleep(6)
+    assert await kb.rows("SELECT status FROM t_knowledge_document WHERE id = %s", doc) == [("success",)]
+    assert (await kb.chunks(doc), kb.files()) == before
+    await kb.fake(remote_delay=0)
+    await kb.db.execute("UPDATE t_knowledge_task SET next_run_time = now() WHERE biz_id = %s", (doc,))
+    assert await kb.refreshed(doc) == ("success", None)
+
+
+async def test_bad_cron_turns_the_schedule_off(kb):
+    doc = await kb.scheduled("cron.md")
+    await kb.db.execute("UPDATE t_knowledge_document_schedule SET cron_expr = '不是表达式' WHERE doc_id = %s", (doc,))
+    await kb.due(doc)
+    status, error = await kb.refreshed(doc)
+    assert status == "failed" and "已关闭定时" in error
+    assert await kb.rows("SELECT enabled, next_run_time FROM t_knowledge_document_schedule WHERE doc_id = %s", doc) == [(0, None)]
+
+
+async def test_every_due_document_is_refreshed_once(kb):
+    """很多文档同时到点，每篇只抓取一次、只分块一次。同一个库上起几个 Java 实例都一样。"""
+    paths = [f"due{i}.md" for i in range(30)]
+    docs = await asyncio.gather(*(kb.scheduled(path) for path in paths))
+    before = await kb.fake(remote="# 远程文档\n\n第二版。\n", remote_delay=3)
+    # 先挡住登记，等几个实例都扫到同一批，再一起放开
+    async with await psycopg.AsyncConnection.connect(**load_settings().pg_params) as gate:
+        await gate.execute("LOCK TABLE t_knowledge_task IN SHARE MODE")
+        await kb.due(*docs)
+        await asyncio.sleep(1.5)
+    await asyncio.sleep(1.5)
+    # 没抢到的那个什么都不能写，不然会记成“跳过这次”
+    assert set(await kb.rows("SELECT last_status FROM t_knowledge_document_schedule WHERE doc_id = ANY(%s)", docs)) == {("success",)}
+    assert set(await asyncio.gather(*(kb.refreshed(doc) for doc in docs))) == {("success", None)}
+    after = await kb.fake()
+    assert [after[f"remote/{path}"] - before[f"remote/{path}"] for path in paths] == [1] * 30
+    # 导入后分块一次，准备时刷新一次，这次刷新一次
+    logs = await kb.rows("SELECT count(*) FROM t_knowledge_document_chunk_log WHERE doc_id = ANY(%s) GROUP BY doc_id", docs)
+    assert logs == [(3,)] * 30 and len(kb.files()) == 30
 
 
 @pytest.mark.parametrize(("path", "declared", "content", "file_type", "mime_type"), [
@@ -225,7 +384,7 @@ async def test_scheduled_refresh_replaces_the_content(kb):
 ])
 async def test_remote_files_are_recognised_by_content(kb, path, declared, content, file_type, mime_type):
     await kb.fake(remote=content, remote_type=declared)
-    doc = await remote(kb, path)
+    doc = await kb.remote(path)
     assert await kb.chunk(doc) == "success"
     assert await kb.rows("SELECT file_type, mime_type FROM t_knowledge_document WHERE id = %s", doc) == [(file_type, mime_type)]
 

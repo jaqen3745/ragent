@@ -120,6 +120,62 @@ async def test_given_up_after_too_many_crashes(kb):
     assert await kb.chunk(doc) == "success"
 
 
+async def crash_while_refreshing(kb: Knowledge, doc: str, **after) -> None:
+    """刷新开始几秒后杀掉 Java 再起来，等它做完。after 是重启前对假服务的改动。"""
+    await kb.due(doc)
+    await asyncio.sleep(3)
+    [[attempts]] = await kb.rows("SELECT attempts FROM t_knowledge_task WHERE biz_id = %s AND status = 'running'", doc)
+    assert attempts == 1
+    await asyncio.to_thread(kill_and_restart, JAVA_UNIT)
+    await kb.fake(delay=0, remote_delay=0, **after)
+    await java_is_back()
+    await kb.db.execute("UPDATE t_knowledge_task SET next_run_time = now() WHERE biz_id = %s", (doc,))
+    assert await kb.refreshed(doc, 60) == ("success", None)
+    assert await kb.finished(doc, 5) == "success"
+    await check_result(kb, doc)
+
+
+async def test_java_killed_while_fetching(kb):
+    doc = await kb.scheduled("crash-fetch.md")
+    await kb.fake(remote="# 远程文档\n\n第二版。\n", remote_delay=10)
+    await crash_while_refreshing(kb, doc)
+    assert "第二版" in (await kb.chunks(doc))[0][1] and len(kb.files()) == 1
+
+
+@pytest.mark.parametrize("latest", ["第二版", "第一版"], ids=["still-new", "back-to-old"])
+async def test_java_killed_while_chunking_a_refresh(kb, latest):
+    """重启前源站又变回旧内容也一样要做完，不能因为“没变化”就停在处理中。"""
+    doc = await kb.scheduled("crash-chunk.md")
+    await kb.fake(remote="# 远程文档\n\n第二版。\n", delay=10)
+    await crash_while_refreshing(kb, doc, remote=f"# 远程文档\n\n{latest}。\n")
+    assert latest in (await kb.chunks(doc))[0][1]
+    # 崩溃前存好的那个新文件没人认领，会留下
+    assert len(kb.files()) == 2
+
+
+async def test_chunking_by_hand_goes_before_waiting_refreshes(kb):
+    docs = []
+    for start_at in range(0, 100, 10):  # 同时上传的人数有上限
+        docs += await asyncio.gather(*(kb.remote(f"many{start_at + i}.md", scheduleEnabled="true", scheduleCron="0 0 3 * * *") for i in range(10)))
+    assert set(await asyncio.gather(*(kb.chunk(doc, 60) for doc in docs))) == {"success"}
+    mine = await kb.upload("mine.md", "# 我的\n\n正文")
+    await kb.fake(delay=4)
+    await kb.due(*docs)
+    waiting = "SELECT count(*) FROM t_knowledge_task WHERE biz_id = ANY(%s)"
+    for _ in range(100):
+        if await kb.rows(waiting, docs) == [(100,)]:
+            break
+        await asyncio.sleep(0.1)
+    assert await kb.rows(waiting, docs) == [(100,)]
+    started = time.monotonic()
+    assert await kb.chunk(mine) == "success"
+    [[left]] = await kb.rows(waiting, docs)
+    print(f"手动的等了 {time.monotonic() - started:.1f} 秒（分块本身 4 秒），还有 {left} 篇刷新没做完")
+    assert left >= 40
+    await kb.fake(delay=0)
+    assert set(await asyncio.gather(*(kb.refreshed(doc, 60) for doc in docs))) == {("success", None)}
+
+
 async def test_many_documents_at_once(kb):
     names = ["merchant-manual.md", "service-notes.txt", "order-records.csv", "refund-flow.png"]
     files = [(name, (FIXTURES / "documents" / name).read_bytes()) for name in names] + [
@@ -138,9 +194,7 @@ async def test_image_that_cannot_be_described(kb):
     await kb.fake(failures=1000, status=500)
     image = await kb.upload("photo.png", (FILES / "photo.png").read_bytes())
     await start(kb, image)
-    await asyncio.sleep(2)
-    status, _, error, _ = await kb.last_log(image)
-    assert status == "failed" and "图片识别失败" in error
+    assert "图片识别失败" in (await kb.failed_log(image))[2]
     await kb.fake(failures=0)
     assert await kb.finished(image, 40) == "success"
 
@@ -152,9 +206,7 @@ async def test_mineru_that_never_finishes(kb):
     await kb.fake(mineru_stuck=True)
     doc = await kb.upload("a.pdf", (FIXTURES / "documents/merchant-manual.pdf").read_bytes())
     await start(kb, doc)
-    await asyncio.sleep(8)
-    status, _, error, _ = await kb.last_log(doc)
-    assert status == "failed" and "超过 5 秒没有完成" in error
+    assert "超过 5 秒没有完成" in (await kb.failed_log(doc))[2]
     await kb.fake(mineru_stuck=False)
     assert await kb.finished(doc, 40) == "success"
 

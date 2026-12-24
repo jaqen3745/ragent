@@ -71,7 +71,8 @@ public class KnowledgeTaskStore {
     }
 
     /**
-     * 领取到点的任务。SKIP LOCKED 保证多个实例同时来领也不会领到同一条
+     * 领取到点的任务。SKIP LOCKED 保证多个实例同时来领也不会领到同一条。
+     * 定时刷新的排在最后，很多文档一起到点时，用户手动点的不用排在它们后面
      */
     public List<KnowledgeTask> claim(int limit, Duration lease) {
         String token = UUID.randomUUID().toString();
@@ -81,11 +82,12 @@ public class KnowledgeTaskStore {
                     next_run_time = CURRENT_TIMESTAMP + make_interval(secs => ?), update_time = CURRENT_TIMESTAMP
                 FROM (SELECT type, biz_id FROM t_knowledge_task
                       WHERE status <> 'failed' AND next_run_time <= CURRENT_TIMESTAMP
-                      ORDER BY next_run_time LIMIT ? FOR UPDATE SKIP LOCKED) due
+                      ORDER BY (payload = ?) IS TRUE, next_run_time LIMIT ? FOR UPDATE SKIP LOCKED) due
                 WHERE t.type = due.type AND t.biz_id = due.biz_id
                 RETURNING t.type, t.biz_id, t.payload, t.operator, t.attempts
                 """, (rs, row) -> new KnowledgeTask(rs.getString(1), rs.getString(2), rs.getString(3),
-                rs.getString(4), rs.getInt(5), token), token, lease.toSeconds(), limit);
+                rs.getString(4), rs.getInt(5), token), token, lease.toSeconds(),
+                KnowledgeDocumentChunkHandler.REFRESH, limit);
     }
 
     /**

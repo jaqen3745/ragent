@@ -112,10 +112,9 @@ rag:
 
   knowledge:
     schedule:
-      scan-delay-ms: 10000
-      lock-seconds: 900
-      batch-size: 20
-      min-interval-seconds: 60
+      scan-delay-ms: 10000      # 多久找一次到点要刷新的文档
+      batch-size: 20            # 每次最多登记几篇，其余的下次再登记
+      min-interval-seconds: 60  # 两次刷新最少隔多久
     task:                 # 文档分块、删库清理等后台任务，存在 t_knowledge_task 表
       concurrency: 20     # 每个实例同时处理几条
       poll-ms: 1000       # 多久查一次有没有新任务

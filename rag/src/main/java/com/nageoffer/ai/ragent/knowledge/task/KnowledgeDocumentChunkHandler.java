@@ -17,6 +17,7 @@
 
 package com.nageoffer.ai.ragent.knowledge.task;
 
+import com.nageoffer.ai.ragent.knowledge.schedule.DocumentRefresher;
 import com.nageoffer.ai.ragent.knowledge.service.KnowledgeDocumentService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -24,7 +25,7 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 
 /**
- * 文档分块：解析、分块、向量化、入库
+ * 文档分块：解析、分块、向量化、入库。定时刷新也走这里，所以一篇文档同时只会有一个在做
  */
 @Component
 @RequiredArgsConstructor
@@ -32,7 +33,13 @@ public class KnowledgeDocumentChunkHandler implements KnowledgeTaskHandler {
 
     public static final String TYPE = "document_chunk";
 
+    /**
+     * 任务的 payload 是它时，先重新抓取文件，内容变了才分块
+     */
+    public static final String REFRESH = "refresh";
+
     private final KnowledgeDocumentService documentService;
+    private final DocumentRefresher documentRefresher;
 
     @Override
     public String type() {
@@ -54,11 +61,18 @@ public class KnowledgeDocumentChunkHandler implements KnowledgeTaskHandler {
 
     @Override
     public void handle(KnowledgeTask task) {
-        documentService.executeChunk(task.bizId());
+        if (REFRESH.equals(task.payload())) {
+            documentRefresher.refresh(task);
+        } else {
+            documentService.executeChunk(task.bizId());
+        }
     }
 
     @Override
-    public void onGiveUp(KnowledgeTask task) {
+    public void onGiveUp(KnowledgeTask task, String error) {
         documentService.markChunkFailed(task.bizId());
+        if (REFRESH.equals(task.payload())) {
+            documentRefresher.recordFailure(task.bizId(), error);
+        }
     }
 }

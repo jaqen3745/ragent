@@ -188,36 +188,12 @@ CREATE TABLE t_knowledge_document_schedule (
     last_etag         VARCHAR(256),
     last_modified     VARCHAR(256),
     last_content_hash VARCHAR(128),
-    lock_owner        VARCHAR(128),
-    lock_until        TIMESTAMP,
     create_time       TIMESTAMP  NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time       TIMESTAMP  NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uk_doc_id UNIQUE (doc_id)
 );
 CREATE INDEX idx_next_run ON t_knowledge_document_schedule (next_run_time);
-CREATE INDEX idx_lock_until ON t_knowledge_document_schedule (lock_until);
 COMMENT ON TABLE t_knowledge_document_schedule IS '知识库文档定时刷新任务表';
-
-CREATE TABLE t_knowledge_document_schedule_exec (
-    id            VARCHAR(20)       NOT NULL PRIMARY KEY,
-    schedule_id   VARCHAR(20)       NOT NULL,
-    doc_id        VARCHAR(20)       NOT NULL,
-    kb_id         VARCHAR(20)       NOT NULL,
-    status        VARCHAR(16)  NOT NULL,
-    message       VARCHAR(512),
-    start_time    TIMESTAMP,
-    end_time      TIMESTAMP,
-    file_name     VARCHAR(512),
-    file_size     BIGINT,
-    content_hash  VARCHAR(128),
-    etag          VARCHAR(256),
-    last_modified VARCHAR(256),
-    create_time   TIMESTAMP  NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    update_time   TIMESTAMP  NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE INDEX idx_schedule_time ON t_knowledge_document_schedule_exec (schedule_id, start_time);
-CREATE INDEX idx_doc_id_exec ON t_knowledge_document_schedule_exec (doc_id);
-COMMENT ON TABLE t_knowledge_document_schedule_exec IS '知识库文档定时刷新执行记录';
 
 CREATE TABLE t_knowledge_task (
     type          VARCHAR(32) NOT NULL,
@@ -235,9 +211,9 @@ CREATE TABLE t_knowledge_task (
 );
 CREATE INDEX idx_knowledge_task_due ON t_knowledge_task (next_run_time) WHERE status <> 'failed';
 COMMENT ON TABLE t_knowledge_task IS '知识库后台任务表，处理成功的会删掉';
-COMMENT ON COLUMN t_knowledge_task.type IS '任务类型：document_chunk 文档分块，knowledge_base_cleanup 删库清理';
+COMMENT ON COLUMN t_knowledge_task.type IS '任务类型：document_chunk 文档分块和定时刷新，knowledge_base_cleanup 删库清理';
 COMMENT ON COLUMN t_knowledge_task.biz_id IS '文档 ID 或知识库 ID';
-COMMENT ON COLUMN t_knowledge_task.payload IS '删库清理时是知识库的 collection 名';
+COMMENT ON COLUMN t_knowledge_task.payload IS '文档分块时，refresh 表示定时刷新；删库清理时是知识库的 collection 名';
 COMMENT ON COLUMN t_knowledge_task.operator IS '触发人用户名';
 COMMENT ON COLUMN t_knowledge_task.status IS 'pending 等待，running 处理中，failed 不再重试';
 COMMENT ON COLUMN t_knowledge_task.attempts IS '已处理次数';
@@ -592,27 +568,8 @@ COMMENT ON COLUMN t_knowledge_document_schedule.last_error IS '上次错误';
 COMMENT ON COLUMN t_knowledge_document_schedule.last_etag IS '上次ETag';
 COMMENT ON COLUMN t_knowledge_document_schedule.last_modified IS '上次修改时间';
 COMMENT ON COLUMN t_knowledge_document_schedule.last_content_hash IS '上次内容哈希';
-COMMENT ON COLUMN t_knowledge_document_schedule.lock_owner IS '锁持有者';
-COMMENT ON COLUMN t_knowledge_document_schedule.lock_until IS '锁过期时间';
 COMMENT ON COLUMN t_knowledge_document_schedule.create_time IS '创建时间';
 COMMENT ON COLUMN t_knowledge_document_schedule.update_time IS '更新时间';
-
--- t_knowledge_document_schedule_exec
-COMMENT ON COLUMN t_knowledge_document_schedule_exec.id IS 'ID';
-COMMENT ON COLUMN t_knowledge_document_schedule_exec.schedule_id IS '调度ID';
-COMMENT ON COLUMN t_knowledge_document_schedule_exec.doc_id IS '文档ID';
-COMMENT ON COLUMN t_knowledge_document_schedule_exec.kb_id IS '知识库ID';
-COMMENT ON COLUMN t_knowledge_document_schedule_exec.status IS '状态';
-COMMENT ON COLUMN t_knowledge_document_schedule_exec.message IS '消息';
-COMMENT ON COLUMN t_knowledge_document_schedule_exec.start_time IS '开始时间';
-COMMENT ON COLUMN t_knowledge_document_schedule_exec.end_time IS '结束时间';
-COMMENT ON COLUMN t_knowledge_document_schedule_exec.file_name IS '文件名';
-COMMENT ON COLUMN t_knowledge_document_schedule_exec.file_size IS '文件大小';
-COMMENT ON COLUMN t_knowledge_document_schedule_exec.content_hash IS '内容哈希';
-COMMENT ON COLUMN t_knowledge_document_schedule_exec.etag IS 'ETag';
-COMMENT ON COLUMN t_knowledge_document_schedule_exec.last_modified IS '最后修改时间';
-COMMENT ON COLUMN t_knowledge_document_schedule_exec.create_time IS '创建时间';
-COMMENT ON COLUMN t_knowledge_document_schedule_exec.update_time IS '更新时间';
 
 -- t_intent_node
 COMMENT ON COLUMN t_intent_node.id IS '自增主键';

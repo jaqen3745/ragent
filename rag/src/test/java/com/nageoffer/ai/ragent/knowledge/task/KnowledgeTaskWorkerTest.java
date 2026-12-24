@@ -84,12 +84,12 @@ class KnowledgeTaskWorkerTest {
         KnowledgeTask second = task("demo", 2);
         worker.run(second);
         verify(store).retryLater(second, Duration.ofSeconds(10), "上游超时");
-        verify(handler, never()).onGiveUp(any());
+        verify(handler, never()).onGiveUp(any(), any());
 
         KnowledgeTask last = task("demo", 3);
         worker.run(last);
         verify(store).giveUp(last, "上游超时");
-        verify(handler).onGiveUp(last);
+        verify(handler).onGiveUp(last, "上游超时");
         verify(store, never()).complete(any());
     }
 
@@ -101,7 +101,7 @@ class KnowledgeTaskWorkerTest {
         worker.run(task);
 
         verify(store).giveUp(task, "文件内容为空");
-        verify(handler).onGiveUp(task);
+        verify(handler).onGiveUp(task, "文件内容为空");
     }
 
     @Test
@@ -110,7 +110,7 @@ class KnowledgeTaskWorkerTest {
         worker.run(task);
 
         verify(handler, never()).handle(any());
-        verify(handler).onGiveUp(task);
+        verify(handler).onGiveUp(task, "处理途中服务多次中断");
     }
 
     @Test
@@ -120,7 +120,7 @@ class KnowledgeTaskWorkerTest {
 
         worker.run(task("demo", 1));
 
-        verify(handler, never()).onGiveUp(any());
+        verify(handler, never()).onGiveUp(any(), any());
     }
 
     @Test

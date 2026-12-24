@@ -32,6 +32,10 @@ class Control:
     # /remote/ 下的文件内容和源站声称的类型，测网址导入和定时刷新
     remote: str = "# 远程文档\n\n第一版。\n"
     remote_type: str = "text/markdown"
+    # 接下来几次抓取返回这个状态码；每次抓取先等多久
+    remote_failures: int = 0
+    remote_status: int = 500
+    remote_delay: float = 0
 
 
 def vector(text: str, dimension: int) -> list[float]:
@@ -105,6 +109,11 @@ def create_app(port: int) -> FastAPI:
 
     @app.get("/remote/{name}")
     async def remote(name: str):
+        counts[f"remote/{name}"] = counts.get(f"remote/{name}", 0) + 1
+        await asyncio.sleep(control.remote_delay)
+        if control.remote_failures > 0:
+            control.remote_failures -= 1
+            return Response("故意失败", control.remote_status)
         return Response(control.remote, media_type=control.remote_type)
 
     @app.get("/result.zip")
