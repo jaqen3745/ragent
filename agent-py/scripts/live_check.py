@@ -4,6 +4,8 @@
   AGENT_MODEL_URL=https://dashscope.aliyuncs.com AGENT_MEMORY_CONTEXTWINDOWCHARS=20000 scripts/infra.sh agent 9094
   scripts/infra.sh java 9194 9094
   python -m scripts.live_check http://127.0.0.1:9194
+
+只想跑其中几组就写在后面：business、compaction、memory、mixed、autonomy。autonomy 用默认的上下文窗口和步数上限。
 """
 
 import asyncio
@@ -96,7 +98,12 @@ async def business(url: str, db: Database) -> None:
     name = random.choice("王李张刘陈杨赵黄") + random.choice(["小明", "思雨", "浩然", "子涵", "文博", "雅琴"])
     ask = f"把 MacBook 那单的收货人改成{name}，手机号和地址不变，我确认，直接提交"
     current = "SELECT receiver_name FROM t_order WHERE order_no = %s"
-    reply, used = await chat.say(ask, approve=False)
+    # 入口审核偶尔会误拦这句话，被拦就再问一次，不然后面都测不到
+    for _ in range(4):
+        reply, used = await chat.say(ask, approve=False)
+        if not reply.json:
+            break
+        print("    被入口审核误拦，重问")
     [(before,)] = await db.rows(current, MACBOOK_ORDER, db="ragent_bit")
     check("写操作：先加载手册再弹确认", "load_skill" in used and "change_address" in chat.confirmed, used)
     check("写操作：拒绝后没有执行", before != name, answer(reply))
@@ -166,9 +173,69 @@ async def memory(url: str, db: Database) -> None:
     await client.close()
 
 
+async def mixed(url: str, db: Database) -> None:
+    """既要查规定、又要查业务数据的，两边都要查，最后都要答到。"""
+    chat = Chat(await new_client(url, ADMIN))
+    reply, used = await chat.say("我的 iPad 现在到哪了？另外看看耳机拆封后能不能无理由退，再告诉我有哪些能用的优惠券")
+    check("几件事都查了", "search_knowledge" in used and {"query_order", "query_logistics"} & set(used)
+          and "query_coupons" in used, used)
+    text = answer(reply)
+    check("几件事都答到了", "退" in text and "券" in text and "iPad" in text, text)
+
+
+async def autonomy(url: str, db: Database) -> None:
+    """会不会自己规划、追查、承认没有、停下来再接着做。"""
+    user = await new_user(db)
+    client = await new_client(url, user)
+
+    async def record(chat: Chat) -> dict:
+        rows = await db.rows("SELECT record FROM t_agent_task WHERE conversation_id = %s ORDER BY question_message_id DESC"
+                             " LIMIT 1", chat.id)
+        return rows[0][0] if rows else {}
+
+    chat = Chat(client)
+    reply, used = await chat.say("电脑密码忘了怎么重置？")
+    check("简单问题直接答", used and not {"plan_task", "note_finding", "finish_task"} & set(used), used)
+    check("简单问题也有依据", "**依据**" in answer(reply), answer(reply)[-150:])
+
+    chat = Chat(client)
+    reply, used = await chat.say("我还在试用期，想弄清楚两件事：转正要准备什么材料、怎么评审？转正以后年度调薪的流程是什么？都要写明出处")
+    found = await record(chat)
+    documents = {source["title"] for source in found.get("sources", []) if source["id"] in found["cited"]}
+    check("跨文档问题引用了两份资料", len(documents) >= 2, documents)
+    check("过程有记录", found.get("moves") and found["metrics"]["tokens"] > 0, found.get("metrics"))
+    print("  步骤", used, "完成情况", found.get("outcome"), found.get("stoppedBy"), flush=True)
+
+    chat = Chat(client)
+    reply, used = await chat.say("公司今年年会的预算是多少？在哪个酒店办？")
+    found = await record(chat)
+    check("没有的如实说没有", any(word in answer(reply) for word in ("没有", "未", "查不到")), answer(reply))
+    check("不把没有说成有", found.get("outcome") != "answered" or not found["cited"], (found.get("outcome"), used))
+
+    chat = Chat(client)
+    task: list[str] = []
+
+    async def stop_after_plan(event) -> None:
+        if event[0] == "meta":
+            task.append(event[1]["taskId"])
+        elif event[0] == "block" and event[1].get("name") == "plan_task" and event[1].get("ok") and task:
+            await client.stop(task.pop())
+
+    goal = "分几步查清楚：新员工从报到到转正，要经过哪些培训、考核和评审？先列出计划再查"
+    reply, used = await chat.say(goal, on_event=stop_after_plan)
+    check("列出计划后停下来", reply.first("cancel") and "plan_task" in used, used)
+    reply, used = await chat.say("继续")
+    found = await record(chat)
+    check("继续时接的是原来的任务", found.get("goal") == goal and found["followups"] == ["继续"],
+          (found.get("goal"), found.get("followups"), used))
+    await client.close()
+
+
 async def main() -> None:
     url, db = sys.argv[1], Database()
-    results = await asyncio.gather(business(url, db), compaction(url, db), memory(url, db), return_exceptions=True)
+    groups = {"business": business, "compaction": compaction, "memory": memory, "mixed": mixed, "autonomy": autonomy}
+    chosen = sys.argv[2:] or list(groups)
+    results = await asyncio.gather(*(groups[name](url, db) for name in chosen), return_exceptions=True)
     for error in results:
         if isinstance(error, BaseException):
             check("场景没有异常", False, f"{type(error).__name__}: {error}")

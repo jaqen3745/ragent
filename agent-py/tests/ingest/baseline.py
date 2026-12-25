@@ -1,6 +1,5 @@
 """样本文件，和把解析、分块结果写成 JSON 的办法。"""
 
-import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -51,8 +50,3 @@ def block_dict(block: Block) -> dict[str, Any]:
 def chunk_dict(chunk: Chunk, source: str) -> dict[str, Any]:
     return {"content": chunk.content, "embeddingText": chunk.embedding_text, "outline": list(chunk.outline),
             "metadata": {**chunk.metadata, "source_file": source}}
-
-
-def digest(chunk: Chunk) -> str:
-    text = "\0".join([chunk.content, chunk.embedding_text, "\1".join(chunk.outline)])
-    return hashlib.sha256(text.encode()).hexdigest()[:12]

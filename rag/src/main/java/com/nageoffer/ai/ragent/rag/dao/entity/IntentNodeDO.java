@@ -93,13 +93,6 @@ public class IntentNodeDO {
     private Integer requireConfirm;
 
     /**
-     * 节点级检索 TopK（可选）
-     * 为空时使用全局默认 TopK
-     */
-    @TableField(updateStrategy = FieldStrategy.ALWAYS)
-    private Integer topK;
-
-    /**
      * 类型：0=KB(RAG)，1=SYSTEM，2=MCP
      */
     private Integer kind;

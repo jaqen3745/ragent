@@ -59,9 +59,9 @@ def test_search_shows_every_stage(collected):
     meta, runs = collected
     root, spans = runs[meta["search"]["taskId"]]
     names = {s["name"].split(" qwen")[0] for s in spans}
-    assert {"ragent.run.ask", "query_rewrite", "intent_resolve", "retrieve #1", "rerank"} <= names
+    assert {"ragent.run.ask", "knowledge_search", "recall", "rerank", "gate"} <= names
     assert any("search_knowledge" in s["name"] for s in spans)
-    assert purposes(spans) == ["embedding", "intent_classify", "main", "main", "query_rewrite", "rerank"]
+    assert purposes(spans) == ["answer_check", "coverage_check", "embedding", "main", "main", "rerank"]
     # 每个节点都连得回根，并且带着身份
     by_id = {s["id"]: s for s in spans}
     for span in spans:
@@ -69,11 +69,11 @@ def test_search_shows_every_stage(collected):
         assert span["attributes"]["langfuse.user.id"] == TESTER
         assert span["parent"] is None or span["parent"] in by_id, span["name"]
     tool = next(s for s in spans if "search_knowledge" in s["name"])
-    rewrite = next(s for s in spans if s["name"] == "query_rewrite")
-    assert rewrite["parent"] == tool["id"]
+    search = next(s for s in spans if s["name"] == "knowledge_search")
+    assert search["parent"] == tool["id"]
     assert root["attributes"]["ragent.run.outcome"] == "completed"
     assert root["attributes"]["langfuse.observation.input"] == SCENARIOS["search"].question
-    usage = next(s for s in spans if s["attributes"].get("ragent.generation.purpose") == "query_rewrite")
+    usage = next(s for s in spans if s["attributes"].get("ragent.generation.purpose") == "embedding")
     assert json.loads(usage["attributes"]["langfuse.observation.usage_details"])["input"] > 0
 
 

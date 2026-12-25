@@ -277,10 +277,7 @@ export function IntentListPage() {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <div className="space-y-1">
-                        <Resources row={row} kbNames={kbNames} />
-                        <p className="text-xs text-slate-400">TopK: {row.topK ?? "全局默认"}</p>
-                      </div>
+                      <Resources row={row} kbNames={kbNames} />
                     </TableCell>
                     <TableCell className="font-medium text-slate-700">{parseExamples(row.examples).length}</TableCell>
                     <TableCell>

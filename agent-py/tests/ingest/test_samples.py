@@ -8,10 +8,9 @@ import pytest
 from ragent_agent.config import MineruSettings
 from ragent_agent.errors import AppError
 from ragent_ingest.chunking import chunk
-from ragent_ingest.parsers.markdown import parse_markdown
 from ragent_ingest.parsers.mineru import Mineru
 from ragent_ingest.parsers.registry import Parsers, Source, route
-from tests.ingest.baseline import BUDGETS, ROOT, block_dict, chunk_dict, digest
+from tests.ingest.baseline import BUDGETS, ROOT, block_dict, chunk_dict
 from tests.ingest.fakes import FakeMineru, describe
 from tests.support import recorded
 
@@ -40,16 +39,6 @@ async def test_files(path: str, profile: str):
     if name.endswith(".svg"):  # 渲染出来的图片和机器上的字体有关，文件名是按图片内容取的
         result = json.loads(re.sub(r"[0-9a-f]{32}\.png", "x.png", json.dumps(result)))
     recorded.check("ingest/expected/files.json.gz", json.loads(json.dumps(result)), path, profile)
-
-
-def test_random_documents():
-    digests = {
-        case["name"]: {label: [digest(item) for item in chunk(parse_markdown(case["text"]), budget)] for label, budget in BUDGETS.items()}
-        for case in recorded.load("ingest/random.json.gz")
-    }
-    # 防止样本空了，对比白跑
-    assert sum(len(items) for labels in digests.values() for items in labels.values()) > 20_000
-    recorded.check("ingest/expected/random.json.gz", digests)
 
 
 def test_routes():

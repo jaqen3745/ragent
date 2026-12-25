@@ -37,19 +37,13 @@ public class SearchChannelProperties {
      * 默认最终进 LLM 的条数（检索预算的 contextTopK 段）
      * 即产品语义的 topK；请求可覆盖，未覆盖时用此值
      */
-    private int defaultTopK = 10;
+    private int defaultTopK = 5;
 
     /**
      * 向量召回条数（检索预算的 recallBudget 段），交由下游 Rerank 收窄
      * 须 ≥ defaultTopK；<=0 时回退 defaultTopK
      */
     private int recallBudget = 20;
-
-    /**
-     * 检索作用域配置
-     * 决定「本次请求该看哪些知识库」
-     */
-    private Scope scope = new Scope();
 
     /**
      * 检索通道配置
@@ -63,7 +57,7 @@ public class SearchChannelProperties {
 
     /**
      * 证据相关性闸门
-     * 判定这批证据够不够格进提示词 与查哪些库、用什么模态无关 故与 scope / fusion 平级
+     * 判定这批证据够不够格进提示词
      */
     private Evidence evidence = new Evidence();
 
@@ -78,37 +72,6 @@ public class SearchChannelProperties {
      */
     public int resolveRecallBudget(int contextTopK) {
         return recallBudget > 0 ? recallBudget : contextTopK;
-    }
-
-    /**
-     * 检索作用域：本次请求收窄到命中库还是退化为全库，以及给未命中库留多少保底名额
-     * <p>
-     * 请求级策略而非通道参数——各通道读同一份，关掉任一通道都不影响其余通道的作用域判定
-     */
-    @Data
-    public static class Scope {
-
-        /**
-         * 最低意图分数
-         * 低于此分数的意图节点会被过滤，不参与「是否收窄作用域」的判定
-         * 意图识别已按 0.35 过滤过一道，低于它不产生任何效果
-         */
-        private double minIntentScore = 0.4;
-
-        /**
-         * 意图置信度阈值
-         * KB 意图最高分低于此阈值时，各通道退化为全库检索
-         */
-        private double confidenceThreshold = 0.6;
-
-        /**
-         * 补充路候选保底比例
-         * 定向时各通道从自身产出额度里划给「未命中库」的份额，兜住意图判错——判错时正确证据只在未命中库里，
-         * 与命中库证据拼相关度必然抢不过，故给固定名额而非自由竞争
-         * 取值须 <1：取满 1 等于把主路名额清零，与设计意图相反
-         * <=0 关闭补充路，退化为纯定向；命中库已覆盖全部有效库时同样不补
-         */
-        private double supplementRatio = 0.25;
     }
 
     @Data
@@ -135,8 +98,7 @@ public class SearchChannelProperties {
 
         /**
          * 最低精排分 0~1
-         * 整批最高分低于此值则整批丢弃 判为没检索到相关内容
-         * 与 {@link Scope#confidenceThreshold} 的意图分不是一套量纲 共用会让调证据过滤连带改掉作用域收窄
+         * 最高分低于此值则告诉 Agent 没有足够相关的内容
          * <=0 关闭；无分可读时（精排关闭或降级 noop）放行
          */
         private double minRerankScore = 0.2;

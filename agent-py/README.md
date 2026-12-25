@@ -16,6 +16,17 @@
 
 配置直接读 `bootstrap/src/main/resources/application.yaml`，覆盖规则和 Spring 一致。配错了会启动失败，不会静默忽略。
 
+Agent 会自己规划、追查、核实和收尾，做法和边界见 `docs/task.md`。`agent.task.enabled` 关掉就是普通的工具循环。
+
+| 包 | 做什么 |
+|---|---|
+| `agent`、`chat` | 装配 Agent、跑一轮对话、发事件、落库 |
+| `task` | 工作记忆、证据、收尾检查、执行保护 |
+| `knowledge` | 知识空间：检索、阅读、目录、找关联。不依赖 Agent，检索只有这一个入口 |
+| `retrieval` | 检索用到的零件：向量、精排、术语替换；以及普通 RAG |
+| `evaluation` | 对比普通 RAG、普通工具循环和任务自主 |
+| `trace` | trace 模式：查问题时打开，存下完整链路，定位出错在哪一步 |
+
 业务工具在 `src/ragent_agent/tools/`，**一个函数就是一个工具**，启动时自动加载：
 
 ```python
@@ -51,8 +62,8 @@ uv run pytest                        # 单测，本机就能跑
 ```bash
 scripts/remote.sh setup              # 首次准备
 scripts/remote.sh run bash -c 'uv sync && scripts/infra.sh build && scripts/infra.sh up && scripts/infra.sh restore \
-  && scripts/infra.sh model && scripts/infra.sh agent && scripts/infra.sh agent 9092 \
-  && scripts/infra.sh java && scripts/infra.sh java 9190 9092 \
+  && scripts/infra.sh model && scripts/infra.sh ingest && scripts/infra.sh agent && scripts/infra.sh agent 9093 \
+  && scripts/infra.sh java && scripts/infra.sh java 9190 9093 \
   && RAGENT_AGENT_URL=http://127.0.0.1:9090 RAGENT_AGENT_URL_2=http://127.0.0.1:9190 \
      RAGENT_MODEL_URL=http://127.0.0.1:18080 RAGENT_TEST_DB=1 uv run pytest'
 ```
@@ -80,10 +91,30 @@ scripts/remote.sh run bash -c 'export AGENT_MODEL_URL=http://127.0.0.1:18081 JAV
 测试机地址（`RAGENT_TEST_HOST`）和模型 key（`BAILIAN_API_KEY`）放在仓库外的
 `/root/.config/ragent-agent-py/env`，不要提交。
 
+## 评测
+
+```bash
+uv run python -m ragent_agent.evaluation cases.jsonl --modes rag,react,task --repeat 3 --judge 模型编号 --out result
+```
+
+题目有两种：
+
+- 手写的 30 道在 `evals/cases.jsonl`，配 8 份虚构制度，请模型评判。评判模型别用太小的，见 `evaluation/judge.py`。
+- `python -m evals.generate 种子 --out 目录` 现出一套：虚构公司的 200 多份制度，答案由程序算出来，按文字判分。难度从查一张表到连查八张、跨八家公司。换个种子就是全新的题。
+
+文档用 `evals/load_documents.py` 传进单独的评测库。
+
+- `--quick`：只看检索能不能找到，几秒钟
+- `--faults model,blind`：故意出错，看还能不能答对
+- `python -m ragent_agent.evaluation.compare 旧结果 --with 新结果`：同题成对比较。先拿同一个版本的两次结果比，知道自然波动有多大
+
+同一批问题用三种方式各答一遍，输出 `report.md` 和逐条的 `results.jsonl`。用例格式见 `evaluation/cases.py`，指标含义见 `evaluation/metrics.py`。
+
 ## 契约和样本
 
 - `docs/contract.md`：前端依赖的接口行为。
-- `tests/fixtures/scenarios/`、`retrieval.json`：对话和检索的完整结果，用例逐条比对。
+- `docs/task.md`：任务自主的设计。
+- `tests/fixtures/scenarios/`、`retrieval.json`、`eval.json`：对话、检索和评测接口的完整结果，用例逐条比对。
 - `tests/fixtures/ingest/`：入库的样本文件，`expected/` 是解析和分块的结果。样本由 `scripts/ingest_samples.py` 生成。
 - `tests/fixtures/*.dump`：测试库快照，`infra.sh restore` 还原。
 

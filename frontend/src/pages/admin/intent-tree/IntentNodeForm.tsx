@@ -33,7 +33,6 @@ const toForm = (node: IntentNodeTree | null, parent: IntentNodeTree | null) => (
   requireConfirm: node?.requireConfirm === 1,
   description: node?.description ?? "",
   examples: parseExamples(node?.examples).join("\n"),
-  topK: String(node?.topK ?? ""),
   sortOrder: String(node?.sortOrder ?? 0),
   enabled: node?.enabled !== 0,
   promptSnippet: node?.promptSnippet ?? ""
@@ -53,7 +52,6 @@ const validate = (form: FormValues): Errors => {
     errors.collectionNames = "TOPIC 节点请至少选择一个知识库";
   }
   if (form.kind === KIND.MCP && !form.mcpToolId.trim()) errors.mcpToolId = "MCP节点必须填写工具ID";
-  if (form.topK.trim() && !(isInteger(form.topK) && Number(form.topK) > 0)) errors.topK = "TopK 必须是大于 0 的整数";
   if (form.sortOrder.trim() && !isInteger(form.sortOrder)) errors.sortOrder = "排序必须是整数";
   return errors;
 };
@@ -68,7 +66,6 @@ const toPayload = (form: FormValues): IntentNodePayload => ({
   collectionNames: form.kind === KIND.KB ? form.collectionNames : [],
   mcpToolId: form.kind === KIND.MCP ? form.mcpToolId.trim() : "",
   requireConfirm: form.kind === KIND.MCP && form.requireConfirm ? 1 : 0,
-  topK: Number(form.topK),
   sortOrder: Number(form.sortOrder),
   enabled: form.enabled ? 1 : 0,
   promptSnippet: form.kind === KIND.MCP ? undefined : form.promptSnippet.trim()
@@ -175,7 +172,7 @@ export function IntentNodeForm({ node, parent = null, tree, knowledgeBases, onCa
       {form.kind === KIND.KB ? (
         <Field
           label={`知识库${form.level === TOPIC_LEVEL ? "（至少选择一个）" : "（可选）"}`}
-          hint="可选择多个知识库，检索时统一排序，节点 TopK 为总返回上限"
+          hint="可选择多个知识库"
           error={errors.collectionNames}
         >
           <KnowledgeBaseMultiSelect
@@ -234,16 +231,8 @@ export function IntentNodeForm({ node, parent = null, tree, knowledgeBases, onCa
         </Section>
       )}
 
-      <Section title="高级设置" open={Boolean(errors.topK || errors.sortOrder)}>
+      <Section title="高级设置" open={Boolean(errors.sortOrder)}>
         <div className="grid gap-4 md:grid-cols-2">
-          <Field label="节点 TopK（可选）" error={errors.topK}>
-            <Input
-              type="number"
-              value={form.topK}
-              onChange={(event) => patch({ topK: event.target.value })}
-              placeholder="留空则使用全局 TopK"
-            />
-          </Field>
           <Field label="排序" error={errors.sortOrder}>
             <Input type="number" value={form.sortOrder} onChange={(event) => patch({ sortOrder: event.target.value })} />
           </Field>

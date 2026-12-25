@@ -15,17 +15,11 @@ export interface SystemSettings {
       dimension: number;
     };
     features: {
-      queryRewrite: boolean;
       rerank: boolean;
     };
     search: {
       defaultTopK: number;
       recallBudget: number;
-      scope: {
-        minIntentScore: number;
-        confidenceThreshold: number;
-        supplementRatio: number;
-      };
       channels: {
         timeoutMs: number;
       };

@@ -27,8 +27,6 @@ import java.util.List;
  * @param retrievedContexts      分块正文，与 retrievedChunkIds 按下标对应
  * @param retrievedContextDocIds 每个分块的业务文档 ID，与 retrievedContexts 按下标对应，保留 null、不去重
  * @param hasKb                  是否检索到内容
- * @param subIntents             改写拆分出的子问题
- * @param intentLeafIds          每个子问题得分最高的意图节点，与 subIntents 同序，没有时为 null
  * @param latencyMs              检索耗时（毫秒）
  */
 public record EvalVO(
@@ -37,8 +35,6 @@ public record EvalVO(
         List<String> retrievedContexts,
         List<String> retrievedContextDocIds,
         boolean hasKb,
-        List<String> subIntents,
-        List<String> intentLeafIds,
         long latencyMs
 ) {
 }

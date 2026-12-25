@@ -53,13 +53,16 @@ def asks_something(message: ModelMessage) -> bool:
 
 
 # ---------------------------------------------------------------- 裁剪
-def trim_tool_results(messages: list[ModelMessage], evictable: frozenset[str]) -> list[ModelMessage]:
+def trim_tool_results(
+    messages: list[ModelMessage], evictable: frozenset[str], keep_in_turn: int | None = None
+) -> list[ModelMessage]:
     """把较早的检索结果换成占位文字，模型需要时可以重新检索。
 
     本轮提问之后的、还没拿全结果的、以及最近两次工具往返保持原样。
+    一轮里要走很多步时，本轮的也得清，keep_in_turn 是本轮最近几次工具往返不动。
     """
     calls = {p.tool_call_id: p for m in messages for p in m.parts if isinstance(p, ToolCallPart)}
-    protected = _protected_calls(messages)
+    protected = _protected_calls(messages, keep_in_turn)
 
     def trimmed(part: Any) -> Any:
         if not isinstance(part, ToolReturnPart) or part.tool_name not in evictable or part.tool_call_id in protected:
@@ -76,22 +79,45 @@ def trim_tool_results(messages: list[ModelMessage], evictable: frozenset[str]) -
     ]
 
 
-def _protected_calls(messages: Sequence[ModelMessage]) -> set[str]:
+def _protected_calls(messages: Sequence[ModelMessage], keep_in_turn: int | None) -> set[str]:
     returned = {p.tool_call_id for m in messages for p in m.parts if isinstance(p, ToolReturnPart)}
     turn_start = max((i for i, m in enumerate(messages) if asks_something(m)), default=-1)
     protected: set[str] = set()
-    kept = 0
+    kept = in_turn = 0
     for i in range(len(messages) - 1, -1, -1):
         message = messages[i]
         if not isinstance(message, ModelResponse) or not message.tool_calls:
             continue
         ids = {call.tool_call_id for call in message.tool_calls}
-        if i > turn_start or ids - returned:
+        if ids - returned:
             protected |= ids
+        elif i > turn_start:
+            in_turn += 1
+            if keep_in_turn is None or in_turn <= keep_in_turn:
+                protected |= ids
         elif kept < _KEEP_CYCLES:
             protected |= ids
             kept += 1
     return protected
+
+
+def fold_steps(messages: list[ModelMessage], foldable: frozenset[str], keep: int) -> tuple[list[ModelMessage], int]:
+    """把本轮较早的步骤连调用带结果一起去掉，最近 keep 步不动。返回 (剩下的消息, 去掉几步)。
+
+    只动全部是 foldable 工具的步骤：业务工具的结果别处没有，不能丢。
+    """
+    start = max((i for i, m in enumerate(messages) if asks_something(m)), default=-1)
+    steps = [
+        i for i in range(start + 1, len(messages) - 1)
+        if isinstance(messages[i], ModelResponse) and messages[i].tool_calls and isinstance(messages[i + 1], ModelRequest)
+    ]
+    dropped: set[int] = set()
+    for i in steps[:-keep]:
+        calls = messages[i].tool_calls
+        answered = {p.tool_call_id for p in messages[i + 1].parts if isinstance(p, ToolReturnPart)}
+        if all(call.tool_name in foldable and call.tool_call_id in answered for call in calls):
+            dropped |= {i, i + 1}
+    return [m for i, m in enumerate(messages) if i not in dropped], len(dropped) // 2
 
 
 def _placeholder(length: int, call: ToolCallPart | None) -> str:

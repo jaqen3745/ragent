@@ -77,12 +77,36 @@ class Trace(Section):
     environment: str | None = None
 
 
+class TaskSettings(Section):
+    """任务自主：工作记忆、证据核对和执行保护。步数上限用 max-iters。"""
+
+    # 关掉就是普通的工具循环，供对照
+    enabled: bool = True
+    # 一次运行的时限和 token 上限，到了就用已有的依据收尾
+    max_seconds: float = Field(default=600, gt=0)
+    max_tokens: int = Field(default=2_000_000, gt=0)
+    # 连续几步没有新进展就提醒，再到几步就强制收尾
+    stall_warn: int = Field(default=3, ge=1)
+    stall_stop: int = Field(default=8, ge=2)
+    # 收尾前另外请模型核对原话撑不撑得起结论
+    verify_claims: bool = True
+    # 列过计划的任务，写好的回答核对完再显示。默认边写边显示，写完再核对，有错在末尾更正
+    hold_answer: bool = False
+
+    @model_validator(mode="after")
+    def check(self):
+        if self.stall_warn >= self.stall_stop:
+            raise ValueError(f"agent.task 配置有误：stall-warn {self.stall_warn} 必须小于 stall-stop {self.stall_stop}")
+        return self
+
+
 class AgentSettings(Section):
     chat: ChatModel
     mcp: Mcp = Mcp()
     mall: MallSettings = MallSettings()
     max_iters: int = 10
-    max_retries: int = 1
+    max_retries: int = 3
+    task: TaskSettings = TaskSettings()
     sse_timeout_ms: int = 900_000
     memory: Memory = Memory()
     skill: Skill = Skill()
@@ -108,7 +132,6 @@ class Candidate(Section):
     enabled: bool = True
     priority: int = 100
     dimension: int | None = None
-    supports_json_schema: bool = False
 
 
 class Tier(Section):

@@ -53,8 +53,16 @@ agent:
     provider: deepseek
     model: deepseek-flash
     reasoning-effort: max
-  max-iters: 10
-  max-retries: 1
+  max-iters: 40
+  max-retries: 3  # 主模型一次请求最多试几次
+  task:  # 任务自主，由 agent-py 执行，说明见 agent-py/docs/task.md
+    enabled: true          # 关掉就是普通的工具循环
+    max-seconds: 600       # 一次运行最多多久，到了就用已有的依据收尾，要小于 sse-timeout-ms
+    max-tokens: 2000000    # 一次运行最多用多少 token
+    stall-warn: 3          # 连续几步没有新进展就提醒模型换方向
+    stall-stop: 8          # 再没有进展，到几步就强制收尾
+    verify-claims: true    # 收尾前另外请模型核对原话撑不撑得起结论
+    hold-answer: false     # 列过计划的任务，回答边写边显示，写完再核对，有错在末尾更正；true 核对完再显示，会晚几秒
   sse-timeout-ms: 900000
   max-concurrent-runs-per-user: 5
   max-concurrent-runs: 50  # 全部用户合计
@@ -62,7 +70,7 @@ agent:
     context-window-chars: 100000
     summary-enabled: true
     long-term-enabled: true
-    evictable-tools: [ search_knowledge ]
+    evictable-tools: [ search_knowledge, read_knowledge, browse_knowledge, related_knowledge ]
   trace:
     enabled: false
     capture-content: true
@@ -89,9 +97,6 @@ rag:
   default:
     dimension: 1536
 
-  query-rewrite:
-    enabled: true
-
   rerank:
     enabled: true
 
@@ -114,19 +119,15 @@ rag:
       lease-seconds: 120  # 服务崩溃后，任务最多隔这么久被重新领取
 
   search:
-    default-top-k: 10
+    default-top-k: 5              # 默认给几段，Agent 可以自己多要
     recall-budget: 20
-    scope:
-      min-intent-score: 0.4
-      confidence-threshold: 0.6
-      supplement-ratio: 0.25
     channels:
-      timeout-ms: 15000           # 单个子问题检索超时，超过按没有结果处理
+      timeout-ms: 15000           # 一次检索的超时，超过算没查成
     fusion:
       rerank-candidate-limit: 40  # 送入 Rerank 的候选池上限，<=0 不截断（经验值 40~100）
-    # 证据相关性闸门：检索只保证返回最像的 N 条，库里没答案时照样满额返回，这里补一道相关度下限
+    # 检索总会返回最像的几段，库里没答案时也一样，所以要有一道相关度下限
     evidence:
-      min-rerank-score: 0.2   # 整批最高精排分低于此值则整批丢弃，0=关闭；随 reranker 而变，换模型要重新评测
+      min-rerank-score: 0.2   # 最高精排分低于此值就告诉 Agent 没有足够相关的内容，0=关闭；随 reranker 而变，换模型要重新评测
     # 精排与回答上下文带文档名（原样取 doc_name）：同模板文档的续块正文没有产品名，靠它分辨片段属于哪篇；来源摘录与测评 contexts 保留原文，但进上下文的片段和排名会变，测评分数随之变化
     include-doc-name: true
 
@@ -205,7 +206,6 @@ ai:
       - id: qwen3.8
         provider: bailian
         model: qwen3.8-27b
-        supports-json-schema: true
       - id: gpt-6.1-sol
         provider: aihubmix
         model: gpt-6.1-sol

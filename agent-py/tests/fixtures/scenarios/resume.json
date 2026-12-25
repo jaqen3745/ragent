@@ -1,0 +1,382 @@
+{
+ "stop": {
+  "status": 200,
+  "contentType": "application/json",
+  "json": {
+   "code": "0",
+   "data": null,
+   "message": null,
+   "requestId": null,
+   "success": true
+  }
+ },
+ "chat": {
+  "status": 200,
+  "contentType": "text/event-stream",
+  "events": [
+   [
+    "meta",
+    {
+     "conversationId": "<id1>",
+     "taskId": "<id2>"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "plan_task",
+     "displayName": "列出计划",
+     "status": "pending",
+     "toolCallId": "call_0_0",
+     "callIndex": 0
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "plan_task",
+     "displayName": "列出计划",
+     "status": "running",
+     "toolCallId": "call_0_0",
+     "callIndex": 0,
+     "batchId": "<task>-0"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "plan_task",
+     "displayName": "列出计划",
+     "status": "done",
+     "toolCallId": "call_0_0",
+     "callIndex": 0,
+     "batchId": "<task>-0",
+     "result": "已记录：\n- 新增子目标 S1：保修多久",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "cancel",
+    {
+     "messageId": "<id3>",
+     "title": "查一下保修政策，分几步来",
+     "durationMs": "<ms>",
+     "messageStatus": "INTERRUPTED"
+    }
+   ],
+   [
+    "done",
+    "[DONE]"
+   ]
+  ]
+ },
+ "after": {
+  "status": 200,
+  "contentType": "text/event-stream",
+  "events": [
+   [
+    "meta",
+    {
+     "conversationId": "<id1>",
+     "taskId": "<id4>"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "plan_task",
+     "displayName": "列出计划",
+     "status": "pending",
+     "toolCallId": "call_0_0",
+     "callIndex": 0
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "plan_task",
+     "displayName": "列出计划",
+     "status": "running",
+     "toolCallId": "call_0_0",
+     "callIndex": 0,
+     "batchId": "<task>-0"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "plan_task",
+     "displayName": "列出计划",
+     "status": "done",
+     "toolCallId": "call_0_0",
+     "callIndex": 0,
+     "batchId": "<task>-0",
+     "result": "已记录：\n- 子目标 S1：进行中 → 放弃",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "接着做完了。"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "finish",
+    {
+     "messageId": "<id5>",
+     "title": "查一下保修政策，分几步来",
+     "durationMs": "<ms>",
+     "messageStatus": "NORMAL"
+    }
+   ],
+   [
+    "done",
+    "[DONE]"
+   ]
+  ]
+ },
+ "messages": [
+  {
+   "id": "<id6>",
+   "role": "user",
+   "content": "查一下保修政策，分几步来",
+   "blocks": null,
+   "messageStatus": "NORMAL",
+   "durationMs": null,
+   "createTime": "0000-00-00T00:00:00.000Z"
+  },
+  {
+   "id": "<id3>",
+   "role": "assistant",
+   "content": "",
+   "blocks": [
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "plan_task",
+     "displayName": "列出计划",
+     "status": "done",
+     "result": "已记录：\n- 新增子目标 S1：保修多久",
+     "toolCallId": "call_0_0",
+     "batchId": "<task>-0",
+     "callIndex": 0,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   "messageStatus": "INTERRUPTED",
+   "durationMs": "<ms>",
+   "createTime": "0000-00-00T00:00:00.000Z"
+  },
+  {
+   "id": "<id7>",
+   "role": "user",
+   "content": "继续刚才的",
+   "blocks": null,
+   "messageStatus": "NORMAL",
+   "durationMs": null,
+   "createTime": "0000-00-00T00:00:00.000Z"
+  },
+  {
+   "id": "<id5>",
+   "role": "assistant",
+   "content": "接着做完了。",
+   "blocks": [
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "plan_task",
+     "displayName": "列出计划",
+     "status": "done",
+     "result": "已记录：\n- 子目标 S1：进行中 → 放弃",
+     "toolCallId": "call_0_0",
+     "batchId": "<task>-0",
+     "callIndex": 0,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想先想一想先想一想先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "text": "接着做完了。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   "messageStatus": "NORMAL",
+   "durationMs": "<ms>",
+   "createTime": "0000-00-00T00:00:00.000Z"
+  }
+ ]
+}

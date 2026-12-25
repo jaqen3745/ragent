@@ -229,7 +229,6 @@ CREATE TABLE t_intent_node (
     description           VARCHAR(512),
     examples              TEXT,
     collection_names      JSONB        NOT NULL DEFAULT '[]'::jsonb,
-    top_k                 INTEGER,
     mcp_tool_id           VARCHAR(128),
     require_confirm       SMALLINT     NOT NULL DEFAULT 0,
     kind                  SMALLINT     NOT NULL DEFAULT 0,
@@ -356,6 +355,52 @@ CREATE TABLE t_agent_state (
     PRIMARY KEY (user_id, session_id)
 );
 COMMENT ON TABLE t_agent_state IS '会话上下文，由 agent-py 读写';
+
+-- 任务记录：一个提问一行，只有 agent-py 读写
+CREATE TABLE t_agent_task (
+    question_message_id VARCHAR(20) NOT NULL PRIMARY KEY,
+    user_id             VARCHAR(20) NOT NULL,
+    conversation_id     VARCHAR(20) NOT NULL,
+    goal                TEXT        NOT NULL,
+    outcome             VARCHAR(16),
+    stopped_by          VARCHAR(16),
+    record              JSONB       NOT NULL,
+    create_time         TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time         TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_agent_task_conv ON t_agent_task (conversation_id, user_id);
+COMMENT ON TABLE t_agent_task IS 'Agent 任务记录表';
+COMMENT ON COLUMN t_agent_task.question_message_id IS '提问的消息 ID';
+COMMENT ON COLUMN t_agent_task.goal IS '用户目标原话';
+COMMENT ON COLUMN t_agent_task.outcome IS '完成情况：answered/partial/uncertain/conflicting/insufficient/unanswerable，没跑完为空';
+COMMENT ON COLUMN t_agent_task.stopped_by IS '被执行保护叫停的原因：steps/time/tokens/stall';
+COMMENT ON COLUMN t_agent_task.record IS '计划、行动、认知变化、结论和依据';
+
+-- trace 模式存下的完整链路，排查问题用，只留 7 天
+CREATE TABLE t_agent_trace (
+    task_id             VARCHAR(20) NOT NULL PRIMARY KEY,
+    trace_id            VARCHAR(32) NOT NULL,
+    user_id             VARCHAR(20) NOT NULL,
+    conversation_id     VARCHAR(20) NOT NULL,
+    question_message_id VARCHAR(20) NOT NULL,
+    kind                VARCHAR(16) NOT NULL,
+    question            TEXT,
+    outcome             VARCHAR(16),
+    model               VARCHAR(128),
+    fingerprint         VARCHAR(16),
+    issues              JSONB       NOT NULL,
+    spans               JSONB       NOT NULL,
+    duration_ms         BIGINT      NOT NULL,
+    create_time         TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_agent_trace_time ON t_agent_trace (create_time);
+CREATE INDEX idx_agent_trace_conv ON t_agent_trace (conversation_id);
+CREATE INDEX idx_agent_trace_question ON t_agent_trace (question_message_id);
+COMMENT ON TABLE t_agent_trace IS 'Agent 运行链路表（trace 模式）';
+COMMENT ON COLUMN t_agent_trace.kind IS 'ask 提问 / confirm_resume 确认后续跑';
+COMMENT ON COLUMN t_agent_trace.fingerprint IS '提示词和工具清单的指纹';
+COMMENT ON COLUMN t_agent_trace.issues IS '自动发现的问题';
+COMMENT ON COLUMN t_agent_trace.spans IS '每一步的输入、输出、耗时和错误';
 
 CREATE TABLE t_agent_context_compaction (
     id                   VARCHAR(20) NOT NULL PRIMARY KEY,
@@ -551,7 +596,6 @@ COMMENT ON COLUMN t_intent_node.parent_code IS '父节点标识';
 COMMENT ON COLUMN t_intent_node.description IS '语义描述';
 COMMENT ON COLUMN t_intent_node.examples IS '示例问题';
 COMMENT ON COLUMN t_intent_node.collection_names IS '知识库Collection集合';
-COMMENT ON COLUMN t_intent_node.top_k IS '知识库检索TopK';
 COMMENT ON COLUMN t_intent_node.mcp_tool_id IS 'MCP工具ID';
 COMMENT ON COLUMN t_intent_node.require_confirm IS '执行前是否需要用户确认 1：需要 0：不需要';
 COMMENT ON COLUMN t_intent_node.kind IS '类型 0：知识库 1：系统交互 2：MCP 工具';

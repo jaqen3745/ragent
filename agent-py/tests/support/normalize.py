@@ -54,7 +54,7 @@ class Normalizer:
 
 
 def _repeats(item: Any, previous: Any) -> bool:
-    return item == previous and item[0] == "message" and item[1].get("delta") == "<长回答>"
+    return item == previous and not isinstance(item, dict) and item[0] == "message" and item[1].get("delta") == "<长回答>"
 
 
 def normalize(node: Any) -> Any:

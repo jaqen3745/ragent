@@ -1,8 +1,11 @@
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+from pydantic_ai.messages import ModelMessage
+
 from ragent_agent.chat.facts import RunFacts
+from ragent_agent.task.run import TaskRun
 
 
 @dataclass
@@ -19,3 +22,7 @@ class RunDeps:
     locked: frozenset[str] = frozenset()
     # 该用户的长期记忆，None 表示还没读
     memories: list[str] | None = None
+    # 任务的工作记忆和执行保护，None 表示按普通的工具循环跑
+    task: TaskRun | None = None
+    # 存下到目前为止的进度，None 表示不用存
+    checkpoint: Callable[[list[ModelMessage]], Awaitable[None]] | None = None
