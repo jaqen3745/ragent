@@ -8,7 +8,6 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
 
 import httpx
 from pydantic_ai.models.openai import OpenAIChatModel
@@ -67,10 +66,10 @@ def install(services: Services, model: OpenAIChatModel) -> None:
             raise ModelCallError("评测故意制造的故障")
         return await embed(text, model_id)
 
-    async def flaky_refine(question: str, chunks: list[Chunk], *args: Any) -> list[Chunk]:
+    async def flaky_refine(question: str, chunks: list[Chunk], limit: int) -> list[Chunk]:
         if (plan := _hit(Fault.BLIND)) and plan.next() <= 2:
             return []
-        found = await refine(question, chunks, *args)
+        found = await refine(question, chunks, limit)
         if (plan := _hit(Fault.MISLED)) and plan.next() == 1:
             return [chunk for chunk in found if chunk.doc_name not in plan.documents]
         return found

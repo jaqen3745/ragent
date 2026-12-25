@@ -119,7 +119,7 @@ SCENARIOS: dict[str, Scenario] = {
     # 换着词找同一样不存在的东西，一直没有新内容
     "stall": Scenario(
         "一直找一样资料里没有的东西",
-        tuple(Reply(calls=(Call("search_knowledge", {"query": f"zzqx{i}", "mode": "keyword"}),)) for i in range(1, 9))
+        tuple(Reply(calls=(Call("search_knowledge", {"keywords": [f"zzqx{i}"]}),)) for i in range(1, 9))
         + (Reply(("没有", "找到。")),),
     ),
     # 记下计划后停止，再接着做

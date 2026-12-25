@@ -1,5 +1,6 @@
 """执行保护，以及模型用的那组工具。知识库是假的。"""
 
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -7,8 +8,7 @@ from pydantic_ai.exceptions import ToolFailed
 
 from ragent_agent.config import TaskSettings
 from ragent_agent.knowledge.repository import Base, Document
-from ragent_agent.knowledge.space import Outline, Range, fuse, sections_of
-from ragent_agent.retrieval.facade import Found
+from ragent_agent.knowledge.space import Found, Outline, Range, SearchFailed, fuse, sections_of
 from ragent_agent.retrieval.types import Chunk
 from ragent_agent.task.render import render_task
 from ragent_agent.task.run import TaskRun
@@ -16,7 +16,7 @@ from ragent_agent.task.state import Outcome, Standing, Workspace
 from ragent_agent.task.tools import TaskTools
 from ragent_agent.task.verify import ClaimVerifier
 
-DOCUMENT = Document("doc-1", "人事制度.md", "集团知识库", 3)
+DOCUMENT = Document("doc-1", "人事制度.md", "集团知识库", 3, date(2026, 3, 1))
 TEXTS = ["# 年假\n每年 10 天。", "## 例外\n试用期没有年假。", "附则。"]
 
 
@@ -28,11 +28,13 @@ def passages(start: int = 0, count: int = 3) -> list[Chunk]:
 class Space:
     """记下每次实际执行的查询。"""
 
-    def __init__(self):
+    def __init__(self, found: Found | None = None):
         self.calls: list[tuple] = []
+        self.found = found or Found(tuple(passages(0, 1)))
+        self.others: list[Document] = []
 
     async def bases(self):
-        return [Base("集团知识库", "kb", 1)]
+        return [Base("集团知识库", "kb", 1, ("人事（考勤和请假）",))]
 
     async def documents(self, collections=None, name=None, *, limit=50, offset=0):
         return ([DOCUMENT], 1) if not name or name in DOCUMENT.name else ([], 0)
@@ -47,26 +49,17 @@ class Space:
         self.calls.append(("read", start, count))
         return passages(start, count)
 
-    async def search(self, query, within):
-        self.calls.append(("direct", query, within))
-        return passages(0, 1)
+    async def search(self, query, keywords, within, limit):
+        self.calls.append((query, keywords, within, limit))
+        if isinstance(self.found, Exception):
+            raise self.found
+        return self.found
 
-    async def search_words(self, query, within):
-        self.calls.append(("keyword", query, within))
-        return []
+    async def mentioned(self, chunks):
+        return self.others
 
     async def related(self, chunk_id):
         return []
-
-
-class Search:
-    def __init__(self, found: Found | None = None):
-        self.found = found or Found(tuple(passages(0, 1)))
-        self.calls = 0
-
-    async def find(self, query):
-        self.calls += 1
-        return self.found
 
 
 def new_run(*, max_steps: int = 40, verifier=None, timeout: float = 900, **settings) -> TaskRun:
@@ -78,9 +71,9 @@ def new_run(*, max_steps: int = 40, verifier=None, timeout: float = 900, **setti
 
 
 class Kit:
-    def __init__(self, run: TaskRun | None = None, search: Search | None = None):
-        self.run, self.space, self.knowledge = run or new_run(), Space(), search or Search()
-        self.tools = TaskTools(self.space, self.knowledge)
+    def __init__(self, run: TaskRun | None = None, found: Found | None = None):
+        self.run, self.space = run or new_run(), Space(found)
+        self.tools = TaskTools(self.space)
         self.ctx = SimpleNamespace(deps=SimpleNamespace(task=self.run))
 
     async def __call__(self, tool: str, /, **args) -> str:
@@ -134,24 +127,56 @@ async def test_same_search_runs_once():
     assert "[E1] 第 1 段" in first and '<document id="D1">' in first
     again = await kit("search", query="年假  天数")
     assert "完全一样" in again and "E1" in again
-    assert kit.knowledge.calls == 1
-    # 换一种找法不算重复
-    assert "没有找到" in await kit("search", query="年假 天数", mode="keyword")
+    assert len(kit.space.calls) == 1
+    # 多给了关键词就不算重复
+    assert "没有新内容" in await kit("search", query="年假 天数", keywords=["年假"])
     assert [move.status for move in kit.run.state.moves] == ["done", "repeated", "done"]
 
 
-async def test_scope_turns_the_whole_question_search_into_a_direct_one():
+async def test_search_passes_on_what_the_agent_asked_for():
     kit = Kit()
-    await kit("search", query="年假", knowledge_bases=["集团知识库"])
+    await kit("search", query="年假", knowledge_bases=["集团知识库"], limit=99)
     await kit("browse")
-    await kit("search", query="年假", documents="D1")
+    await kit("search", keywords=["年假", " "], documents="D1")
     assert kit.space.calls == [
-        ("direct", "年假", Range(collections=("kb",))), ("direct", "年假", Range(doc_ids=("doc-1",))),
+        ("年假", [], Range(collections=("kb",)), 20), ("", ["年假"], Range(doc_ids=("doc-1",)), None),
     ]
     with pytest.raises(ToolFailed, match="没有叫“外星”的知识库，现有：集团知识库"):
         await kit("search", query="年假", knowledge_bases=["外星"])
     with pytest.raises(ToolFailed, match="没有编号为 D9 的文档"):
         await kit("search", query="年假", documents=["D9"])
+    with pytest.raises(ToolFailed, match="至少给一个"):
+        await kit("search", query=" ")
+
+
+async def test_failed_weak_and_empty_searches_read_differently():
+    kit = Kit(found=SearchFailed())
+    with pytest.raises(ToolFailed, match="不代表没有资料"):
+        await kit("search", query="年假")
+    # 没查成的可以原样重试
+    kit.space.found = Found(nearest=tuple(passages(1, 1)))
+    text = await kit("search", query="年假")
+    assert "没有足够相关的内容。最接近的是D1《人事制度.md》" in text and "试用期" not in text
+    kit.space.found = Found()
+    assert (await kit("search", query="别的")).startswith("没有找到")
+    # 都不算有收获，也没有登记来源
+    assert [(m.status, m.fresh) for m in kit.run.state.moves] == [("failed", 0), ("done", 0), ("done", 0)]
+    assert kit.run.ledger.sources == {}
+
+
+async def test_incomplete_search_may_run_again():
+    kit = Kit(found=Found(tuple(passages(0, 1)), complete=False))
+    assert "结果可能不全" in await kit("search", query="年假")
+    assert "没有再执行" not in await kit("search", query="年假")
+
+
+async def test_documents_named_in_the_text_can_be_opened_at_once():
+    kit = Kit()
+    kit.space.others = [Document("doc-2", "考勤办法.md", "集团知识库", 5)]
+    text = await kit("search", query="年假")
+    assert '<document id="D1">' in text and "原文提到的其他资料，可以直接读：D2《考勤办法.md》" in text
+    await kit("read", document="D2")
+    assert kit.run.ledger.documents["D2"] == "doc-2"
 
 
 async def test_reading_goes_around_a_passage_and_may_repeat():
@@ -161,12 +186,14 @@ async def test_reading_goes_around_a_passage_and_may_repeat():
     assert "试用期没有年假" in text and "全文共 3 段，这里到第 2 段，后面还有，接着读用 start=3" in text
     assert "没有新内容" in await kit("read", passage="E1", count=2)
     assert "只有 3 段" in await kit("read", document="D1", start=9)
-    assert len(kit.space.calls) == 3
+    assert len(kit.space.calls) == 4
 
 
 async def test_browsing_shows_documents_then_sections():
     kit = Kit()
-    assert "- D1《人事制度.md》，集团知识库，3 段" in await kit("browse")
+    text = await kit("browse")
+    assert "- 集团知识库，1 份文档。内容：人事（考勤和请假）" in text
+    assert "- D1《人事制度.md》，集团知识库，3 段，入库更新于 2026-03-01" in text
     outline = await kit("browse", document="D1")
     assert "- 年假（第 1 段）\n  - 例外（第 2 段）" in outline
     assert "没有符合条件的文档" in await kit("browse", name="不存在")
@@ -175,14 +202,11 @@ async def test_browsing_shows_documents_then_sections():
 async def test_failures_hide_details_and_can_be_retried():
     kit = Kit()
 
-    async def broken(query):
-        raise RuntimeError("password=secret")
-
-    works, kit.knowledge.find = kit.knowledge.find, broken
+    works, kit.space.found = kit.space.found, RuntimeError("password=secret")
     with pytest.raises(ToolFailed) as failed:
         await kit("search", query="年假")
     assert "secret" not in str(failed.value)
-    kit.knowledge.find = works
+    kit.space.found = works
     assert "[E1]" in await kit("search", query="年假")
 
 
@@ -264,7 +288,7 @@ async def test_model_always_sees_goal_evidence_and_warnings():
     kit.run.enter_step(4, 0)
     text = render_task(kit.run)
     for part in ("目标（用户原话）：年假有几天", "- S3 [进行中，要等 S2] 汇总", "- C1 [有依据] 10 天（依据 E1）",
-                 "整题检索", "最近 2 步没有新内容"):
+                 "按意思检索", "最近 2 步没有新内容"):
         assert part in text
 
 

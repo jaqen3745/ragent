@@ -13,8 +13,8 @@ from pydantic_ai import RunContext
 from pydantic_ai.exceptions import ToolFailed
 
 from ragent_agent.agent.deps import RunDeps
-from ragent_agent.knowledge.space import READ_MAX, KnowledgeSpace, Range
-from ragent_agent.retrieval.facade import KnowledgeSearch
+from ragent_agent.knowledge.repository import Document
+from ragent_agent.knowledge.space import READ_MAX, Found, KnowledgeSpace, Range, SearchFailed
 from ragent_agent.retrieval.render import render_evidence
 from ragent_agent.retrieval.types import Chunk
 from ragent_agent.task.review import MEANING
@@ -31,7 +31,13 @@ UPDATE = "update_task"
 FINISH = "finish_task"
 
 _FAILED = "知识库暂时访问不了，请稍后重试"
-_NOT_FOUND = "没有找到。没查到不等于没有：可以换资料里可能用的说法、改用关键词查找、看目录，或扩大范围再试。"
+_NOT_SEARCHED = "这次没查成，是系统的问题，不代表没有资料。原样再查一次"
+_INCOMPLETE = "（有一路查找没成功，结果可能不全，可以原样再查一次）"
+_TRY_OTHERS = "没查到不等于没有：换资料里可能用的说法、换关键词、看目录，或扩大范围再试。"
+_NOT_FOUND = f"没有找到。{_TRY_OTHERS}"
+SEARCH_MAX = 20
+# 检索的几种找法，展示行动记录时用
+BY_MEANING, BY_WORDS, BY_BOTH = "search_knowledge:meaning", "search_knowledge:words", "search_knowledge:both"
 _READ_DEFAULT = 5
 _LIST_ALL = 50
 _PAGE = 50
@@ -59,12 +65,13 @@ class _Seen:
     text: str = ""
     # 没有原文但也算有收获
     useful: bool = False
+    # 没查全的，允许原样再来一次
+    complete: bool = True
 
 
 class TaskTools:
-    def __init__(self, space: KnowledgeSpace, search: KnowledgeSearch, *, include_doc_name: bool = True):
+    def __init__(self, space: KnowledgeSpace, *, include_doc_name: bool = True):
         self._space = space
-        self._search = search
         self._include_doc_name = include_doc_name
 
     def build(self, search_description: str) -> list[TaskTool]:
@@ -80,29 +87,31 @@ class TaskTools:
 
     # ---------------------------------------------------------------- 知识空间
     async def search(self, ctx: RunContext[RunDeps], **args: Any) -> str:
-        run, query = _run(ctx), _required(args, "query")
+        run, query, keywords = _run(ctx), str(args.get("query") or "").strip(), _names(args, "keywords")
+        if not query and not keywords:
+            raise ToolFailed("query 和 keywords 至少给一个")
         within = await self._range(run, _names(args, "knowledge_bases"), _names(args, "documents"))
-        scoped = within != Range()
-        mode = args.get("mode") or "auto"
-        if mode not in ("auto", "direct", "keyword"):
-            raise ToolFailed("mode 只能是 auto、direct、keyword")
-        if mode == "auto" and scoped:
-            # 整题检索自己定范围，指定了范围就按原话查
-            mode = "direct"
+        limit = min(_number(args, "limit", 0), SEARCH_MAX) or None
 
         async def look() -> _Seen:
-            if mode == "keyword":
-                return _Seen(await self._space.search_words(query, within))
-            if mode == "direct":
-                return _Seen(await self._space.search(query, within))
-            found = await self._search.find(query)
-            if found.guidance:
-                return _Seen(text=f"{found.guidance}\n\n（上面是给用户的选择题。目标本身已经说清楚是哪个时不用问，"
-                                  "用 knowledge_bases 或 documents 限定范围再查。）", useful=True)
-            return _Seen(found.chunks, found.rules)
+            try:
+                found = await self._space.search(query, keywords, within, limit)
+            except SearchFailed:
+                raise ToolFailed(_NOT_SEARCHED) from None
+            if not found.chunks:
+                return _Seen(text=self._nothing(run, found))
+            text = "" if found.complete else _INCOMPLETE
+            return _Seen(found.chunks, found.rules, text=text, complete=found.complete)
 
-        given = {"query": query, "knowledge_bases": args.get("knowledge_bases"), "documents": args.get("documents")}
-        return await self._act(run, SEARCH, f"{SEARCH}:{mode}", given, look)
+        way = BY_BOTH if query and keywords else BY_MEANING if query else BY_WORDS
+        given = {"query": query, "keywords": keywords, "knowledge_bases": args.get("knowledge_bases"),
+                 "documents": args.get("documents"), "limit": limit}
+        return await self._act(run, SEARCH, way, given, look)
+
+    @staticmethod
+    def _nothing(run: TaskRun, found: Found) -> str:
+        names = dict.fromkeys(f"{run.ledger.label_document(c.doc_id)}《{c.doc_name}》" for c in found.nearest if c.doc_id)
+        return f"没有足够相关的内容。最接近的是{'、'.join(names)}，但多半答不了这个问题。{_TRY_OTHERS}" if names else _NOT_FOUND
 
     async def read(self, ctx: RunContext[RunDeps], **args: Any) -> str:
         run = _run(ctx)
@@ -173,6 +182,8 @@ class TaskTools:
             raise ToolFailed(_FAILED) from e
         labels, fresh = run.ledger.add_passages(seen.chunks)
         run.close(move, "done", list(labels.values()), len(fresh) or int(seen.useful))
+        if not seen.complete:
+            move.signature = ""
         if not seen.chunks:
             return seen.text or _NOT_FOUND
         documents = {c.doc_id: run.ledger.label_document(c.doc_id) for c in seen.chunks if c.doc_id}
@@ -181,14 +192,25 @@ class TaskTools:
         notes = [seen.text] if seen.text else []
         if again := [label for label in labels.values() if label not in fresh]:
             notes.append(f"（其中 {'、'.join(again)} 之前已经看过）" if fresh else "（这些之前都已经看过，没有新内容）")
+        if mentioned := await self._mentioned(run, seen.chunks):
+            notes.append(f"（原文提到的其他资料，可以直接读：{'、'.join(mentioned)}）")
         return "\n".join([text, *notes])
+
+    async def _mentioned(self, run: TaskRun, chunks: Sequence[Chunk]) -> list[str]:
+        """只是个方便，查不出来就不提。"""
+        try:
+            documents = await self._space.mentioned(chunks)
+        except Exception:
+            log.exception("查找原文提到的文档失败")
+            return []
+        return [f"{run.ledger.label_document(d.id)}《{d.name}》" for d in documents]
 
     async def _outline(self, run: TaskRun, doc_id: str) -> _Seen:
         outline = await self._space.outline(doc_id)
         if outline is None:
             raise ToolFailed("这份文档已经删除或停用")
         document = outline.document
-        lines = [f"{run.ledger.label_document(doc_id)}《{document.name}》，属于知识库“{document.base}”，共 {document.passages} 段："]
+        lines = [f"{run.ledger.label_document(doc_id)}《{document.name}》，属于知识库“{document.base}”，共 {document.passages} 段，{_updated(document)}："]
         lines += [f"{'  ' * (s.level - 1)}- {s.title}（第 {s.index + 1} 段）" for s in outline.sections[:_SECTIONS_MAX]]
         if outline.truncated or len(outline.sections) > _SECTIONS_MAX:
             lines.append("（文档很长，后面的没有列出，可以限定在这份文档里检索）")
@@ -198,7 +220,8 @@ class TaskTools:
         bases = await self._space.bases()
         lines = []
         if not base and not name:
-            lines = ["知识库：", *(f"- {b.name}，{b.documents} 份文档" for b in bases)]
+            lines = ["知识库：", *(f"- {b.name}，{b.documents} 份文档" + (f"。内容：{'、'.join(b.topics)}" if b.topics else "")
+                                for b in bases)]
             if sum(b.documents for b in bases) > _LIST_ALL:
                 lines.append("（文档较多，用 knowledge_base 或 name 查看具体有哪些）")
                 return _Seen(text="\n".join(lines), useful=True)
@@ -207,7 +230,7 @@ class TaskTools:
         if not documents:
             return _Seen(text="\n".join([*lines, "没有符合条件的文档"]))
         lines.append(f"文档，共 {total} 份：")
-        lines += [f"- {run.ledger.label_document(d.id)}《{d.name}》，{d.base}，{d.passages} 段" for d in documents]
+        lines += [f"- {run.ledger.label_document(d.id)}《{d.name}》，{d.base}，{d.passages} 段，{_updated(d)}" for d in documents]
         if page * _PAGE < total:
             lines.append(f"（还有更多，用 page={page + 1} 看下一页）")
         return _Seen(text="\n".join(lines), useful=True)
@@ -292,6 +315,10 @@ def _document(run: TaskRun, label: str) -> str:
     return doc_id
 
 
+def _updated(document: Document) -> str:
+    return f"入库更新于 {document.updated}"
+
+
 def _collections(bases: Sequence[Any], names: Sequence[str]) -> list[str]:
     known = {base.name: base.collection for base in bases}
     if missing := [name for name in names if name not in known]:
@@ -325,18 +352,19 @@ def _list(items: dict[str, Any], description: str) -> dict[str, Any]:
     return {"type": "array", "items": items, "description": description}
 
 
-_SEARCH_MORE = """三种找法：
-- auto（默认）：系统先改写、拆分、判断属于哪类资料再查，适合第一次整题检索
-- direct：按你写的 query 原样查，可以用 knowledge_bases、documents 限定范围，适合追查具体问题
-- keyword：只找正文里真的出现这些词的段落，词之间用空格隔开，适合编号、人名、专有名词，或语义检索找不到时
-返回的每段原文前面有来源编号，如 [E3]，每份文档有文档编号，如 D2。记结论、写回答时用来源编号，继续阅读时用文档编号。
+_SEARCH_MORE = """系统按你写的原样查，不改写也不拆分：
+- query 按意思找，写成完整的问题或陈述；keywords 找正文里真的出现这些词的段落，填人名、地名、编号、专有名词这类。两个一起给通常最准
+- 一次只查一件事。互不依赖的几件事，分成几次同时发起；依赖前一次结果的，等看到结果再查
+- 除了查规定本身，也用当事的人名、地名、对象名查一下，看有没有专门针对它的通知或例外
+返回的每段原文前面有来源编号，如 [E3]；每份文档有文档编号，如 D2，updated 是它入库更新的日期，不是制度生效的日期。记结论、写回答时用来源编号，继续阅读时用文档编号。
 命中只说明相关，不说明正确，也不说明完整。片段不够判断时，用 read_knowledge 读前后文。"""
 _SEARCH_SCHEMA = _object({
-    "query": _text("完整独立的问题。mode 为 keyword 时填关键词，用空格隔开"),
-    "mode": _text("找法，默认 auto", enum=["auto", "direct", "keyword"]),
+    "query": _text("要查的一件事，写完整，不用代词"),
+    "keywords": _list({"type": "string"}, "正文里应该出现的词，1 到 5 个，越短越容易对上"),
     "knowledge_bases": _list({"type": "string"}, "只在这些知识库里找，填知识库名称"),
     "documents": _list({"type": "string"}, "只在这些文档里找，填文档编号，如 D2"),
-}, "query")
+    "limit": {"type": "integer", "minimum": 1, "maximum": SEARCH_MAX, "description": "要几段，默认 5。要比较很多份资料时再调大"},
+})
 
 _READ_TEXT = """按原文顺序阅读一份文档里连续的几段。用在：片段被截断、条件或例外可能在前后文里、要通读某一节、要重新看清掉了的原文。
 给 passage 就读它前后的内容；给 document 就从 start 段开始读。"""

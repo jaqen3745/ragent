@@ -204,11 +204,11 @@ def test_unfinished_or_shaken_work_cannot_be_called_done(ledger):
 
 
 @pytest.mark.parametrize("outcome", [Outcome.INSUFFICIENT, Outcome.UNANSWERABLE])
-def test_absence_needs_more_than_one_way_of_looking(ledger, outcome):
+def test_absence_needs_more_than_one_lookup(ledger, outcome):
     state = described(ledger, "nothing")
-    move = {"step": 1, "tool": "t", "args": "", "signature": "", "status": "done"}
-    state.moves = [TaskState.model_validate({"goal": "", "moves": [move | {"way": way}]}).moves[0] for way in ("a", "a")]
-    assert any("只试过一种" in problem for problem in review(state, outcome))
+    move = {"step": 1, "tool": "t", "way": "a", "args": "", "signature": "", "status": "done"}
+    state.moves = [TaskState.model_validate({"goal": "", "moves": [move]}).moves[0] for _ in range(2)]
+    assert any("只查过一次" in problem for problem in review(state, outcome))
     state.moves[1].way = "b"
     assert review(state, outcome) == []
 

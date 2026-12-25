@@ -28,7 +28,7 @@ from ragent_agent.memory.judge import MemoryJudge
 from ragent_agent.memory.limits import MemoryLimits
 from ragent_agent.memory.repository import MemoryRepository
 from ragent_agent.memory.service import MemoryService
-from ragent_agent.retrieval.facade import KnowledgeSearch
+from ragent_agent.retrieval.engine import RetrievalEngine
 from ragent_agent.retrieval.plain_rag import PlainRag
 from ragent_agent.retrieval.repository import RetrievalRepository
 from ragent_agent.retrieval.settings import RetrievalSettings
@@ -50,7 +50,6 @@ class Services:
     redis: Redis
     chat: ChatService
     factory: AgentFactory
-    search: KnowledgeSearch
     tasks: TaskManager
     router: ModelRouter
     space: KnowledgeSpace
@@ -83,16 +82,16 @@ async def open_services(settings: Settings):
         memory = MemoryService(
             MemoryRepository(pool, ids), MemoryJudge(pool, plain, limits.memory_max), redis, ids, limits
         )
-        search = KnowledgeSearch(repository, router, retrieval, tracing)
-        space = KnowledgeSpace(KnowledgeRepository(pool), repository, search.engine, router, retrieval, tracing)
+        engine = RetrievalEngine(repository, router, retrieval, tracing)
+        space = KnowledgeSpace(KnowledgeRepository(pool), repository, engine, router, retrieval, tracing)
         records = TaskStore(pool)
         factory = AgentFactory(
             pool=pool, model=model, memory=memory, compactor=Compactor(pool, ids, plain, limits), settings=settings.agent, repository=repository,
-            search=search, tools=BusinessTools(tools, http, mall, McpServers(settings.agent.mcp.servers)),
-            task_tools=TaskTools(space, search, include_doc_name=retrieval.include_doc_name),
+            space=space, tools=BusinessTools(tools, http, mall, McpServers(settings.agent.mcp.servers)),
+            task_tools=TaskTools(space, include_doc_name=retrieval.include_doc_name),
             verifier=ClaimVerifier(router), tracing=tracing,
         )
-        explorer = Explorer(factory, PlainRag(search, model, settings.agent,
+        explorer = Explorer(factory, PlainRag(space, model, settings.agent,
                                               include_doc_name=retrieval.include_doc_name, tracing=tracing), ids, tracing)
         chat = ChatService(
             pool=pool, ids=ids, store=store, tasks=tasks, factory=factory, memory=memory, records=records,
@@ -105,7 +104,7 @@ async def open_services(settings: Settings):
         log.info("Agent 服务就绪, 模型: %s, 工具: %s 个, 机器号: %s-%s", settings.agent.chat.model, len(tools),
                  ids.datacenter_id, ids.worker_id)
         try:
-            yield Services(settings, pool, redis, chat, factory, search, tasks, router, space, explorer, records)
+            yield Services(settings, pool, redis, chat, factory, tasks, router, space, explorer, records)
         finally:
             await chat.drain()
             await tasks.close()

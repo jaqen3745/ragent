@@ -3,13 +3,14 @@
 上下文再长、旧的检索结果被清掉，目标、约束、结论和依据的编号都还在眼前。
 """
 
+from ragent_agent.clock import now_local
 from ragent_agent.task.run import TaskRun
 from ragent_agent.task.state import FALLEN, STATUS, Claim, Move, Standing, TaskState
 
 _RECENT_MOVES = 8
 _FALLEN_TEXT_MAX = 60
 _WAY_NAMES = {
-    "search_knowledge:auto": "整题检索", "search_knowledge:direct": "按原话检索", "search_knowledge:keyword": "关键词查找",
+    "search_knowledge:meaning": "按意思检索", "search_knowledge:words": "按词检索", "search_knowledge:both": "检索",
     "read_knowledge": "阅读", "browse_knowledge": "看目录", "related_knowledge": "找关联",
 }
 _MOVE_STATUS = {"running": "执行中", "failed": "失败", "repeated": "重复，没有执行"}
@@ -17,7 +18,7 @@ _MOVE_STATUS = {"running": "执行中", "failed": "失败", "repeated": "重复�
 
 def render_task(run: TaskRun) -> str:
     state = run.state
-    lines = ["<task_state>", "（系统维护的任务进展，不是用户说的话，也不要转述给用户。）", f"目标（用户原话）：{state.goal}"]
+    lines = ["<task_state>", "（系统维护的任务进展，不是用户说的话，也不要转述给用户。）", f"今天是 {now_local():%Y-%m-%d}", f"目标（用户原话）：{state.goal}"]
     lines += [f"用户后来说：{text}" for text in state.followups]
     if state.understanding:
         lines.append(f"目前的理解：{state.understanding}")

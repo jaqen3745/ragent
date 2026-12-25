@@ -1,14 +1,11 @@
 """检索要读的表：术语、意图树、知识库、分块元数据、向量。每次直接查库，控制台改完就生效。"""
 
-import json
-import logging
 from collections.abc import Iterable, Sequence
+from datetime import date
 
 from psycopg_pool import AsyncConnectionPool
 
 from ragent_agent.retrieval.types import Chunk, IntentNode
-
-log = logging.getLogger(__name__)
 
 KIND_KB = 0
 KIND_MCP = 2
@@ -28,28 +25,25 @@ class RetrievalRepository:
             )
             return await cursor.fetchall()
 
-    async def intent_leaves(self, kind: int) -> tuple[list[IntentNode], dict[str, IntentNode]]:
-        """返回 (指定类型的叶子节点, 全部节点)。"""
+    async def intent_leaves(self, kind: int) -> list[IntentNode]:
+        """指定类型的叶子节点。"""
         async with self._pool.connection() as conn:
             cursor = await conn.execute(
-                "SELECT intent_code, name, parent_code, description, examples, collection_names,"
-                "  top_k, prompt_snippet, mcp_tool_id, require_confirm, kind"
+                "SELECT intent_code, name, parent_code, description, collection_names,"
+                "  prompt_snippet, mcp_tool_id, require_confirm, kind"
                 " FROM t_intent_node WHERE enabled = 1 AND deleted = 0 ORDER BY level, sort_order, intent_code"
             )
             rows = await cursor.fetchall()
         names = {row[0]: (row[1], row[2]) for row in rows}
         parents = {row[2] for row in rows}
-        nodes = {
-            row[0]: IntentNode(
+        return [
+            IntentNode(
                 id=row[0], name=row[1], parent_id=row[2], full_path=_full_path(row[0], names),
-                description=row[3], examples=_parse_examples(row[0], row[4]),
-                collections=tuple(row[5]), top_k=row[6], prompt_snippet=row[7],
-                mcp_tool_id=(row[8] or "").strip() or None, require_confirm=row[9] == 1,
+                description=row[3], collections=tuple(row[4]), prompt_snippet=row[5],
+                mcp_tool_id=(row[6] or "").strip() or None, require_confirm=row[7] == 1,
             )
-            for row in rows
-        }
-        leaves = [nodes[row[0]] for row in rows if row[10] == kind and row[0] not in parents]
-        return leaves, nodes
+            for row in rows if row[8] == kind and row[0] not in parents
+        ]
 
     async def active_collections(self) -> dict[str, str]:
         """现存知识库的集合名 → 入库用的向量模型。"""
@@ -74,16 +68,16 @@ class RetrievalRepository:
             rows = await cursor.fetchall()
         return [Chunk(id=row[0], text=row[1] or "", collection=row[2], score=row[3]) for row in rows]
 
-    async def chunk_metadata(self, chunk_ids: Iterable[str]) -> dict[str, tuple[str, int, str | None]]:
-        """分块 ID → (文档 ID, 序号, 文档名)。"""
+    async def chunk_metadata(self, chunk_ids: Iterable[str]) -> dict[str, tuple[str, int, str | None, date | None]]:
+        """分块 ID → (文档 ID, 序号, 文档名, 更新日期)。"""
         async with self._pool.connection() as conn:
             cursor = await conn.execute(
-                "SELECT c.id, c.doc_id, c.chunk_index, d.doc_name FROM t_knowledge_chunk c"
+                "SELECT c.id, c.doc_id, c.chunk_index, d.doc_name, d.update_time::date FROM t_knowledge_chunk c"
                 " LEFT JOIN t_knowledge_document d ON d.id = c.doc_id AND d.deleted = 0"
                 " WHERE c.id = ANY(%s) AND c.deleted = 0",
                 (list(chunk_ids),),
             )
-            return {row[0]: (row[1], row[2], row[3]) for row in await cursor.fetchall()}
+            return {row[0]: row[1:] for row in await cursor.fetchall()}
 
 
 def _full_path(node_id: str, names: dict[str, tuple[str, str | None]]) -> str:
@@ -94,16 +88,3 @@ def _full_path(node_id: str, names: dict[str, tuple[str, str | None]]) -> str:
         name, current = names[current]
         path.append(name)
     return " > ".join(reversed(path))
-
-
-def _parse_examples(node_id: str, raw: str | None) -> tuple[str, ...]:
-    if not raw or not raw.strip():
-        return ()
-    try:
-        items = json.loads(raw)
-    except ValueError:
-        items = None
-    if not isinstance(items, list):
-        log.warning("意图节点的示例不是 JSON 数组, 已忽略: %s", node_id)
-        return ()
-    return tuple(str(item) for item in items if isinstance(item, (str, int, float)))

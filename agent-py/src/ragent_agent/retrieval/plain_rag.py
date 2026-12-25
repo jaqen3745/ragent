@@ -18,8 +18,8 @@ from pydantic_ai.models.openai import OpenAIChatModel
 
 from ragent_agent.agent.model import chat_settings
 from ragent_agent.config import AgentSettings
+from ragent_agent.knowledge.space import KnowledgeSpace
 from ragent_agent.llm.text import load_prompt
-from ragent_agent.retrieval.facade import KnowledgeSearch, answer_rules
 from ragent_agent.retrieval.render import render_evidence
 from ragent_agent.task.ledger import Ledger
 from ragent_agent.tracing import DISABLED, Tracing
@@ -36,23 +36,22 @@ class PlainAnswer:
 
 
 class PlainRag:
-    def __init__(self, search: KnowledgeSearch, model: OpenAIChatModel, settings: AgentSettings, *,
+    def __init__(self, space: KnowledgeSpace, model: OpenAIChatModel, settings: AgentSettings, *,
                  include_doc_name: bool = True, tracing: Tracing = DISABLED):
         self._tracing = tracing
-        self._search = search
+        self._space = space
         self._model = model
         self._settings = settings
         self._include_doc_name = include_doc_name
 
     async def answer(self, question: str, on_text: Callable[[], None] = lambda: None) -> PlainAnswer:
         """on_text 在每次有新的字出来时调用。"""
-        subs, evidence = await self._search.retrieve(question)
-        chunks = [chunk for item in evidence for chunk in item.chunks]
+        found = await self._space.search(question)
         ledger = Ledger()
-        labels, _ = ledger.add_passages(chunks)
+        labels, _ = ledger.add_passages(found.chunks)
         material = _NO_EVIDENCE
-        if chunks:
-            material = render_evidence(chunks, answer_rules(subs, evidence), labels=labels,
+        if found.chunks:
+            material = render_evidence(found.chunks, found.rules, labels=labels,
                                        include_doc_name=self._include_doc_name)
         request = ModelRequest([
             SystemPromptPart(load_prompt("plain-rag")), UserPromptPart(f"{material}\n\n问题：{question}"),

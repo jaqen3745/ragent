@@ -25,29 +25,20 @@ import org.springframework.context.annotation.Configuration;
  * RAG 系统功能配置
  *
  * <p>
- * 用于管理 RAG 系统的各项功能开关，例如查询重写等
+ * 用于管理 RAG 系统的各项功能开关，例如精排
  * </p>
  *
  * <pre>
  * 示例配置：
  *
  * rag:
- *   query-rewrite:
+ *   rerank:
  *     enabled: true
  * </pre>
  */
 @Data
 @Configuration
 public class RAGConfigProperties {
-
-    /**
-     * 查询重写功能开关
-     * <p>
-     * 控制是否启用查询重写功能，查询重写可以将用户的查询语句优化为更适合检索的形式
-     * 默认值：{@code true}
-     */
-    @Value("${rag.query-rewrite.enabled:true}")
-    private Boolean queryRewriteEnabled;
 
     /**
      * Rerank 重排序功能开关

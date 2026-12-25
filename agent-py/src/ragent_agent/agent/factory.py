@@ -24,11 +24,11 @@ from ragent_agent.agent.skills import Skill, load_skills, with_resident_skills
 from ragent_agent.agent.toolbox import Toolbox, ToolboxBuilder
 from ragent_agent.config import AgentSettings
 from ragent_agent.errors import ServiceError
+from ragent_agent.knowledge.space import KnowledgeSpace
 from ragent_agent.llm.text import load_prompt
 from ragent_agent.memory.compactor import Compactor
 from ragent_agent.memory.limits import MemoryLimits
 from ragent_agent.memory.service import MemoryService
-from ragent_agent.retrieval.facade import KnowledgeSearch
 from ragent_agent.retrieval.repository import KIND_MCP, RetrievalRepository
 from ragent_agent.task.hooks import KeepTaskInMind
 from ragent_agent.task.run import TaskRun
@@ -58,13 +58,13 @@ class ActiveAgent:
 
 class AgentFactory:
     def __init__(self, *, pool: AsyncConnectionPool, model: Model, settings: AgentSettings,
-                 search: KnowledgeSearch, repository: RetrievalRepository, tools: BusinessTools,
+                 space: KnowledgeSpace, repository: RetrievalRepository, tools: BusinessTools,
                  memory: MemoryService, compactor: Compactor, task_tools: TaskTools, verifier: ClaimVerifier,
                  tracing: Tracing = DISABLED):
         self._pool = pool
         self.model = model
         self._settings = settings
-        self._search = search
+        self._space = space
         self._repository = repository
         self._memory = memory
         self._tracing = tracing
@@ -86,7 +86,7 @@ class AgentFactory:
         recording 表示这次运行是 trace 模式。
         """
         autonomous = self._settings.task.enabled if autonomous is None else autonomous
-        prompts, skills, (nodes, _), available = await asyncio.gather(
+        prompts, skills, nodes, available = await asyncio.gather(
             load_prompts(self._pool),
             load_skills(self._pool),
             self._repository.intent_leaves(KIND_MCP),
@@ -106,7 +106,7 @@ class AgentFactory:
         if autonomous:
             builder.add_task(self._task_tools.build(_required(prompts, KNOWLEDGE_TOOL)))
         else:
-            builder.add_search(self._search, _required(prompts, KNOWLEDGE_TOOL))
+            builder.add_search(self._space, _required(prompts, KNOWLEDGE_TOOL))
         if self._memory.enabled and not knowledge_only and prompts.get(MEMORY_TOOL):
             builder.add_memory(self._memory, prompts[MEMORY_TOOL])
         if skills:

@@ -14,7 +14,7 @@ MEANING = {
     Outcome.UNANSWERABLE: "知识库无法回答",
 }
 _NOTHING_FOUND = (Outcome.INSUFFICIENT, Outcome.UNANSWERABLE)
-_WAYS_MIN = 2
+_LOOKUPS_MIN = 2
 
 
 def review(state: TaskState, outcome: Outcome) -> list[str]:
@@ -56,8 +56,8 @@ def review(state: TaskState, outcome: Outcome) -> list[str]:
             if not disputed:
                 problems.append("没有记录矛盾，把相反的说法用 against 或 conflicts_with 记下来")
         case Outcome.INSUFFICIENT | Outcome.UNANSWERABLE:
-            if len(state.ways_tried()) < _WAYS_MIN:
-                problems.append("只试过一种找法。没查到不等于没有，换关键词查找、看目录或直接阅读相关文档后再下结论")
+            if state.lookups() < _LOOKUPS_MIN:
+                problems.append("只查过一次。没查到不等于没有，换关键词查找、看目录或直接阅读相关文档后再下结论")
             if outcome is Outcome.UNANSWERABLE and solid:
                 problems.append(f"已经有站得住的结论 {_ids(solid)}，应该是 partial")
     return problems

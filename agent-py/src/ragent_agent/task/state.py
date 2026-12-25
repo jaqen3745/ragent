@@ -236,8 +236,9 @@ class TaskState(BaseModel):
     def used_sources(self) -> set[str]:
         return {quote.source for claim in self.claims.values() for quote in (*claim.support, *claim.against)}
 
-    def ways_tried(self) -> set[str]:
-        return {move.way for move in self.moves if move.status == "done"}
+    def lookups(self) -> int:
+        """一共做过几次不一样的查找。"""
+        return len({(move.way, move.args) for move in self.moves if move.status == "done"})
 
     # ---------------------------------------------------------------- 修改
     def apply(self, change: StateChange, ledger: Ledger, step: int) -> tuple["TaskState", list[str]]:

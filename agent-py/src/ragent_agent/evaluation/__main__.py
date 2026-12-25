@@ -83,7 +83,7 @@ async def quick(services: Services, cases: list[Case], concurrency: int) -> str:
         async with gate:
             begin = time.monotonic()
             found = await services.space.search(case.question)
-            names = [chunk.doc_name for chunk in getattr(found, "chunks", found)]
+            names = [chunk.doc_name for chunk in found.chunks]
             return [names.index(name) + 1 if name in names else None for name in case.documents], time.monotonic() - begin
 
     rows = await asyncio.gather(*(one(case) for case in cases if case.documents))

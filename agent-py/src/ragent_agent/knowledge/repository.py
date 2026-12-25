@@ -3,6 +3,7 @@
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 
 from psycopg_pool import AsyncConnectionPool
 
@@ -17,7 +18,7 @@ _FROM = (
     " JOIN t_knowledge_base b ON b.id = c.kb_id AND b.deleted = 0"
 )
 _LIVE = " c.deleted = 0 AND c.enabled = 1"
-_COLUMNS = "c.id, c.content, b.collection_name, c.doc_id, d.doc_name, c.chunk_index"
+_COLUMNS = "c.id, c.content, b.collection_name, c.doc_id, d.doc_name, c.chunk_index, d.update_time::date AS updated"
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,8 @@ class Base:
     name: str
     collection: str
     documents: int
+    # 里面讲什么，取自意图树上绑定了这个库的分类
+    topics: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -33,6 +36,7 @@ class Document:
     name: str
     base: str
     passages: int
+    updated: date | None = None
 
 
 class KnowledgeRepository:
@@ -56,7 +60,7 @@ class KnowledgeRepository:
         """返回 (这一页的文档, 总数)。collections 为 None 表示不限知识库。"""
         async with self._pool.connection() as conn:
             cursor = await conn.execute(
-                "SELECT d.id, d.doc_name, b.name, d.chunk_count, count(*) OVER () FROM t_knowledge_document d"
+                "SELECT d.id, d.doc_name, b.name, d.chunk_count, d.update_time::date, count(*) OVER () FROM t_knowledge_document d"
                 " JOIN t_knowledge_base b ON b.id = d.kb_id AND b.deleted = 0"
                 " WHERE d.deleted = 0 AND d.enabled = 1 AND d.chunk_count > 0"
                 "  AND (%(c)s::text[] IS NULL OR b.collection_name = ANY(%(c)s))"
@@ -65,18 +69,31 @@ class KnowledgeRepository:
                 {"c": None if collections is None else list(collections), "n": name, "limit": limit, "offset": offset},
             )
             rows = await cursor.fetchall()
-        return [Document(*row[:4]) for row in rows], rows[0][4] if rows else 0
+        return [Document(*row[:5]) for row in rows], rows[0][5] if rows else 0
 
     async def document(self, doc_id: str) -> Document | None:
         async with self._pool.connection() as conn:
             cursor = await conn.execute(
-                "SELECT d.id, d.doc_name, b.name, d.chunk_count FROM t_knowledge_document d"
+                "SELECT d.id, d.doc_name, b.name, d.chunk_count, d.update_time::date FROM t_knowledge_document d"
                 " JOIN t_knowledge_base b ON b.id = d.kb_id AND b.deleted = 0"
                 " WHERE d.id = %s AND d.deleted = 0 AND d.enabled = 1",
                 (doc_id,),
             )
             row = await cursor.fetchone()
         return Document(*row) if row else None
+
+    async def documents_named(self, names: Sequence[str]) -> list[Document]:
+        """按名字找文档，不看扩展名。同一份资料有几个版本时，名字后面带括号的也算。"""
+        async with self._pool.connection() as conn:
+            cursor = await conn.execute(
+                "SELECT DISTINCT d.id, d.doc_name, b.name, d.chunk_count, d.update_time::date FROM t_knowledge_document d"
+                " JOIN t_knowledge_base b ON b.id = d.kb_id AND b.deleted = 0"
+                " JOIN unnest(%s::text[]) n ON n = regexp_replace(d.doc_name, '\\.[^.]+$', '')"
+                "  OR strpos(d.doc_name, n || '（') = 1 OR strpos(d.doc_name, n || '(') = 1"
+                " WHERE d.deleted = 0 AND d.enabled = 1 AND d.chunk_count > 0 ORDER BY d.doc_name, d.id LIMIT 20",
+                (list(names),),
+            )
+            return [Document(*row) for row in await cursor.fetchall()]
 
     async def passages(self, doc_id: str, start: int, count: int) -> list[Chunk]:
         """从第 start 段（从 0 数）起连续的几段原文。"""
@@ -91,22 +108,25 @@ class KnowledgeRepository:
     async def search_words(
         self, words: Sequence[str], collections: Sequence[str], doc_ids: Sequence[str] | None, limit: int
     ) -> list[Chunk]:
-        """正文里含有这些词的段落。含的词越多越靠前，一样多时短的在前。分数是命中的词占几成。"""
+        """正文里含有这些词的段落。越少见的词越能说明问题，对上它的排在前面，一样时短的在前。分数是命中的词占几成。"""
         async with self._pool.connection() as conn, conn.transaction():
             await conn.execute(f"SET LOCAL statement_timeout = {_SCAN_TIMEOUT_MS}")
             cursor = await conn.execute(
-                "SELECT * FROM ("
-                f" SELECT {_COLUMNS}, (SELECT count(*) FROM unnest(%(w)s::text[]) w"
-                f"  WHERE strpos(lower(c.content), w) > 0) AS hits{_FROM}"
-                f" WHERE{_LIVE} AND b.collection_name = ANY(%(c)s)"
-                "  AND (%(d)s::text[] IS NULL OR c.doc_id = ANY(%(d)s))"
-                ") found WHERE hits > 0 ORDER BY hits DESC, length(content), doc_id, chunk_index LIMIT %(n)s",
+                "WITH scoped AS MATERIALIZED ("
+                f" SELECT {_COLUMNS}, ARRAY(SELECT w FROM unnest(%(w)s::text[]) w WHERE strpos(lower(c.content), w) > 0) AS hits"
+                f" {_FROM} WHERE{_LIVE} AND b.collection_name = ANY(%(c)s) AND (%(d)s::text[] IS NULL OR c.doc_id = ANY(%(d)s))"
+                "), rarity AS ("
+                " SELECT w, ln(1 + (SELECT count(*) FROM scoped)::float / count(*)) AS weight FROM scoped, unnest(hits) w GROUP BY w"
+                ") SELECT id, content, collection_name, doc_id, doc_name, chunk_index, updated, cardinality(hits) FROM scoped"
+                " WHERE cardinality(hits) > 0"
+                " ORDER BY (SELECT sum(weight) FROM rarity WHERE w = ANY(hits)) DESC, length(content), doc_id, chunk_index"
+                " LIMIT %(n)s",
                 {
                     "w": [word.lower() for word in words], "c": list(collections),
                     "d": None if doc_ids is None else list(doc_ids), "n": limit,
                 },
             )
-            return [_chunk(row, score=row[6] / len(words)) for row in await cursor.fetchall()]
+            return [_chunk(row, score=row[7] / len(words)) for row in await cursor.fetchall()]
 
     async def search_in_documents(self, vector: Sequence[float], doc_ids: Sequence[str], limit: int) -> list[Chunk]:
         """只在指定文档里按向量找。先圈出这些文档再逐条算，向量索引圈不了文档。"""
@@ -115,11 +135,11 @@ class KnowledgeRepository:
                 "WITH scoped AS MATERIALIZED ("
                 f" SELECT {_COLUMNS}, v.embedding{_FROM} JOIN t_knowledge_vector v ON v.id = c.id"
                 f" WHERE{_LIVE} AND c.doc_id = ANY(%(d)s)"
-                ") SELECT id, content, collection_name, doc_id, doc_name, chunk_index,"
+                ") SELECT id, content, collection_name, doc_id, doc_name, chunk_index, updated,"
                 " 1 - (embedding <=> %(v)s::vector) FROM scoped ORDER BY embedding <=> %(v)s::vector LIMIT %(n)s",
                 {"d": list(doc_ids), "v": "[" + ",".join(map(repr, vector)) + "]", "n": limit},
             )
-            return [_chunk(row, score=row[6]) for row in await cursor.fetchall()]
+            return [_chunk(row, score=row[7]) for row in await cursor.fetchall()]
 
     async def find_phrase(self, phrase: str) -> list[tuple[Chunk, bool]]:
         """含有这句话的分块，和它现在能不能被检索到。排查用，停用、删除的也找，比对时忽略空白和 Markdown 记号。"""
@@ -133,7 +153,7 @@ class KnowledgeRepository:
                 f" WHERE strpos({plain.format('c.content')}, {plain.format('%s')}) > 0 LIMIT 20",
                 (phrase,),
             )
-            return [(_chunk(row), row[6]) for row in await cursor.fetchall()]
+            return [(_chunk(row), row[7]) for row in await cursor.fetchall()]
 
     async def rank_of(self, vector: Sequence[float], chunk_id: str, collections: Sequence[str]) -> int | None:
         """只看语义，这个分块在这些库里排第几。排查用。"""
@@ -170,4 +190,4 @@ class KnowledgeRepository:
 
 def _chunk(row: Sequence, score: float = 0.0) -> Chunk:
     return Chunk(id=row[0], text=row[1] or "", collection=row[2], score=float(score), doc_id=row[3],
-                 doc_name=row[4], index=row[5])
+                 doc_name=row[4], index=row[5], updated=row[6])

@@ -1,4 +1,4 @@
-"""检索结果和录下的样本逐条比对。改写、意图、向量、精排都是回放，请求有出入会命中不了。
+"""检索结果和录下的样本逐条比对。向量、精排都是回放，请求有出入会命中不了。
 
 要 PostgreSQL 快照和测试用模型服务：scripts/infra.sh up/restore/model，再设 RAGENT_MODEL_URL。
 """
@@ -11,8 +11,11 @@ import pytest
 from psycopg_pool import AsyncConnectionPool
 
 from ragent_agent.config import load_settings
+from ragent_agent.knowledge.repository import KnowledgeRepository
+from ragent_agent.knowledge.space import KnowledgeSpace
 from ragent_agent.llm.router import ModelRouter
-from ragent_agent.retrieval.facade import KnowledgeSearch
+from ragent_agent.retrieval.engine import RetrievalEngine
+from ragent_agent.retrieval.render import render_evidence
 from ragent_agent.retrieval.repository import RetrievalRepository
 from ragent_agent.retrieval.settings import RetrievalSettings
 from tests.support import recorded
@@ -33,16 +36,13 @@ async def collect() -> dict:
     ):
         await http.get(f"{MODEL_URL}/_requests")
         repository, router = RetrievalRepository(pool), ModelRouter(settings.ai, http)
-        search = KnowledgeSearch(repository, router, options)
+        space = KnowledgeSpace(KnowledgeRepository(pool), repository, RetrievalEngine(repository, router, options), router, options)
         for question in CASES:
-            text = await search.search(question)
-            subs, evidence = await search.retrieve(question)
+            found = await space.search(question)
             requests = (await http.get(f"{MODEL_URL}/_requests")).json()
             out[question] = {
-                "text": text,
-                "subs": [s.text for s in subs],
-                "leaf_ids": [s.intents[0].node.id if s.intents else None for s in subs],
-                "chunk_ids": {c.id for e in evidence for c in e.chunks},
+                "text": render_evidence(found.chunks, found.rules, include_doc_name=options.include_doc_name),
+                "chunk_ids": [chunk.id for chunk in found.chunks],
                 "missed": [r["kind"] for r in requests if r.get("miss")],
             }
     return out
@@ -58,7 +58,5 @@ def test_same_as_recorded(actual, question):
     mine, scored = actual[question], CASES[question]["eval"]
     assert mine["missed"] == [], "发给模型的请求变了"
     # 评测接口看到的，和对话时用的是同一次检索
-    assert mine["subs"] == scored["subIntents"]
-    assert mine["leaf_ids"] == scored["intentLeafIds"]
-    assert mine["chunk_ids"] == set(scored["retrievedChunkIds"])
+    assert mine["chunk_ids"] == scored["retrievedChunkIds"]
     recorded.check("retrieval.json", mine["text"], question, "result")

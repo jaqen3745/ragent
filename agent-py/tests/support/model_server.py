@@ -2,8 +2,8 @@
 
 - 主对话模型：按 scripts.py 的固定脚本回复。
 - 输入审核：按脚本放行或拦截。
-- 改写、意图、向量、精排：首次转发给真实供应商并存进缓存，之后按请求内容回放。
-  发出的请求和录制时有任何不同都会命中不了，等于顺带校验了提示词和参数。
+- 向量、精排：首次转发给真实供应商并存进缓存，之后按请求内容回放。
+  发出的请求和录制时有任何不同都会命中不了，等于顺带校验了参数。
 
 用法：python -m tests.support.model_server 端口 [--record]
 """
@@ -14,7 +14,6 @@ import gzip
 import hashlib
 import json
 import os
-import re
 from pathlib import Path
 
 import httpx
@@ -124,20 +123,8 @@ class ModelServer:
         yield "data: [DONE]\n\n"
 
 
-_INTENT_BLOCKS = re.compile(r"(?:- id=.+(?:\n  .+)*(?:\n\n)?)+")
-
-
 def cache_key(path: str, body: dict) -> str:
-    """意图节点在提示词里的先后不影响结果，只是顺序不同的算同一个请求。"""
-    text = json.dumps([path, body], sort_keys=True, ensure_ascii=False)
-    if body.get("messages") and body["messages"][0]["role"] == "system":
-        first = body["messages"][0] | {"content": _INTENT_BLOCKS.sub(_sort_blocks, body["messages"][0]["content"])}
-        text = json.dumps([path, body | {"messages": [first, *body["messages"][1:]]}], sort_keys=True, ensure_ascii=False)
-    return hashlib.sha256(text.encode()).hexdigest()
-
-
-def _sort_blocks(match: re.Match[str]) -> str:
-    return "\n\n".join(sorted(match.group().strip().split("\n\n")))
+    return hashlib.sha256(json.dumps([path, body], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
 def decode_spans(raw: bytes) -> list[dict]:
