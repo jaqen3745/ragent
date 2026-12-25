@@ -90,8 +90,8 @@ class TaskSettings(Section):
     stall_stop: int = Field(default=8, ge=2)
     # 收尾前另外请模型核对原话撑不撑得起结论
     verify_claims: bool = True
-    # 列过计划的任务，写好的回答核对完再显示。关掉就边写边显示，写完再核对，有错在末尾更正
-    hold_answer: bool = True
+    # 列过计划的任务，写好的回答核对完再显示。默认边写边显示，写完再核对，有错在末尾更正
+    hold_answer: bool = False
 
     @model_validator(mode="after")
     def check(self):

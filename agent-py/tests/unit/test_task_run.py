@@ -362,9 +362,9 @@ async def closing(kit: Kit, answer: str) -> str:
 WRONG = {"source": "E1", "quote": "每年 10 天", "correction": "是 10 天，不是 12 天。"}
 
 
-async def planned_kit(settings: dict | None = None, **replies) -> tuple[Kit, Model]:
+async def planned_kit(*, hold: bool = True, **replies) -> tuple[Kit, Model]:
     """列过计划、已经用 finish_task 核对过，正要写回答。"""
-    kit, model = checked_kit(settings=settings, claim_verify={"results": [{"id": "C1", "verdict": "yes"}, {"id": "C2", "verdict": "partly"}]}, **replies)
+    kit, model = checked_kit(settings={"hold_answer": hold}, claim_verify={"results": [{"id": "C1", "verdict": "yes"}, {"id": "C2", "verdict": "partly"}]}, **replies)
     await kit("plan", subgoals=["查天数"])
     await kit("search", query="年假")
     await kit("note", **FACT, closes="S1")
@@ -406,11 +406,11 @@ async def test_stopped_work_is_not_held_but_checked_afterwards():
 
 
 async def test_answers_can_be_shown_while_being_written():
-    kit, _ = checked_kit(settings={"hold_answer": False})
+    kit, _ = checked_kit()
     await kit("plan", subgoals=["查天数"])
     # 结论还没核对就开始写的，照样扣住
     assert kit.run.holds_answer
-    kit, _ = await planned_kit({"hold_answer": False}, answer_check={"errors": [WRONG]})
+    kit, _ = await planned_kit(hold=False, answer_check={"errors": [WRONG]})
     assert not kit.run.holds_answer and await kit.run.before_answer(ANSWER) == []
     assert "**更正**\n\n- 是 10 天，不是 12 天。" in await closing(kit, ANSWER)
 

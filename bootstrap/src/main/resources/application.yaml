@@ -62,7 +62,7 @@ agent:
     stall-warn: 3          # 连续几步没有新进展就提醒模型换方向
     stall-stop: 8          # 再没有进展，到几步就强制收尾
     verify-claims: true    # 收尾前另外请模型核对原话撑不撑得起结论
-    hold-answer: true      # 列过计划的任务，写好的回答核对完再显示；false 边写边显示，写完再核对，有错在末尾更正
+    hold-answer: false     # 列过计划的任务，回答边写边显示，写完再核对，有错在末尾更正；true 核对完再显示，会晚几秒
   sse-timeout-ms: 900000
   max-concurrent-runs-per-user: 5
   max-concurrent-runs: 50  # 全部用户合计
