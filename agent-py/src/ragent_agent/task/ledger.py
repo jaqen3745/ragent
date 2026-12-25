@@ -37,6 +37,11 @@ class Source(BaseModel):
             return f"系统数据：{self.title}"
         return f"《{self.title}》" + (f"第 {self.index + 1} 段" if self.index is not None else "")
 
+    @property
+    def trace_item(self) -> tuple[str, float | None, str]:
+        """原文用分块 ID 当身份，才能和检索环节对上。"""
+        return self.chunk_id or self.id, None, f"{self.id} {self.place}"
+
 
 class Ledger(BaseModel):
     sources: dict[str, Source] = {}

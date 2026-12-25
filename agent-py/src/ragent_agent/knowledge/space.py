@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from ragent_agent.knowledge.repository import Base, Document, KnowledgeRepository
 from ragent_agent.llm.router import ModelRouter
-from ragent_agent.retrieval.engine import RetrievalEngine, interleave, normalize
+from ragent_agent.retrieval.engine import RetrievalEngine, interleave, normalize, recall_scope
 from ragent_agent.retrieval.repository import RetrievalRepository
 from ragent_agent.retrieval.settings import RetrievalSettings
 from ragent_agent.retrieval.types import Chunk
@@ -83,21 +83,25 @@ class KnowledgeSpace:
         return Outline(document, tuple(sections_of(passages)), document.passages > len(passages))
 
     async def read(self, doc_id: str, start: int, count: int) -> list[Chunk]:
-        return await self._repository.passages(doc_id, max(start, 0), min(max(count, 1), READ_MAX))
+        with self._tracing.stage("read") as stage:
+            found = await self._repository.passages(doc_id, max(start, 0), min(max(count, 1), READ_MAX))
+            stage.keep(found)
+        return found
 
     # ---------------------------------------------------------------- 检索
     async def search(self, query: str, within: Range = Range()) -> list[Chunk]:
         """按原话查，不改写：语义和关键词各找一遍，合起来精排。"""
-        with self._tracing.span("knowledge_search", "chain") as span:
+        with self._tracing.stage("knowledge_search") as stage:
             by_words, by_meaning = await asyncio.gather(
-                self._quietly(self.search_words(query, within)), self._quietly(self._by_meaning(query, within))
+                self._quietly(self.search_words(query, within)), self._quietly(self._recall(query, within))
             )
             limit = self._settings.candidate_limit
             merged = fuse([by_meaning, by_words])[: limit if limit > 0 else None]
             found = (await self._engine.refine(query, merged))[: self._settings.top_k]
             # 证据闸门看的是语义，字面上确实出现过的不该因此丢掉
             found = found or by_words[: self._settings.top_k]
-            self._tracing.content(span, input=query, output=[c.id for c in found])
+            stage.keep(found)
+            self._tracing.content(stage.span, input=query)
         return found
 
     async def search_words(self, query: str, within: Range = Range()) -> list[Chunk]:
@@ -106,7 +110,18 @@ class KnowledgeSpace:
         collections = await self._collections(within)
         if not words or not collections:
             return []
-        return await self._repository.search_words(words, list(collections), within.doc_ids, self._settings.top_k)
+        with self._tracing.stage("recall_words") as stage:
+            found = await self._repository.search_words(words, list(collections), within.doc_ids, self._settings.top_k)
+            stage.keep(found)
+            recall_scope(self._tracing, stage, query, list(collections), words=words)
+        return found
+
+    async def _recall(self, query: str, within: Range) -> list[Chunk]:
+        with self._tracing.stage("recall") as stage:
+            found = await self._by_meaning(query, within)
+            stage.keep(found)
+            recall_scope(self._tracing, stage, query, list(await self._collections(within)))
+        return found
 
     async def _by_meaning(self, query: str, within: Range) -> list[Chunk]:
         """向量要用知识库入库时的模型算，不同模型的结果按名次轮流取。"""
@@ -145,6 +160,8 @@ class KnowledgeSpace:
             dataclasses.replace(c, doc_id=found[0], index=found[1], doc_name=found[2])
             for c in pool if (found := metadata.get(c.id)) and found[0] != own
         ]
+        with self._tracing.stage("related") as stage:
+            stage.keep(others[:limit])
         return others[:limit]
 
     # ---------------------------------------------------------------- 内部

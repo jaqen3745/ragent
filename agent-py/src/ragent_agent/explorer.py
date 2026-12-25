@@ -6,12 +6,13 @@
 - task：任务自主
 """
 
-import re
+import dataclasses
 import time
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
+from opentelemetry.trace import Span
 from pydantic_ai.messages import ModelResponse
 from pydantic_ai.usage import UsageLimits
 
@@ -24,8 +25,9 @@ from ragent_agent.task.citations import CitationFilter, render_sources
 from ragent_agent.task.ledger import Ledger
 from ragent_agent.task.state import Workspace
 from ragent_agent.task.store import build_record
-
-_CITED = re.compile(r"E\d+")
+from ragent_agent.trace.checks import CITE
+from ragent_agent.trace.recorder import RunTrace
+from ragent_agent.tracing import DISABLED, Tracing
 
 
 class Mode(StrEnum):
@@ -48,15 +50,26 @@ class Exploration:
     steps: int = 1
     tokens: int = 0
     duration_ms: int = 0
+    # 只有 trace 模式才有
+    trace: RunTrace | None = None
 
 
 class Explorer:
-    def __init__(self, factory: AgentFactory, plain: PlainRag, ids: Snowflake):
+    def __init__(self, factory: AgentFactory, plain: PlainRag, ids: Snowflake, tracing: Tracing = DISABLED):
+        self._tracing = tracing
         self._factory = factory
         self._plain = plain
         self._ids = ids
 
-    async def explore(self, question: str, mode: Mode = Mode.TASK) -> Exploration:
+    async def explore(self, question: str, mode: Mode = Mode.TASK, *, recording: bool = False) -> Exploration:
+        run_id = self._ids.next_id()
+        with self._tracing.run("explore", user_id="", conversation_id="", task_id=run_id, reply_to="",
+                               recording=recording) as root:
+            found = await self._explore(question, mode, run_id, root, recording)
+            self._tracing.content(root, input=question, output=found.answer)
+        return dataclasses.replace(found, trace=self._tracing.take(root))
+
+    async def _explore(self, question: str, mode: Mode, run_id: str, root: Span, recording: bool) -> Exploration:
         begin = time.monotonic()
 
         def elapsed() -> int:
@@ -64,19 +77,23 @@ class Explorer:
 
         if mode is Mode.RAG:
             plain = await self._plain.answer(question)
-            text, cited, invalid = _check(plain.text, plain.ledger)
+            text, citations = _check(plain.text, plain.ledger)
+            cited, invalid = citations.cited, citations.dropped
+            with self._tracing.stage(CITE, plain.ledger.sources.values()) as stage:
+                stage.keep(plain.ledger.sources[i] for i in cited)
             return Exploration(
                 mode, text + render_sources(cited, plain.ledger), invalid_citations=invalid,
                 documents=_titles(plain.ledger), cited_documents=_titles(plain.ledger, cited),
                 tokens=plain.tokens, duration_ms=elapsed(),
             )
 
-        active = await self._factory.create(autonomous=mode is Mode.TASK, knowledge_only=True)
+        active = await self._factory.create(autonomous=mode is Mode.TASK, knowledge_only=True, recording=recording)
+        root.set_attribute("ragent.run.model", active.model)
+        root.set_attribute("ragent.run.fingerprint", active.fingerprint)
         workspace, task = Workspace(), None
         if active.autonomous:
             workspace.begin(question)
             task = self._factory.open_task(workspace)
-        run_id = self._ids.next_id()
         # 没有用户，也就没有长期记忆
         deps = RunDeps("", run_id, run_id, RunFacts(run_id), lambda event, data: None, memories=[], task=task)
         result = await active.agent.run(question, deps=deps, usage_limits=UsageLimits(request_limit=active.request_limit))
@@ -85,8 +102,10 @@ class Explorer:
         if task is None:
             return Exploration(mode, text, steps=steps, tokens=tokens, duration_ms=elapsed())
 
-        text, cited, invalid = _check(text, task.ledger)
+        text, citations = _check(text, task.ledger)
+        cited, invalid = citations.cited, citations.dropped
         outcome = task.settle()
+        root.set_attribute("ragent.notes", task.trail(self._tracing, citations))
         return Exploration(
             mode, text + render_sources(cited, task.ledger, task.state), str(outcome),
             build_record(task.state, task.ledger, cited, tokens, elapsed()), invalid,
@@ -94,12 +113,10 @@ class Explorer:
         )
 
 
-def _check(text: str, ledger: Ledger) -> tuple[str, list[str], list[str]]:
-    """返回 (去掉假引用的回答, 引用到的来源, 不存在的编号)。"""
-    invalid = [i for i in dict.fromkeys(_CITED.findall(" ".join(re.findall(r"[\[【][^\]】]*[\]】]", text))))
-               if i not in ledger.sources]
+def _check(text: str, ledger: Ledger) -> tuple[str, CitationFilter]:
+    """返回 (去掉假引用的回答, 引用到了哪些、去掉了哪些)。"""
     citations = CitationFilter(ledger.sources.__contains__)
-    return citations.feed(text) + citations.flush(), citations.cited, invalid
+    return citations.feed(text) + citations.flush(), citations
 
 
 def _titles(ledger: Ledger, source_ids: list[str] | None = None) -> list[str]:

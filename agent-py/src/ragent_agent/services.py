@@ -37,6 +37,7 @@ from ragent_agent.task.tools import TaskTools
 from ragent_agent.task.verify import ClaimVerifier
 from ragent_agent.tools import load_tools
 from ragent_agent.tools.mall.store import Mall
+from ragent_agent.trace.store import TraceMode, TraceStore
 from ragent_agent.tracing import Tracing
 
 log = logging.getLogger(__name__)
@@ -92,10 +93,11 @@ async def open_services(settings: Settings):
             verifier=ClaimVerifier(router), tracing=tracing,
         )
         explorer = Explorer(factory, PlainRag(search, model, settings.agent,
-                                              include_doc_name=retrieval.include_doc_name), ids)
+                                              include_doc_name=retrieval.include_doc_name), ids, tracing)
         chat = ChatService(
             pool=pool, ids=ids, store=store, tasks=tasks, factory=factory, memory=memory, records=records,
             guard=InputGuard(router, store, enabled=guarded, tracing=tracing), tracing=tracing,
+            trace_mode=TraceMode(redis), traces=TraceStore(pool),
             timeout_seconds=settings.agent.sse_timeout_ms / 1000,
         )
         tasks.start()

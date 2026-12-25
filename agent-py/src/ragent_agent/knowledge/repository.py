@@ -121,6 +121,32 @@ class KnowledgeRepository:
             )
             return [_chunk(row, score=row[6]) for row in await cursor.fetchall()]
 
+    async def find_phrase(self, phrase: str) -> list[tuple[Chunk, bool]]:
+        """含有这句话的分块，和它现在能不能被检索到。排查用，停用、删除的也找，比对时忽略空白和 Markdown 记号。"""
+        plain = "regexp_replace(lower({}), '[\\s*#|>`_~-]+', '', 'g')"
+        async with self._pool.connection() as conn:
+            cursor = await conn.execute(
+                f"SELECT {_COLUMNS}, (c.deleted = 0 AND c.enabled = 1 AND d.deleted = 0 AND d.enabled = 1 AND b.deleted = 0"
+                "  AND EXISTS (SELECT 1 FROM t_knowledge_vector v WHERE v.id = c.id))"
+                " FROM t_knowledge_chunk c JOIN t_knowledge_document d ON d.id = c.doc_id"
+                " JOIN t_knowledge_base b ON b.id = c.kb_id"
+                f" WHERE strpos({plain.format('c.content')}, {plain.format('%s')}) > 0 LIMIT 20",
+                (phrase,),
+            )
+            return [(_chunk(row), row[6]) for row in await cursor.fetchall()]
+
+    async def rank_of(self, vector: Sequence[float], chunk_id: str, collections: Sequence[str]) -> int | None:
+        """只看语义，这个分块在这些库里排第几。排查用。"""
+        async with self._pool.connection() as conn:
+            cursor = await conn.execute(
+                "WITH scored AS MATERIALIZED (SELECT id, embedding <=> %s::vector AS distance FROM t_knowledge_vector"
+                "  WHERE collection_name = ANY(%s))"
+                " SELECT (SELECT count(*) FROM scored o WHERE o.distance < t.distance) + 1 FROM scored t WHERE t.id = %s",
+                ("[" + ",".join(map(repr, vector)) + "]", list(collections), chunk_id),
+            )
+            row = await cursor.fetchone()
+        return row[0] if row else None
+
     async def collections_of(self, doc_ids: Sequence[str]) -> dict[str, str]:
         """文档 ID → 所在知识库的集合名。"""
         async with self._pool.connection() as conn:

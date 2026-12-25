@@ -6,8 +6,9 @@ from collections.abc import Mapping, Sequence
 from typing import Any, Literal
 
 from ragent_agent.config import TaskSettings
+from ragent_agent.task.citations import CitationFilter
 from ragent_agent.task.ledger import Ledger
-from ragent_agent.task.review import assess, review
+from ragent_agent.task.review import MEANING, assess, review
 from ragent_agent.task.state import (
     SOLID,
     Move,
@@ -19,6 +20,8 @@ from ragent_agent.task.state import (
     Workspace,
 )
 from ragent_agent.task.verify import ClaimVerifier
+from ragent_agent.trace.checks import ADOPT, CITE
+from ragent_agent.tracing import Tracing
 
 _ARGS_MAX = 200
 # 攒了几次新发现还没整理就提醒
@@ -151,6 +154,28 @@ class TaskRun:
         self.state.outcome = assess(self.state) if problems else outcome
         self.state.unresolved = unresolved
         return []
+
+    def trail(self, tracing: Tracing, citations: CitationFilter) -> list[str]:
+        """收尾时把依据的去向补进链路：看到的里面采用了哪些、引用了哪些。返回值得注意的事。"""
+        sources = self.ledger.sources
+        # 只算这个任务看到的，早先任务的编号也在登记簿里
+        seen = [sources[i] for i in dict.fromkeys(i for move in self.state.moves for i in move.sources)]
+        if seen:
+            if self.state.claims:
+                with tracing.stage(ADOPT, seen) as stage:
+                    used = self.state.used_sources()
+                    stage.keep(source for source in seen if source.id in used)
+            with tracing.stage(CITE, seen) as stage:
+                stage.keep(sources[i] for i in citations.cited)
+        outcome = self.settle()
+        notes = [] if outcome is Outcome.ANSWERED else [f"没有完整回答：{MEANING[outcome]}"]
+        if self.state.stopped_by:
+            notes.append(f"被强制收尾：{STOP_REASONS[self.state.stopped_by]}")
+        if citations.dropped:
+            notes.append(f"去掉了不存在的引用：{'、'.join(citations.dropped)}")
+        if self._rejections >= _REJECTIONS_MAX:
+            notes.append("收尾核对多次没通过，完成情况按记录推断")
+        return notes
 
     def settle(self) -> Outcome:
         """运行结束时的完成情况。"""

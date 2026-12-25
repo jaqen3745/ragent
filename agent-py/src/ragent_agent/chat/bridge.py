@@ -157,10 +157,6 @@ class EventBridge:
             self._release_held()
             self._emit_text("answer", render(self._citations.cited).replace("\x00", ""))
 
-    @property
-    def cited(self) -> list[str]:
-        return list(self._citations.cited) if self._citations else []
-
     def notify_broken(self) -> None:
         """出错提示单独成块：这是系统在说话，不能混进模型的回答。"""
         self._append_text("error", INTERRUPTED_NOTICE, streamed=False)

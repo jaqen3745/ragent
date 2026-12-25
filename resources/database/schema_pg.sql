@@ -377,6 +377,32 @@ COMMENT ON COLUMN t_agent_task.outcome IS '完成情况：answered/partial/uncer
 COMMENT ON COLUMN t_agent_task.stopped_by IS '被执行保护叫停的原因：steps/time/tokens/stall';
 COMMENT ON COLUMN t_agent_task.record IS '计划、行动、认知变化、结论和依据';
 
+-- trace 模式存下的完整链路，排查问题用，只留 7 天
+CREATE TABLE t_agent_trace (
+    task_id             VARCHAR(20) NOT NULL PRIMARY KEY,
+    trace_id            VARCHAR(32) NOT NULL,
+    user_id             VARCHAR(20) NOT NULL,
+    conversation_id     VARCHAR(20) NOT NULL,
+    question_message_id VARCHAR(20) NOT NULL,
+    kind                VARCHAR(16) NOT NULL,
+    question            TEXT,
+    outcome             VARCHAR(16),
+    model               VARCHAR(128),
+    fingerprint         VARCHAR(16),
+    issues              JSONB       NOT NULL,
+    spans               JSONB       NOT NULL,
+    duration_ms         BIGINT      NOT NULL,
+    create_time         TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_agent_trace_time ON t_agent_trace (create_time);
+CREATE INDEX idx_agent_trace_conv ON t_agent_trace (conversation_id);
+CREATE INDEX idx_agent_trace_question ON t_agent_trace (question_message_id);
+COMMENT ON TABLE t_agent_trace IS 'Agent 运行链路表（trace 模式）';
+COMMENT ON COLUMN t_agent_trace.kind IS 'ask 提问 / confirm_resume 确认后续跑';
+COMMENT ON COLUMN t_agent_trace.fingerprint IS '提示词和工具清单的指纹';
+COMMENT ON COLUMN t_agent_trace.issues IS '自动发现的问题';
+COMMENT ON COLUMN t_agent_trace.spans IS '每一步的输入、输出、耗时和错误';
+
 CREATE TABLE t_agent_context_compaction (
     id                   VARCHAR(20) NOT NULL PRIMARY KEY,
     user_id              VARCHAR(20) NOT NULL,

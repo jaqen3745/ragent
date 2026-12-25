@@ -13,6 +13,13 @@ class Chunk:
     doc_name: str | None = None
     index: int | None = None
 
+    @property
+    def trace_item(self) -> tuple[str, float | None, str]:
+        place = f"《{self.doc_name}》" if self.doc_name else ""
+        place += f"第 {self.index + 1} 段" if self.index is not None else ""
+        score = self.score if self.rerank_score is None else self.rerank_score
+        return self.id, round(score, 4), place
+
 
 @dataclass(frozen=True)
 class IntentNode:

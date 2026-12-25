@@ -51,6 +51,8 @@ class ToolInfo:
 class Toolbox:
     toolset: AbstractToolset[RunDeps]
     infos: dict[str, ToolInfo]
+    # 全部工具的名称、说明和参数，用来判断两次运行给模型的工具是不是一样
+    manifest: str = ""
 
     def knows(self, name: str) -> bool:
         return name in self.infos
@@ -172,7 +174,9 @@ class ToolboxBuilder:
 
     def build(self) -> Toolbox:
         box = Toolbox(FunctionToolset(self._tools), self._infos)
-        return Toolbox(GuardedToolset(box.toolset, needs_confirm=box.needs_confirm), self._infos)
+        manifest = json.dumps(
+            [[t.name, t.description, t.function_schema.json_schema] for t in self._tools], ensure_ascii=False, sort_keys=True)
+        return Toolbox(GuardedToolset(box.toolset, needs_confirm=box.needs_confirm), self._infos, manifest)
 
 
 def _title(spec: Any, name: str) -> str:

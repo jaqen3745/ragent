@@ -4,6 +4,7 @@
 """
 
 import asyncio
+import hashlib
 from dataclasses import dataclass
 from typing import Any
 
@@ -50,6 +51,9 @@ class ActiveAgent:
     request_limit: int
     # 有没有任务自主
     autonomous: bool
+    model: str
+    # 提示词和工具的指纹。两次结果不一样时，先看条件是不是变过
+    fingerprint: str
 
 
 class AgentFactory:
@@ -63,8 +67,7 @@ class AgentFactory:
         self._search = search
         self._repository = repository
         self._memory = memory
-        # 放最外层，模型和工具的耗时才包含其他钩子
-        self._tracing = [Instrumentation(tracing.instrumentation)] if tracing.instrumentation else []
+        self._tracing = tracing
         self._compactor = compactor
         self._limits = MemoryLimits.of(settings.memory)
         self._task_tools = task_tools
@@ -76,8 +79,12 @@ class AgentFactory:
         return TaskRun(workspace, self._settings.task, self._verifier, max_steps=self._settings.max_iters,
                        timeout_seconds=self._settings.sse_timeout_ms / 1000)
 
-    async def create(self, *, autonomous: bool | None = None, knowledge_only: bool = False) -> ActiveAgent:
-        """autonomous 不传就按配置。knowledge_only 只带知识库工具，评测用，免得碰到业务数据和用户记忆。"""
+    async def create(self, *, autonomous: bool | None = None, knowledge_only: bool = False,
+                     recording: bool = False) -> ActiveAgent:
+        """autonomous 不传就按配置。knowledge_only 只带知识库工具，评测用，免得碰到业务数据和用户记忆。
+
+        recording 表示这次运行是 trace 模式。
+        """
         autonomous = self._settings.task.enabled if autonomous is None else autonomous
         prompts, skills, (nodes, _), available = await asyncio.gather(
             load_prompts(self._pool),
@@ -106,6 +113,7 @@ class AgentFactory:
             builder.add_skills(skills)
         builder.add_business([n for n in nodes if n.mcp_tool_id], available)
         toolbox = builder.build()
+        instrumentation = self._tracing.instrument(recording)
 
         agent: Agent[Any, Any] = Agent(
             self._model,
@@ -115,7 +123,8 @@ class AgentFactory:
             toolsets=[toolbox.toolset],
             model_settings=chat_settings(self._settings),
             capabilities=[
-                *self._tracing,
+                # 放最外层，模型和工具的耗时才包含其他钩子
+                *([Instrumentation(instrumentation)] if instrumentation else []),
                 FitContext(self._compactor, self._limits, _KEEP_IN_TURN if autonomous else None),
                 RecallMemory(self._memory),
                 HideLockedTools(skills),
@@ -127,7 +136,9 @@ class AgentFactory:
             # 工具报错要让模型自己换办法，次数由迭代上限兜底，不能因为重试次数用完就中断整轮
             retries={"tools": self._settings.max_iters, "output": 0},
         )
-        return ActiveAgent(agent, toolbox, skills, self._settings.max_iters + 1, autonomous)
+        fingerprint = hashlib.sha256((persona + toolbox.manifest).encode()).hexdigest()[:8]
+        return ActiveAgent(agent, toolbox, skills, self._settings.max_iters + 1, autonomous, self._settings.chat.model,
+                           fingerprint)
 
 
 def _required(prompts: dict[str, str], slot: str) -> str:

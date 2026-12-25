@@ -18,6 +18,8 @@ class CitationFilter:
         self._knows = knows
         self._held = ""
         self.cited: list[str] = []
+        # 去掉了的假编号
+        self.dropped: list[str] = []
 
     def feed(self, text: str) -> str:
         """返回现在就能发出去的部分。"""
@@ -33,7 +35,9 @@ class CitationFilter:
         return text
 
     def _check(self, match: re.Match[str]) -> str:
-        known = [source for source in re.findall(r"E\d+", match[1]) if self._knows(source)]
+        ids = re.findall(r"E\d+", match[1])
+        known = [source for source in ids if self._knows(source)]
+        self.dropped += [source for source in ids if source not in known and source not in self.dropped]
         self.cited += [source for source in known if source not in self.cited]
         return "".join(f"[{source}]" for source in known)
 

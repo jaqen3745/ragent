@@ -25,6 +25,7 @@ Agent 会自己规划、追查、核实和收尾，做法和边界见 `docs/task
 | `knowledge` | 知识空间：按范围检索、关键词查找、阅读、目录、找关联。不依赖 Agent |
 | `retrieval` | 整题检索（改写、意图定库、精排）和普通 RAG |
 | `evaluation` | 对比普通 RAG、普通工具循环和任务自主 |
+| `trace` | trace 模式：查问题时打开，存下完整链路，定位出错在哪一步 |
 
 业务工具在 `src/ragent_agent/tools/`，**一个函数就是一个工具**，启动时自动加载：
 

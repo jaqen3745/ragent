@@ -11,7 +11,7 @@ from ragent_agent.llm.router import ModelRouter
 from ragent_agent.retrieval.repository import RetrievalRepository
 from ragent_agent.retrieval.settings import RetrievalSettings
 from ragent_agent.retrieval.types import Chunk, Evidence, Scope, SubQuestion
-from ragent_agent.tracing import DISABLED, Tracing, warn
+from ragent_agent.tracing import DISABLED, Stage, Tracing, warn
 
 log = logging.getLogger(__name__)
 
@@ -31,14 +31,19 @@ class RetrievalEngine:
     async def _retrieve_one(self, number: int, sub: SubQuestion, active: Mapping[str, str]) -> Evidence:
         """一个子问题失败只损失它自己。"""
         scope = resolve_scope(sub, list(active), self._settings)
-        with self._tracing.span(f"retrieve #{number}", "chain") as span:
+        with self._tracing.stage(f"retrieve #{number}") as stage:
+            span = stage.span
             try:
-                chunks = await self._recall(sub.text, scope, active)
+                with self._tracing.stage("recall") as recall:
+                    chunks = await self._recall(sub.text, scope, active)
+                    recall.keep(chunks)
+                    recall_scope(self._tracing, recall, sub.text, [*scope.collections, *scope.supplement])
                 chunks = (await self.refine(sub.text, chunks))[: self._settings.top_k]
             except Exception:
                 log.exception("子问题检索失败，按没有结果处理")
                 warn(span, "检索失败，按没有结果处理")
                 chunks = []
+            stage.keep(chunks)
             span.set_attribute("ragent.rag.chunk_count", len(chunks))
             self._tracing.content(
                 span,
@@ -105,7 +110,9 @@ class RetrievalEngine:
             if not chunks:
                 break
             try:
-                chunks = await step(question, chunks)
+                with self._tracing.stage(step.__name__.strip("_"), chunks) as stage:
+                    chunks = await step(question, chunks)
+                    stage.keep(chunks)
             except Exception:
                 log.exception("检索后处理 %s 失败，跳过这一步", step.__name__)
         return chunks
@@ -124,11 +131,8 @@ class RetrievalEngine:
         # 同模板文档的续段正文里没有产品名，带上文档名精排才分得清
         with_name = self._settings.include_doc_name
         documents = [f"{c.doc_name}\n{c.text}" if with_name and c.doc_name else c.text for c in chunks]
-        with self._tracing.span("rerank", "chain", **{"rag.input_count": len(chunks)}) as span:
-            hits = await self._router.rerank(question, documents, self._settings.top_k)
-            ranked = [dataclasses.replace(chunks[hit.index], rerank_score=hit.score) for hit in hits]
-            self._tracing.content(span, input=[_locate(c) for c in chunks], output=[_locate(c) for c in ranked])
-        return ranked
+        hits = await self._router.rerank(question, documents, self._settings.top_k)
+        return [dataclasses.replace(chunks[hit.index], rerank_score=hit.score) for hit in hits]
 
     async def _gate(self, question: str, chunks: list[Chunk]) -> list[Chunk]:
         """检索总会返回最像的几条。最高分都不够，说明库里没有答案，整批丢弃。"""
@@ -143,6 +147,13 @@ class RetrievalEngine:
             return chunks
         log.info("最高精排分 %.4f 低于下限 %s，丢弃全部 %d 条", max(scores), minimum, len(chunks))
         return []
+
+
+def recall_scope(tracing: Tracing, stage: Stage, question: str, collections: Sequence[str], *,
+                 words: Sequence[str] | None = None) -> None:
+    """召回环节统一记下问法和范围，没召回时靠它判断是范围不对、名次靠后还是原文没有这些词。"""
+    scope = {"question": question, "collections": list(collections)}
+    tracing.content(stage.span, input=scope | ({"words": list(words)} if words else {}))
 
 
 def _locate(chunk: Chunk) -> dict:
