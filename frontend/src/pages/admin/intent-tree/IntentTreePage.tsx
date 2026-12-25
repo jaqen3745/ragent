@@ -240,10 +240,6 @@ function NodeDetail({ node, knowledgeBases, onAddChild, onEdit, onDelete }: {
             ))}
           </div>
         </div>
-        <div className="flex items-center justify-between">
-          <span className="text-muted-foreground">节点 TopK</span>
-          <span>{node.topK ?? "默认（全局）"}</span>
-        </div>
       </div>
 
       <div>

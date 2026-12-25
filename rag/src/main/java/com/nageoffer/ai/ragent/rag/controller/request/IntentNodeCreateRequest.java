@@ -46,7 +46,6 @@ public class IntentNodeCreateRequest {
      * 执行前是否需要用户确认：0=否，1=是（仅对 kind=2 有意义）
      */
     private Integer requireConfirm;
-    private Integer topK;
     private Integer kind;
     private Integer sortOrder;
     private Integer enabled;

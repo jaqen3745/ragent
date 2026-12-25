@@ -229,7 +229,6 @@ CREATE TABLE t_intent_node (
     description           VARCHAR(512),
     examples              TEXT,
     collection_names      JSONB        NOT NULL DEFAULT '[]'::jsonb,
-    top_k                 INTEGER,
     mcp_tool_id           VARCHAR(128),
     require_confirm       SMALLINT     NOT NULL DEFAULT 0,
     kind                  SMALLINT     NOT NULL DEFAULT 0,
@@ -597,7 +596,6 @@ COMMENT ON COLUMN t_intent_node.parent_code IS '父节点标识';
 COMMENT ON COLUMN t_intent_node.description IS '语义描述';
 COMMENT ON COLUMN t_intent_node.examples IS '示例问题';
 COMMENT ON COLUMN t_intent_node.collection_names IS '知识库Collection集合';
-COMMENT ON COLUMN t_intent_node.top_k IS '知识库检索TopK';
 COMMENT ON COLUMN t_intent_node.mcp_tool_id IS 'MCP工具ID';
 COMMENT ON COLUMN t_intent_node.require_confirm IS '执行前是否需要用户确认 1：需要 0：不需要';
 COMMENT ON COLUMN t_intent_node.kind IS '类型 0：知识库 1：系统交互 2：MCP 工具';

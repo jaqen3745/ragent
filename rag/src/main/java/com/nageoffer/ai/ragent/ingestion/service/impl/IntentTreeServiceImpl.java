@@ -144,7 +144,6 @@ public class IntentTreeServiceImpl implements IntentTreeService {
                 .examples(
                         requestParam.getExamples() == null ? null : toJson(requestParam.getExamples())
                 )
-                .topK(normalizeTopK(requestParam.getTopK()))
                 .kind(kind)
                 .sortOrder(
                         requestParam.getSortOrder() == null ? 0 : requestParam.getSortOrder()
@@ -204,9 +203,6 @@ public class IntentTreeServiceImpl implements IntentTreeService {
 
         if (req.getCollectionNames() != null) {
             node.setCollectionNames(requireCollections(req.getCollectionNames()));
-        }
-        if (req.getTopK() != null) {
-            node.setTopK(normalizeTopK(req.getTopK()));
         }
         if (req.getKind() != null) {
             node.setKind(req.getKind());
@@ -327,21 +323,6 @@ public class IntentTreeServiceImpl implements IntentTreeService {
 
     private String toJson(List<String> examples) {
         return objectMapper.valueToTree(examples).toString();
-    }
-
-    /**
-     * 规范化节点级 TopK：
-     * - null 或 0 表示未配置，回退全局默认
-     * - 不能是负数
-     */
-    private Integer normalizeTopK(Integer topK) {
-        if (topK == null || topK == 0) {
-            return null;
-        }
-        if (topK < 0) {
-            throw new ClientException("节点级 TopK 必须大于 0");
-        }
-        return topK;
     }
 
     /**

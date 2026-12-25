@@ -38,7 +38,6 @@ public class IntentNodeTreeVO {
     private String description;
     private String examples;
     private List<String> collectionNames;
-    private Integer topK;
     private Integer kind;
     private Integer sortOrder;
     private Integer enabled;

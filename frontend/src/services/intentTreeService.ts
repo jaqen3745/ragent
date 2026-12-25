@@ -11,7 +11,6 @@ export interface IntentNodeTree {
   collectionNames: string[];
   mcpToolId?: string | null;
   requireConfirm?: number | null;
-  topK?: number | null;
   kind?: number | null;
   sortOrder?: number | null;
   enabled?: number | null;
@@ -30,8 +29,6 @@ export interface IntentNodePayload {
   collectionNames: string[];
   mcpToolId: string;
   requireConfirm: number;
-  /** 0 是沿用全局默认 */
-  topK: number;
   sortOrder: number;
   enabled: number;
   promptSnippet?: string;
