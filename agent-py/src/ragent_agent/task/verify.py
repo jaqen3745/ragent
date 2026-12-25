@@ -20,7 +20,7 @@ from ragent_agent.knowledge.space import KnowledgeSpace
 from ragent_agent.llm.text import load_prompt, strip_code_fence
 from ragent_agent.retrieval.types import Chunk
 from ragent_agent.task.citations import statements
-from ragent_agent.task.ledger import Ledger, closest
+from ragent_agent.task.ledger import Ledger, closest, quoted
 from ragent_agent.task.state import SOLID, Claim, TaskState, Workspace
 
 log = logging.getLogger(__name__)
@@ -46,14 +46,6 @@ class ClaimCheck:
     problems: tuple[str, ...] = ()
     # 依据只写了一部分。写回答时注意就行
     partly: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True)
-class AnswerCheck:
-    # 和所引原文对不上的，写成给用户看的更正
-    corrections: tuple[str, ...] = ()
-    # full 都答了，part 答了一部分，none 没答上来，clash 资料互相矛盾。没核对成为 None
-    coverage: str | None = None
 
 
 class Verifier:
@@ -123,26 +115,37 @@ class Verifier:
                 for item in _items(data, "points") if item.get("ask") and item.get("covered") is False]
 
     # ---------------------------------------------------------------- 回答
-    async def check_answer(self, workspace: Workspace, answer: str, cited: Sequence[str]) -> AnswerCheck:
-        """回答已经发出去了，看引用的原文支不支持。"""
+    async def find_errors(self, workspace: Workspace, answer: str, cited: Sequence[str]) -> list[str]:
+        """写出来的话，和所引原文、和动笔前核对过的结论对不对得上。返回写给用户看的更正。"""
         state, ledger = workspace.task, workspace.ledger
         assert state is not None
-        asked = {"earlier": workspace.said, "question": "\n".join([state.goal, *state.followups]), "answer": answer}
         texts = {i: ledger.sources[i].text or "" for i in cited}
-        material = asked | {
+        # 算出来的数原文里没有，只能和结论对
+        checked = {claim.id: claim.text for claim in state.claims.values() if claim.verdict == "yes" and not claim.replaced_by}
+        material = _asked(workspace, answer) | {
             # 先把每句话和原文里最像的几行配成对。只给全文时，故意改错的数只发现一半多，配了对能发现 39/40
             "pairs": [{"said": said, "source": i, "lines": _lines(texts[i], said)}
-                      for i, said in statements(answer).items() if i in texts],
-            "sources": [{"id": i, "document": ledger.sources[i].title, "text": text} for i, text in texts.items()],
+                      for i, said in statements(answer).items() if i in texts]
+                     + [{"said": "".join(closest(answer, text)), "source": i, "lines": [text]} for i, text in checked.items()],
+            "sources": [{"id": i, "document": ledger.sources[i].title, "text": text} for i, text in texts.items()]
+                       + [{"id": i, "document": "动笔前核对过的结论", "text": text} for i, text in checked.items()],
         }
-        # 两件事分开问，放在一次里会互相干扰
-        data, given = await asyncio.gather(self._ask("answer-check", material), self._ask("coverage-check", asked))
+        data, known = await self._ask("answer-check", material), texts | checked
         # 只有说得出原文怎么写的才算数，免得把对的改错
-        corrections = [str(item["correction"]).strip() for item in _items(data, "errors")
-                       if item.get("correction") and item.get("source") in cited
-                       and not ledger.check_quote(str(item["source"]), str(item.get("quote") or ""))]
-        coverage = given.get("coverage")
-        return AnswerCheck(tuple(corrections), coverage if coverage in ("full", "part", "none", "clash") else None)
+        errors = [str(item["correction"]).strip() for item in _items(data, "errors")
+                  if item.get("correction") and quoted(known.get(str(item.get("source")), ""), str(item.get("quote") or ""))]
+        if wrong := miscalculated(answer):
+            # 也可能是前面的数抄错了，所以只说算式对不上
+            errors.append(f"算式对不上：{wrong}")
+        return errors
+
+    async def coverage(self, workspace: Workspace, answer: str) -> str | None:
+        """用户要的给出来没有：full 都答了，part 答了一部分，none 没答上来，clash 资料互相矛盾。没核对成为 None。
+
+        和查错分开问，放在一次里会互相干扰。
+        """
+        given = (await self._ask("coverage-check", _asked(workspace, answer))).get("coverage")
+        return given if given in ("full", "part", "none", "clash") else None
 
     async def _ask(self, prompt: str, material: dict[str, Any]) -> dict[str, Any]:
         request = ModelRequest([
@@ -161,6 +164,12 @@ class Verifier:
                 log.warning("核对失败，按没核对处理, 哪一步: %s, 原因: %s", prompt, e or type(e).__name__)
                 return {}
         return {}
+
+
+def _asked(workspace: Workspace, answer: str) -> dict[str, Any]:
+    state = workspace.task
+    assert state is not None
+    return {"earlier": workspace.said, "question": "\n".join([state.goal, *state.followups]), "answer": answer}
 
 
 def _claim(claim: Claim, state: TaskState, ledger: Ledger) -> dict[str, Any]:
@@ -186,7 +195,7 @@ def miscalculated(text: str) -> str | None:
 
     模型验算不可靠，实测故意改错的只发现一半，所以用代码算。
     """
-    for left, right in _FORMULA.findall(text.replace(",", "")):
+    for left, right in _FORMULA.findall(text.replace(",", "").replace("**", "")):
         total = sum(math.prod(map(float, re.findall(_NUMBER, term))) for term in re.split(r"[+＋]", left))
         # 差在四舍五入上的不算
         if abs(total - float(right)) >= 1:

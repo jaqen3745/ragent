@@ -107,7 +107,7 @@ class Ledger(BaseModel):
         if source.text is None:
             again = "先用 read_knowledge 重新读一遍" if source.kind == "passage" else "先重新调用一次工具"
             return f"{source_id} 的内容已不在手边，{again}再引用"
-        pieces = [plain for piece in _ELLIPSIS.split(quote) if (plain := _plain(piece))]
+        pieces = _pieces_of(quote)
         if sum(map(len, pieces)) < _QUOTE_MIN:
             return f"引用 {source_id} 要给出原话"
         text = _plain(source.text)
@@ -122,6 +122,12 @@ class Ledger(BaseModel):
             return text
         start = max(text.find("".join(closest(text, quote))) - limit // 2, 0)
         return text[start:start + limit]
+
+
+def quoted(text: str, quote: str) -> bool:
+    """这句原话是不是真的出自这段文字。"""
+    pieces, plain = _pieces_of(quote), _plain(text)
+    return sum(map(len, pieces)) >= _QUOTE_MIN and all(piece in plain for piece in pieces)
 
 
 def closest(text: str, statement: str, limit: int = 1) -> list[str]:
@@ -143,6 +149,11 @@ def shared(answer: str, text: str) -> float:
     """回答里有几成的字能在原文里连着找到。"""
     pairs = _pairs(answer)
     return len(pairs & _pairs(text)) / len(pairs) if pairs else 0.0
+
+
+def _pieces_of(quote: str) -> list[str]:
+    """中间用省略号略过的，分成几截。"""
+    return [plain for piece in _ELLIPSIS.split(quote) if (plain := _plain(piece))]
 
 
 def _pairs(text: str) -> set[str]:

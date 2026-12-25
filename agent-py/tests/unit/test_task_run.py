@@ -292,6 +292,7 @@ async def test_unsupported_claim_is_caught_before_finishing():
     ("1408×6=8448 元", None), ("1408 元 × 6 晚 = 8548 元", "1408 元 × 6 = 8448"), ("573×6 + 1452×4 = 9246", None),
     ("合计 8448 + 5369 = 13917", "8448 + 5369 = 13817"), ("3,438+5,808=9,246", None), ("1/3×3=1，2026-12-25", None),
     ("P6 每晚 1408 元", None), ("83×1.5=124.5", None), ("83×1.5=125", None), ("A=5，B=6", None),
+    ("9 晚 × 1934 元 = **17396 元**", "9 晚 × 1934 = 17406"), ("**2** × 3 = **6**", None),
     ("8×(3+2)=40", None), ("总额 1596×7=11172 = 11172 元", None),
 ])
 def test_sums_are_checked_by_code(text, right):
@@ -338,16 +339,16 @@ async def test_broken_verifier_does_not_block_finishing():
 
 async def test_planned_work_cannot_skip_the_check():
     kit, _ = checked_kit(goal_check={"points": [{"ask": "天数", "covered": False}]})
-    assert not kit.run.unchecked and await kit.run.before_answer() == []
+    assert not kit.run.holds_answer and await kit.run.before_answer(ANSWER) == []
     await kit("plan", subgoals=["查天数"])
-    assert kit.run.unchecked
-    problems = await kit.run.before_answer()
+    assert kit.run.holds_answer
+    problems = await kit.run.before_answer(ANSWER)
     assert any("S1 还没了结" in p for p in problems) is False and any("天数" in p for p in problems)
     # 一直不改也不会卡死，按记录定完成情况
     for _ in range(2):
-        assert await kit.run.before_answer()
-    assert await kit.run.before_answer() == []
-    assert not kit.run.unchecked and kit.run.state.outcome is Outcome.INSUFFICIENT
+        assert await kit.run.before_answer(ANSWER)
+    assert await kit.run.before_answer(ANSWER) == []
+    assert kit.run.state.outcome is Outcome.INSUFFICIENT
 
 
 ANSWER = "正式员工每年 12 天年假 [E1]。"
@@ -358,10 +359,60 @@ async def closing(kit: Kit, answer: str) -> str:
     return await kit.run.closing(citations.feed(answer) + citations.flush(), citations)
 
 
+WRONG = {"source": "E1", "quote": "每年 10 天", "correction": "是 10 天，不是 12 天。"}
+
+
+async def planned_kit(**replies) -> tuple[Kit, Model]:
+    """列过计划、已经用 finish_task 核对过，正要写回答。"""
+    kit, model = checked_kit(claim_verify={"results": [{"id": "C1", "verdict": "yes"}, {"id": "C2", "verdict": "partly"}]}, **replies)
+    await kit("plan", subgoals=["查天数"])
+    await kit("search", query="年假")
+    await kit("note", **FACT, closes="S1")
+    await kit("note", kind="guess", text="例外不清楚")
+    assert "可以写回答了" in await kit("finish", outcome="answered")
+    return kit, model
+
+
+async def test_planned_answers_are_sent_back_once_when_written_wrong():
+    kit, model = await planned_kit(answer_check={"errors": [WRONG]})
+    # 核对过结论也还扣着：写的时候可能抄错
+    assert kit.run.holds_answer
+    assert "是 10 天，不是 12 天。" in (await kit.run.before_answer(ANSWER))[0]
+    asked = model.asked["answer_check"]
+    assert [(pair["source"], pair["lines"]) for pair in asked["pairs"]] == [("E1", ["每年 10 天。"]), ("C1", ["年假 10 天"])]
+    assert [source["id"] for source in asked["sources"]] == ["E1", "C1"]
+    # 改对了就没有更正
+    model.replies["answer_check"] = {}
+    assert await kit.run.before_answer("每年 10 天 [E1]。") == []
+    text = await closing(kit, "每年 10 天 [E1]。")
+    assert "更正" not in text and "**依据**" in text and "coverage_check" not in model.asked
+    assert kit.run.state.outcome is Outcome.ANSWERED
+
+
+async def test_planned_answers_still_wrong_get_a_correction():
+    kit, _ = await planned_kit(answer_check={"errors": [{"source": "C1", "quote": "年假 10 天", "correction": "应为 10 天。"}]})
+    assert await kit.run.before_answer(ANSWER) and await kit.run.before_answer(ANSWER) == []
+    assert "**更正**\n\n- 应为 10 天。" in await closing(kit, ANSWER)
+    assert kit.run.state.outcome is Outcome.UNCERTAIN
+
+
+async def test_stopped_work_is_not_held_but_checked_afterwards():
+    kit, model = await planned_kit(answer_check={"errors": [WRONG]})
+    assert await kit.run.before_answer(ANSWER)
+    # 正要重写时被叫停：不再扣住，按新写的那份核对
+    kit.run.state.stopped_by, model.replies["answer_check"] = "time", {}
+    assert not kit.run.holds_answer and await kit.run.before_answer(ANSWER) == []
+    assert "更正" not in await closing(kit, ANSWER)
+
+
+async def test_wrong_sums_in_the_answer_are_caught_by_code():
+    kit, _ = await planned_kit()
+    assert "10×3 = 30" in (await kit.run.before_answer("三年一共 10×3=31 天 [E1]。"))[0]
+
+
 async def test_simple_answers_are_checked_after_they_are_sent():
-    wrong = {"source": "E1", "quote": "每年 10 天", "correction": "是 10 天，不是 12 天。"}
     kit, _ = checked_kit(coverage_check={"coverage": "full"}, answer_check={"errors": [
-        wrong, wrong | {"quote": "编的原话"}, wrong | {"source": "E7"}, {"correction": "说不出依据"}]})
+        WRONG, WRONG | {"quote": "编的原话"}, WRONG | {"source": "E7"}, {"correction": "说不出依据"}]})
     await kit("search", query="年假")
     text = await closing(kit, ANSWER)
     # 说不出原文怎么写的，不算数

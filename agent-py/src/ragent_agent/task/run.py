@@ -74,6 +74,9 @@ class TaskRun:
         self._run_step = 0
         self._offset = workspace.task.steps
         self._rejections = 0
+        # 写好的回答里和依据对不上的。None 表示还没核对
+        self._errors: list[str] | None = None
+        self._rewritten = False
         self._resumed = False
         self._spent = 0
         self.tokens = 0
@@ -195,39 +198,65 @@ class TaskRun:
         return [], [*checked.partly, *([f"{'、'.join(weak)} 站不住，回答里不要当成事实说"] if weak else [])]
 
     @property
-    def unchecked(self) -> bool:
-        """列过计划、还没核对过的任务，这时写出来的回答不能直接给用户。被叫停的就按已有的写，不再核对。"""
-        return bool(self.state.subgoals) and self.state.outcome is None and self.state.stopped_by is None
+    def holds_answer(self) -> bool:
+        """列过计划的任务，写好的回答核对过才给用户看。被叫停的来不及改了，写到哪就给到哪。"""
+        checks = self.state.outcome is None or self._verifier is not None
+        return bool(self.state.subgoals) and self.state.stopped_by is None and checks
 
-    async def before_answer(self) -> list[str]:
-        """没调用 finish_task 就开始回答的，系统替它核对。返回要先处理的问题。"""
-        return (await self.finish(assess(self.state), ""))[0] if self.unchecked else []
+    async def before_answer(self, answer: str) -> list[str]:
+        """回答给用户看之前的核对，返回要先处理的问题。先看查清楚没有，再看写出来的和依据对不对得上。"""
+        self._errors = None
+        if not self.holds_answer:
+            return []
+        # 没调用 finish_task 就开始回答的，系统替它核对
+        if self.state.outcome is None and (problems := (await self.finish(assess(self.state), ""))[0]):
+            return problems
+        citations = CitationFilter(self.ledger.sources.__contains__)
+        text = citations.feed(answer) + citations.flush()
+        self._errors = await self._find_errors(text, self._cited(text, citations))
+        if not self._errors or self._rewritten:
+            return []
+        # 只退一次。还有错就照常给用户，末尾写上更正
+        self._rewritten = True
+        self._note_check([f"退回重写：{error}" for error in self._errors])
+        return [f"{error}（对照原文看一遍，写错了就直接写对的；没写错就照原样再写一遍，不用解释为什么没改）" for error in self._errors]
 
     async def closing(self, answer: str, citations: CitationFilter) -> str:
         """回答写完了，返回由系统接在后面的内容：更正和来源清单。"""
+        cited = self._cited(answer, citations)
+        if self._errors is None:
+            self._errors = await self._review(answer, cited)
+        if self._errors:
+            self.state.outcome = Outcome.UNCERTAIN
+            self._note_check([f"更正：{error}" for error in self._errors])
+        self.settle()
+        text = CORRECTIONS_TITLE + "\n".join(f"- {error}" for error in self._errors) if self._errors else ""
+        return text + render_sources(answer, cited, self.ledger, self.state)
+
+    async def _review(self, answer: str, cited: list[str]) -> list[str]:
+        """没扣住的回答，发完再核对。没列计划的，完成情况也按核对结果定。"""
+        if self._verifier is None or not cited:
+            return []
+        if self.state.subgoals or self.state.stopped_by:
+            return await self._find_errors(answer, cited)
+        errors, coverage = await asyncio.gather(
+            self._find_errors(answer, cited), self._verifier.coverage(self.workspace, answer))
+        if coverage:
+            self.state.outcome = _COVERAGE[coverage]
+        return errors
+
+    async def _find_errors(self, answer: str, cited: list[str]) -> list[str]:
+        return await self._verifier.find_errors(self.workspace, answer, cited) if self._verifier and cited else []
+
+    def _cited(self, answer: str, citations: CitationFilter) -> list[str]:
+        """回答引用了哪些来源。一个都没标的由系统补上。"""
         if not citations.cited:
             seen = dict.fromkeys(i for move in self.state.moves for i in move.sources)
             citations.adopt(likely_sources(answer, self.ledger, seen))
-        corrections = await self.review_answer(answer, citations.cited)
-        self.settle()
-        text = CORRECTIONS_TITLE + "\n".join(f"- {c}" for c in corrections) if corrections else ""
-        return text + render_sources(answer, citations.cited, self.ledger, self.state)
+        return citations.cited
 
-    async def review_answer(self, answer: str, cited: list[str]) -> list[str]:
-        """没列计划的任务，回答发完后核对引用，返回给用户看的更正。完成情况也按核对结果定。
-
-        列过计划的在写回答前已经核对过了。
-        """
-        if self._verifier is None or not cited or self.state.subgoals or self.state.stopped_by:
-            return []
-        checked = await self._verifier.check_answer(self.workspace, answer, cited)
-        if checked.coverage:
-            self.state.outcome = _COVERAGE[checked.coverage]
-        if checked.corrections:
-            self.state.outcome = Outcome.UNCERTAIN
-            self.state.revisions.append(
-                Revision(step=self.state.steps, thought="核对回答", changes=[f"更正：{c}" for c in checked.corrections]))
-        return list(checked.corrections)
+    def _note_check(self, changes: list[str]) -> None:
+        self.state.revisions.append(Revision(step=self.state.steps, thought="核对回答", changes=changes))
 
     def trail(self, tracing: Tracing, citations: CitationFilter) -> list[str]:
         """收尾时把依据的去向补进链路：看到的里面采用了哪些、引用了哪些。返回值得注意的事。"""

@@ -102,7 +102,7 @@ async def test_gives_up_on_hopeless_or_lasting_failures(monkeypatch, error, left
 async def test_unchecked_answers_never_reach_the_user(monkeypatch):
     chat = Conversation(monkeypatch, TALK, LOOK, TALK)
     chat.task.plan(Plan.model_validate({"subgoals": [{"text": "一"}]}))
-    chat.bridge._holds_answer = lambda: chat.task.unchecked
+    chat.bridge._holds_answer = lambda: chat.task.holds_answer
     verdicts = [["还有一问没答"], []]
 
     @chat.run.active.agent.output_validator
@@ -123,7 +123,7 @@ async def test_unchecked_answers_never_reach_the_user(monkeypatch):
 async def test_words_before_a_tool_call_are_shown_as_usual(monkeypatch):
     chat = Conversation(monkeypatch, "say_and_look", TALK)
     chat.task.plan(Plan.model_validate({"subgoals": [{"text": "一"}]}))
-    chat.bridge._holds_answer = lambda: chat.task.unchecked
+    chat.bridge._holds_answer = lambda: chat.task.holds_answer
     await chat.drive()
     assert [data["delta"] for name, data in chat.events if name == "message"] == ["我查一下"]
 

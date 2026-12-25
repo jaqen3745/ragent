@@ -146,12 +146,13 @@ class AgentFactory:
 
 
 async def _check_before_answering(ctx: RunContext[RunDeps], output: Any) -> Any:
-    """列了计划却没核对就开始回答的，先核对。没通过就接着做，那段回答用户没有看到。"""
+    """列过计划的，回答先核对再给用户看。没通过就接着做，那段回答用户没有看到。"""
     task = ctx.deps.task
     if task is None or isinstance(output, DeferredToolRequests):
         return output
-    if problems := await task.before_answer():
-        raise ModelRetry("这段回答还没有给用户看。系统核对后发现还有问题，处理完再重新写回答：\n- " + "\n- ".join(problems))
+    if problems := await task.before_answer(output):
+        raise ModelRetry("系统核对后发现这段回答还有问题：\n- " + "\n- ".join(problems)
+                         + "\n处理完重新写一份完整的回答。用户没有看到这一份，所以新的回答里不要提到它，也不要提到核对、反馈和修改。")
     return output
 
 

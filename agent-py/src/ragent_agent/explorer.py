@@ -120,6 +120,9 @@ class Explorer:
         if task is None:
             return Exploration(mode, text, steps=steps, tokens=tokens, duration_ms=elapsed(), first_text_ms=first.at)
 
+        if task.holds_answer:
+            # 核对完才一起给用户
+            first.at = elapsed()
         text, citations = _check(text, task.ledger)
         ending = await task.closing(text, citations)
         cited, outcome = citations.cited, task.settle()

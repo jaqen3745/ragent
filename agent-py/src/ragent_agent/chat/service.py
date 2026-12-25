@@ -215,7 +215,7 @@ class ChatService:
                              holds_batch=lambda names: asks_user(names, toolbox.needs_confirm, deps.locked),
                              denied=run.denied,
                              citations=citations,
-                             holds_answer=lambda: task is not None and task.unchecked)
+                             holds_answer=lambda: task is not None and task.holds_answer)
         kind = "ask" if "user_prompt" in run.inputs else "confirm_resume"
         root = None
         try:
