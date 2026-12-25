@@ -4,8 +4,13 @@ from collections.abc import Sequence
 from typing import Any
 
 from ragent_agent.evaluation.metrics import LABELS
+from ragent_agent.trace.explain import Layer
 
 _BY_TAG = "covered"
+_LAYERS = (
+    "资料：库里没有；检索：没召回或被筛掉；判断：看到了没采用；回答：引用了没说对。"
+    "普通工具循环不标引用，判断和回答分不开，都算在判断里。"
+)
 
 
 def render_report(results: Sequence[dict[str, Any]], modes: Sequence[str]) -> str:
@@ -23,6 +28,13 @@ def render_report(results: Sequence[dict[str, Any]], modes: Sequence[str]) -> st
         for tag in tags:
             tagged = [r for r in results if tag in r["tags"]]
             lines.append(_row(tag, [_mean(_of(tagged, mode), _BY_TAG, percent) for mode in modes]))
+
+    if any(r.get("lost") for r in results):
+        lines += ["", "## 没答对的要点丢在哪一层", "", "| | " + " | ".join(modes) + " |", "|---|" + "---|" * len(modes)]
+        for layer in Layer:
+            lines.append(_row(layer, [
+                str(sum(lost["layer"] == layer for r in _of(results, mode) for lost in r.get("lost", []))) for mode in modes]))
+        lines += ["", _LAYERS]
 
     if errors := [r for r in results if "error" in r]:
         lines += ["", "## 出错的", "", *(f"- {r['case']}（{r['mode']}）：{r['error']}" for r in errors)]

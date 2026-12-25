@@ -1,6 +1,7 @@
-"""评测用例，一行一个 JSON。
+"""评测用例，一行一个 JSON。现成的一份在 evals/cases.jsonl，由 evals/cases.py 生成。
 
-{"id": "leave-01", "question": "……", "tags": ["多跳"], "key_points": ["……"], "documents": ["人事制度.md"]}
+{"id": "leave-01", "question": "……", "tags": ["多跳"], "documents": ["人事制度.md"],
+ "key_points": [{"text": "正确回答要说到的一点", "quote": "它在资料里的原话"}]}
 """
 
 from pathlib import Path
@@ -8,6 +9,14 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 
 from ragent_agent.task.state import Outcome
+
+
+class KeyPoint(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str
+    # 答错时靠它查丢在哪一步。没有对应原文的留空，比如“说明资料里没有”
+    quote: str = ""
 
 
 class Case(BaseModel):
@@ -18,7 +27,7 @@ class Case(BaseModel):
     # 分组看结果用，比如 单跳、多跳、矛盾、无答案、错误前提
     tags: list[str] = []
     # 正确回答必须说到的要点。无答案的用例写“资料没有说明……”
-    key_points: list[str]
+    key_points: list[KeyPoint]
     # 回答问题需要看到的文档，写文档名
     documents: list[str] = []
     # 问题里没提、要在探索中才会发现的名称。查的过程中用到了，说明它会顺着新信息往下找

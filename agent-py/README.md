@@ -94,8 +94,10 @@ scripts/remote.sh run bash -c 'export AGENT_MODEL_URL=http://127.0.0.1:18081 JAV
 ## 评测
 
 ```bash
-uv run python -m ragent_agent.evaluation cases.jsonl --modes rag,react,task --repeat 3 --out result
+uv run python -m ragent_agent.evaluation cases.jsonl --modes rag,react,task --repeat 3 --judge 模型编号 --out result
 ```
+
+现成的题在 `evals/`：30 道题和 8 份虚构制度，用 `evals/load_documents.py` 传进单独的评测库。评判模型别用太小的，见 `evaluation/judge.py`。
 
 同一批问题用三种方式各答一遍，输出 `report.md` 和逐条的 `results.jsonl`。用例格式见 `evaluation/cases.py`，指标含义见 `evaluation/metrics.py`。
 
