@@ -1,4 +1,4 @@
-"""评测用例，一行一个 JSON。现成的一份在 evals/cases.jsonl，由 evals/cases.py 生成。
+"""评测用例，一行一个 JSON。手写的一份在 evals/cases.jsonl，由 evals/cases.py 生成；evals/generate.py 可以现出一套新的。
 
 {"id": "leave-01", "question": "……", "tags": ["多跳"], "documents": ["人事制度.md"],
  "key_points": [{"text": "正确回答要说到的一点", "quote": "它在资料里的原话"}]}
@@ -19,6 +19,23 @@ class KeyPoint(BaseModel):
     quote: str = ""
 
 
+class Expect(BaseModel):
+    """按文字判分的标准，答案是程序算出来的才有。里面的值在整套资料里都不重复。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # 必须都说到
+    says: list[str] = []
+    # 不能当成答案说出来的：旧版的、不算数的那份的，或者缺了条件本来算不出来的
+    never: list[str] = []
+    # 和答案同一列的其他值。一口气全列出来不算答对
+    rivals: list[str] = []
+    # 资料里缺的那一项。非空时，正确的回答是说清楚缺了它，提到其中一个就行
+    missing: list[str] = []
+    # 推导过程中查到的每个值，用来看引用的原文里到底有没有
+    terms: list[str] = []
+
+
 class Case(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -36,6 +53,8 @@ class Case(BaseModel):
     wrong_premise: str | None = None
     # 可以接受的完成情况
     outcomes: list[Outcome] = [Outcome.ANSWERED]
+    # 有它就按文字判分，不请模型评判。这时 key_points 是推出答案要用到的每一步
+    expect: Expect | None = None
 
     @property
     def answerable(self) -> bool:

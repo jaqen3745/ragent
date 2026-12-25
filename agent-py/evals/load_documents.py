@@ -1,7 +1,7 @@
-"""把 evals/documents 传进“集团知识库”，走正常的入库流程。已经有的跳过。
+"""把一个或几个文件夹里的文档传进知识库，走正常的入库流程。已经有的跳过，知识库没有就建。
 
 只在单独的评测库里用，别传进回归测试的库，否则检索样本会变。要先起好指向评测库的 Java 和入库服务：
-    python -m evals.load_documents http://127.0.0.1:9195
+    python -m evals.load_documents http://127.0.0.1:9195 group_kb=evals/documents
 """
 
 import asyncio
@@ -13,50 +13,68 @@ import psycopg
 
 from ragent_agent.config import load_settings
 
-DOCUMENTS = Path(__file__).parent / "documents"
-COLLECTION = "group_kb"
+_WAIT_SECONDS = 500
 
 
-async def main(url: str) -> None:
-    async with (
-        httpx.AsyncClient(base_url=f"{url}/api/ragent", timeout=60) as http,
-        await psycopg.AsyncConnection.connect(**load_settings().pg_params, autocommit=True) as conn,
-    ):
-        async def call(method: str, path: str, **options):
-            body = (await http.request(method, path, **options)).json()
-            if body.get("code") != "0":
-                raise SystemExit(f"{method} {path} 失败: {body}")
-            return body.get("data")
+async def load(http: httpx.AsyncClient, conn: psycopg.AsyncConnection, collection: str, folder: Path) -> None:
+    async def call(method: str, path: str, **options):
+        body = (await http.request(method, path, **options)).json()
+        if body.get("code") != "0":
+            raise SystemExit(f"{method} {path} 失败: {body}")
+        return body.get("data")
 
-        async def rows() -> dict[str, tuple[str, str, int]]:
-            cursor = await conn.execute(
-                "SELECT d.doc_name, d.id, d.status, d.chunk_count FROM t_knowledge_document d JOIN t_knowledge_base b"
-                " ON b.id = d.kb_id WHERE b.collection_name = %s AND b.deleted = 0 AND d.deleted = 0", (COLLECTION,))
-            return {row[0]: row[1:] for row in await cursor.fetchall()}
+    async def library() -> str | None:
+        row = await (await conn.execute(
+            "SELECT id FROM t_knowledge_base WHERE collection_name = %s AND deleted = 0", (collection,))).fetchone()
+        return row and row[0]
 
-        http.headers["Authorization"] = (await call(
-            "POST", "/auth/login", json={"username": "admin", "password": "admin"}))["token"]
-        library = await (await conn.execute(
-            "SELECT id FROM t_knowledge_base WHERE collection_name = %s AND deleted = 0", (COLLECTION,))).fetchone()
-        if library is None:
-            raise SystemExit(f"没有知识库 {COLLECTION}，先还原测试库快照")
-        existing = await rows()
-        names = [path for path in sorted(DOCUMENTS.glob("*.md")) if path.name not in existing]
-        for path in names:
-            await call("POST", f"/knowledge-base/{library[0]}/docs/upload",
+    async def rows() -> dict[str, tuple[str, str, int]]:
+        cursor = await conn.execute(
+            "SELECT doc_name, id, status, chunk_count FROM t_knowledge_document WHERE kb_id = %s AND deleted = 0",
+            (await library(),))
+        return {row[0]: row[1:] for row in await cursor.fetchall()}
+
+    if await library() is None:
+        await call("POST", "/knowledge-base", json={
+            "name": collection, "collectionName": collection, "embeddingModel": load_settings().ai.embedding.default_model})
+    target, existing = await library(), await rows()
+    names = [path for path in sorted(folder.glob("*.md")) if path.name not in existing]
+    gate = asyncio.Semaphore(8)
+
+    async def upload(path: Path) -> None:
+        async with gate:
+            await call("POST", f"/knowledge-base/{target}/docs/upload",
                        files={"file": (path.name, path.read_bytes(), "text/markdown")},
                        data={"sourceType": "file", "processMode": "chunk"})
-        existing = await rows()
-        for path in names:
+
+    await asyncio.gather(*(upload(path) for path in names))
+    existing = await rows()
+
+    async def chunk(path: Path) -> None:
+        async with gate:
             await call("POST", f"/knowledge-base/docs/{existing[path.name][0]}/chunk")
-        for _ in range(120):
-            existing = await rows()
-            if all(existing[path.name][1] in ("success", "failed") for path in names):
-                break
-            await asyncio.sleep(0.5)
-        for name, (_, status, count) in sorted(existing.items()):
-            print(status, count, name)
+
+    await asyncio.gather(*(chunk(path) for path in names))
+    for _ in range(_WAIT_SECONDS):
+        existing = await rows()
+        if all(existing[path.name][1] in ("success", "failed") for path in names):
+            break
+        await asyncio.sleep(1)
+    failed = [name for name, (_, status, count) in existing.items() if status != "success" or not count]
+    print(f"{collection}：{len(existing)} 份文档，{sum(count or 0 for _, _, count in existing.values())} 段", "没成功的", failed)
+
+
+async def main(url: str, *targets: str) -> None:
+    async with (
+        httpx.AsyncClient(base_url=f"{url}/api/ragent", timeout=120) as http,
+        await psycopg.AsyncConnection.connect(**load_settings().pg_params, autocommit=True) as conn,
+    ):
+        login = (await http.post("/auth/login", json={"username": "admin", "password": "admin"})).json()
+        http.headers["Authorization"] = login["data"]["token"]
+        for target in targets:
+            collection, _, folder = target.partition("=")
+            await load(http, conn, collection, Path(folder))
 
 
 if __name__ == "__main__":
-    asyncio.run(main(sys.argv[1]))
+    asyncio.run(main(*sys.argv[1:]))

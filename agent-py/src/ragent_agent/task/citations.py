@@ -11,6 +11,7 @@ _CITATION = re.compile(r"[\[【]\s*(E\d+(?:\s*[,，、]\s*E\d+)*)\s*[\]】]")
 _UNFINISHED = re.compile(r"[\[【]\s*(?:E[E\d\s,，、]*)?$")
 _UNFINISHED_MAX = 80
 _EXCERPT_MAX = 80
+SOURCES_TITLE = "\n\n**依据**\n\n"
 
 
 class CitationFilter:
@@ -60,7 +61,7 @@ def render_sources(cited: Sequence[str], ledger: Ledger, state: TaskState | None
             excerpt = " ".join(quotes.get(source_id, "").split()) or ledger.excerpt(source_id, _EXCERPT_MAX)
             line += f"：“{_plain(excerpt)}”" if excerpt else ""
         lines.append(line)
-    return "\n\n**依据**\n\n" + "\n".join(lines)
+    return SOURCES_TITLE + "\n".join(lines)
 
 
 def _plain(text: str) -> str:

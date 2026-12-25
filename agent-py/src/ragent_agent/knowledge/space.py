@@ -59,7 +59,7 @@ class KnowledgeSpace:
                  router: ModelRouter, settings: RetrievalSettings, tracing: Tracing = DISABLED):
         self._repository = repository
         self._retrieval = retrieval
-        self._engine = engine
+        self.engine = engine
         self._router = router
         self._settings = settings
         self._tracing = tracing
@@ -97,7 +97,7 @@ class KnowledgeSpace:
             )
             limit = self._settings.candidate_limit
             merged = fuse([by_meaning, by_words])[: limit if limit > 0 else None]
-            found = (await self._engine.refine(query, merged))[: self._settings.top_k]
+            found = (await self.engine.refine(query, merged))[: self._settings.top_k]
             # 证据闸门看的是语义，字面上确实出现过的不该因此丢掉
             found = found or by_words[: self._settings.top_k]
             stage.keep(found)

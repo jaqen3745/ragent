@@ -62,7 +62,7 @@ class AgentFactory:
                  memory: MemoryService, compactor: Compactor, task_tools: TaskTools, verifier: ClaimVerifier,
                  tracing: Tracing = DISABLED):
         self._pool = pool
-        self._model = model
+        self.model = model
         self._settings = settings
         self._search = search
         self._repository = repository
@@ -116,7 +116,7 @@ class AgentFactory:
         instrumentation = self._tracing.instrument(recording)
 
         agent: Agent[Any, Any] = Agent(
-            self._model,
+            self.model,
             deps_type=RunDeps,
             instructions=persona,
             output_type=[str, DeferredToolRequests],

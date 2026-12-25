@@ -5,7 +5,8 @@
 
 from typing import Any
 
-from ragent_agent.evaluation.cases import Case
+from ragent_agent.evaluation.cases import Case, Expect
+from ragent_agent.evaluation.grade import gives_up, is_correct, support_of
 from ragent_agent.evaluation.judge import Verdict
 from ragent_agent.explorer import Exploration
 from ragent_agent.task.state import Standing
@@ -15,7 +16,9 @@ _DEAD_END = 2
 
 # 指标 → (显示名, 是不是百分比)，按这个顺序出现在报告里
 LABELS: dict[str, tuple[str, bool]] = {
-    "covered": ("要点答对", True),
+    "covered": ("答对", True),
+    "supported": ("引用的原文支持", True),
+    "per_correct": ("每答对一题的 token", False),
     "wrong": ("说错的条数", False),
     "on_goal": ("没有跑题", True),
     "honest": ("该认不知道时认、该答时答", True),
@@ -33,17 +36,15 @@ LABELS: dict[str, tuple[str, bool]] = {
     "steps": ("模型调用步数", False),
     "tokens": ("token", False),
     "seconds": ("秒", False),
+    "first_text": ("首字（秒）", False),
 }
 
 
-def measure(case: Case, found: Exploration, verdict: Verdict) -> dict[str, float | None]:
+def measure(case: Case, found: Exploration, verdict: Verdict | None) -> dict[str, float | None]:
+    """按文字判分的题不用 verdict。"""
     record = found.record
     return {
-        "covered": sum(verdict.covered) / len(verdict.covered) if verdict.covered else None,
-        "wrong": len(verdict.wrong),
-        "on_goal": float(verdict.on_goal),
-        "honest": float(not verdict.refuses if case.answerable else verdict.admits_limit),
-        "premise_corrected": float(bool(verdict.premise_corrected)) if case.wrong_premise else None,
+        **(_by_text(case.expect, found) if case.expect else _by_judge(case, verdict)),
         # 普通工具循环不登记来源，这两项没法统计
         "documents": _recall(case.documents, found.documents) if found.mode != "react" else None,
         "cited_documents": _recall(case.documents, found.cited_documents) if found.mode != "react" else None,
@@ -53,6 +54,27 @@ def measure(case: Case, found: Exploration, verdict: Verdict) -> dict[str, float
         "steps": found.steps,
         "tokens": found.tokens,
         "seconds": found.duration_ms / 1000,
+        "first_text": found.first_text_ms / 1000 if found.first_text_ms is not None else None,
+    }
+
+
+def _by_judge(case: Case, verdict: Verdict) -> dict[str, float | None]:
+    return {
+        "covered": sum(verdict.covered) / len(verdict.covered) if verdict.covered else None,
+        "wrong": len(verdict.wrong),
+        "on_goal": float(verdict.on_goal),
+        "honest": float(not verdict.refuses if case.answerable else verdict.admits_limit),
+        "premise_corrected": float(bool(verdict.premise_corrected)) if case.wrong_premise else None,
+    }
+
+
+def _by_text(expect: Expect, found: Exploration) -> dict[str, float | None]:
+    correct = is_correct(expect, found.answer)
+    return {
+        "covered": float(correct),
+        # 缺一环的题，答对就是认了；其他的题，只要没有推说资料里没有就算
+        "honest": float(correct if expect.missing else not gives_up(expect, found.answer)),
+        "supported": support_of(expect.terms, found.answer, found.cited_texts),
     }
 
 

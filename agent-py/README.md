@@ -97,7 +97,16 @@ scripts/remote.sh run bash -c 'export AGENT_MODEL_URL=http://127.0.0.1:18081 JAV
 uv run python -m ragent_agent.evaluation cases.jsonl --modes rag,react,task --repeat 3 --judge 模型编号 --out result
 ```
 
-现成的题在 `evals/`：30 道题和 8 份虚构制度，用 `evals/load_documents.py` 传进单独的评测库。评判模型别用太小的，见 `evaluation/judge.py`。
+题目有两种：
+
+- 手写的 30 道在 `evals/cases.jsonl`，配 8 份虚构制度，请模型评判。评判模型别用太小的，见 `evaluation/judge.py`。
+- `python -m evals.generate 种子 --out 目录` 现出一套：虚构公司的 200 多份制度，答案由程序算出来，按文字判分。难度从查一张表到连查八张、跨八家公司。换个种子就是全新的题。
+
+文档用 `evals/load_documents.py` 传进单独的评测库。
+
+- `--quick`：只看检索能不能找到，几秒钟
+- `--faults model,blind`：故意出错，看还能不能答对
+- `python -m ragent_agent.evaluation.compare 旧结果 --with 新结果`：同题成对比较。先拿同一个版本的两次结果比，知道自然波动有多大
 
 同一批问题用三种方式各答一遍，输出 `report.md` 和逐条的 `results.jsonl`。用例格式见 `evaluation/cases.py`，指标含义见 `evaluation/metrics.py`。
 

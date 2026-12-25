@@ -93,7 +93,7 @@ async def open_services(settings: Settings):
             verifier=ClaimVerifier(router), tracing=tracing,
         )
         explorer = Explorer(factory, PlainRag(search, model, settings.agent,
-                                              include_doc_name=retrieval.include_doc_name), ids, tracing)
+                                              include_doc_name=retrieval.include_doc_name, tracing=tracing), ids, tracing)
         chat = ChatService(
             pool=pool, ids=ids, store=store, tasks=tasks, factory=factory, memory=memory, records=records,
             guard=InputGuard(router, store, enabled=guarded, tracing=tracing), tracing=tracing,
