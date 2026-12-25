@@ -256,7 +256,7 @@ class Model:
     def __init__(self, **replies):
         self.replies, self.asked = replies, {}
 
-    async def complete(self, messages, effort, purpose, *, as_json):
+    async def complete(self, messages, effort, purpose):
         self.asked[purpose] = json.loads(messages[0].parts[1].content)
         reply = self.replies.get(purpose, {})
         if isinstance(reply, Exception):
@@ -360,7 +360,7 @@ async def closing(kit: Kit, answer: str) -> str:
 
 async def test_simple_answers_are_checked_after_they_are_sent():
     wrong = {"source": "E1", "quote": "每年 10 天", "correction": "是 10 天，不是 12 天。"}
-    kit, _ = checked_kit(answer_check={"coverage": "full", "errors": [
+    kit, _ = checked_kit(coverage_check={"coverage": "full"}, answer_check={"errors": [
         wrong, wrong | {"quote": "编的原话"}, wrong | {"source": "E7"}, {"correction": "说不出依据"}]})
     await kit("search", query="年假")
     text = await closing(kit, ANSWER)
@@ -374,7 +374,7 @@ async def test_simple_answers_are_checked_after_they_are_sent():
     ("full", Outcome.ANSWERED), ("part", Outcome.PARTIAL), ("none", Outcome.INSUFFICIENT), ("clash", Outcome.CONFLICTING),
     ("乱写", Outcome.ANSWERED)])
 async def test_outcome_of_simple_answers_comes_from_the_check(coverage, outcome):
-    kit, _ = checked_kit(answer_check={"coverage": coverage})
+    kit, _ = checked_kit(coverage_check={"coverage": coverage})
     await kit("search", query="年假")
     assert "更正" not in await closing(kit, ANSWER)
     assert kit.run.state.outcome is outcome

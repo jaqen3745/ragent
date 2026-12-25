@@ -19,7 +19,8 @@ from ragent_agent.agent.plain_model import PlainModel
 from ragent_agent.knowledge.space import KnowledgeSpace
 from ragent_agent.llm.text import load_prompt, strip_code_fence
 from ragent_agent.retrieval.types import Chunk
-from ragent_agent.task.ledger import Ledger
+from ragent_agent.task.citations import statements
+from ragent_agent.task.ledger import Ledger, closest
 from ragent_agent.task.state import SOLID, Claim, TaskState, Workspace
 
 log = logging.getLogger(__name__)
@@ -31,6 +32,7 @@ _CLAIMS_MAX = 30
 _ANCHORS_MAX = 6
 _OTHERS_MAX = 6
 _ATTEMPTS = 2
+_LINES_MAX = 4
 _NUMBER = r"\d+(?:\.\d+)?"
 _UNIT = r"\s*[\u4e00-\u9fff/]{0,4}\s*"
 # 前后还连着别的运算的不看，免得只截到半个算式
@@ -125,18 +127,21 @@ class Verifier:
         """回答已经发出去了，看引用的原文支不支持。"""
         state, ledger = workspace.task, workspace.ledger
         assert state is not None
-        material = {
-            "earlier": workspace.said, "question": "\n".join([state.goal, *state.followups]), "answer": answer,
-            "sources": [{"id": i, "document": ledger.sources[i].title, "text": ledger.sources[i].text or ""} for i in cited],
+        asked = {"earlier": workspace.said, "question": "\n".join([state.goal, *state.followups]), "answer": answer}
+        texts = {i: ledger.sources[i].text or "" for i in cited}
+        material = asked | {
+            # 先把每句话和原文里最像的几行配成对。只给全文时，故意改错的数只发现一半多，配了对能发现 39/40
+            "pairs": [{"said": said, "source": i, "lines": _lines(texts[i], said)}
+                      for i, said in statements(answer).items() if i in texts],
+            "sources": [{"id": i, "document": ledger.sources[i].title, "text": text} for i, text in texts.items()],
         }
-        data = await self._ask("answer-check", material)
-        if not data:
-            return AnswerCheck()
+        # 两件事分开问，放在一次里会互相干扰
+        data, given = await asyncio.gather(self._ask("answer-check", material), self._ask("coverage-check", asked))
         # 只有说得出原文怎么写的才算数，免得把对的改错
         corrections = [str(item["correction"]).strip() for item in _items(data, "errors")
                        if item.get("correction") and item.get("source") in cited
                        and not ledger.check_quote(str(item["source"]), str(item.get("quote") or ""))]
-        coverage = data.get("coverage")
+        coverage = given.get("coverage")
         return AnswerCheck(tuple(corrections), coverage if coverage in ("full", "part", "none", "clash") else None)
 
     async def _ask(self, prompt: str, material: dict[str, Any]) -> dict[str, Any]:
@@ -145,7 +150,9 @@ class Verifier:
         ])
         for _ in range(_ATTEMPTS):
             try:
-                data = json.loads(strip_code_fence(await self._model.complete([request], "off", prompt.replace("-", "_"), as_json=True)))
+                # 不用供应商的 JSON 模式：实测查错的能力会从 39/40 掉到 29/40
+                text = strip_code_fence(await self._model.complete([request], "off", prompt.replace("-", "_")))
+                data, _ = json.JSONDecoder().raw_decode(text[max(text.find("{"), 0):])
                 return data if isinstance(data, dict) else {}
             except ValueError as e:
                 # 偶尔会在文字里夹没转义的引号，再来一次多半就好
@@ -165,6 +172,13 @@ def _claim(claim: Claim, state: TaskState, ledger: Ledger) -> dict[str, Any]:
         ],
         "premises": [state.claims[i].text for i in claim.based_on],
     }
+
+
+def _lines(text: str, said: str) -> list[str]:
+    """最像的几行。是表格的话带上表头，不然看不出哪一列是什么。"""
+    found = closest(text, said, _LINES_MAX)
+    header = next((line.strip() for line in text.splitlines() if line.startswith("|")), None)
+    return found if header is None or header in found else [header, *found]
 
 
 def miscalculated(text: str) -> str | None:

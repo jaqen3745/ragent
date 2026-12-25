@@ -61,7 +61,7 @@ def test_search_shows_every_stage(collected):
     names = {s["name"].split(" qwen")[0] for s in spans}
     assert {"ragent.run.ask", "knowledge_search", "recall", "rerank", "gate"} <= names
     assert any("search_knowledge" in s["name"] for s in spans)
-    assert purposes(spans) == ["answer_check", "embedding", "main", "main", "rerank"]
+    assert purposes(spans) == ["answer_check", "coverage_check", "embedding", "main", "main", "rerank"]
     # 每个节点都连得回根，并且带着身份
     by_id = {s["id"]: s for s in spans}
     for span in spans:

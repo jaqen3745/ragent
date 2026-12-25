@@ -120,20 +120,23 @@ class Ledger(BaseModel):
         text = (source.text or "") if (source := self.sources.get(source_id)) else ""
         if len(text) <= limit:
             return text
-        start = max(text.find(closest(text, quote)) - limit // 2, 0)
+        start = max(text.find("".join(closest(text, quote))) - limit // 2, 0)
         return text[start:start + limit]
 
 
-def closest(text: str, statement: str) -> str:
-    """原文里和这句话最像的一句（或表格的一行），按共有的字算，不调模型。"""
+def closest(text: str, statement: str, limit: int = 1) -> list[str]:
+    """原文里和这句话最像的几句（或表格的几行），按原文顺序。按共有的字算，不调模型。"""
     wanted = _pairs(statement)
-    pieces = [piece for piece in _PIECE.split(text) if len(_plain(piece)) >= _QUOTE_MIN]
+    pieces = [piece.strip() for piece in _PIECE.split(text) if len(_plain(piece)) >= _QUOTE_MIN]
     # 标题几乎总和问题沾边，但说明不了什么
-    pieces = [piece for piece in pieces if not piece.lstrip().startswith("#")] or pieces
-    if not pieces or not wanted:
-        return pieces[0] if pieces else ""
-    # 一样多时短的优先：太长的一段什么都沾一点
-    return max(pieces, key=lambda piece: len(wanted & (own := _pairs(piece))) / (len(own) ** 0.25 or 1))
+    pieces = [piece for piece in pieces if not piece.startswith("#")] or pieces
+
+    def likeness(n: int) -> float:
+        # 一样多时短的优先：太长的一段什么都沾一点
+        own = _pairs(pieces[n])
+        return len(wanted & own) / (len(own) ** 0.25 or 1)
+
+    return [pieces[n] for n in sorted(sorted(range(len(pieces)), key=likeness, reverse=True)[:limit])]
 
 
 def shared(answer: str, text: str) -> float:

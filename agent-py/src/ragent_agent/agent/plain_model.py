@@ -12,8 +12,6 @@ from ragent_agent.tracing import DISABLED, Tracing
 
 _TIMEOUT_SECONDS = 120
 
-_JSON_MODE = ("bailian", "deepseek", "siliconflow")
-
 # off：不思考。low：浅思考，记忆裁决要判断先后和对象，完全不想容易错
 Effort = Literal["off", "low"]
 
@@ -25,11 +23,9 @@ class PlainModel:
         self._provider = provider
         self.name = model.model_name
 
-    async def complete(self, messages: list[ModelMessage], effort: Effort, purpose: str, *, as_json: bool = False) -> str:
-        """回复不完整就抛异常，半截的摘要和裁决都不能用。as_json 让供应商保证格式，不支持的供应商只靠提示词。"""
+    async def complete(self, messages: list[ModelMessage], effort: Effort, purpose: str) -> str:
+        """回复不完整就抛异常，半截的摘要和裁决都不能用。"""
         settings = OpenAIChatModelSettings(temperature=0.3, **_thinking(self._provider, effort))
-        if as_json and self._provider in _JSON_MODE:
-            settings["extra_body"] = {**(settings.get("extra_body") or {}), "response_format": {"type": "json_object"}}
         with self._tracing.purpose(purpose):
             async with asyncio.timeout(_TIMEOUT_SECONDS):
                 response = await model_request(

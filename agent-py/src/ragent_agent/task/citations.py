@@ -70,7 +70,7 @@ def render_sources(answer: str, cited: Sequence[str], ledger: Ledger, state: Tas
         line = f"- [{source_id}] {source.place}"
         # 工具结果里可能有内部字段，只写出处
         if source.kind == "passage":
-            excerpt = quotes.get(source_id) or closest(source.text or "", said.get(source_id) or answer)
+            excerpt = quotes.get(source_id) or "".join(closest(source.text or "", said.get(source_id) or answer))
             line += f"：“{_plain(' '.join(excerpt.split()))}”" if excerpt else ""
         lines.append(line)
     return SOURCES_TITLE + "\n".join(lines)
