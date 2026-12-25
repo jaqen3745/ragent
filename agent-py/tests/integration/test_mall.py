@@ -209,8 +209,17 @@ async def test_after_sale_windows(world):
 
 
 async def test_ticket_numbers_do_not_clash(world):
-    await asyncio.gather(*(world.call("submit_ticket", category="其他", content="x") for _ in range(8)))
+    await asyncio.gather(*(world.call("submit_ticket", category="其他", content=f"x{i}") for i in range(8)))
     assert await world.sql("SELECT count(DISTINCT ticket_no) FROM t_ticket") == [(8,)]
+
+
+async def test_the_same_ticket_is_not_filed_twice(world):
+    replies = await asyncio.gather(*(world.call("submit_ticket", category="其他", content="x") for _ in range(3)))
+    assert sum("没有重复提交" in reply for reply in replies) == 2
+    assert await world.sql("SELECT count(*) FROM t_ticket") == [(1,)]
+    # 另一个人的同样内容照常建
+    await world.call("submit_ticket", "u2", category="其他", content="x")
+    assert await world.sql("SELECT count(*) FROM t_ticket") == [(2,)]
 
 
 async def test_starts_together_and_survives_missing_database(world):

@@ -2,6 +2,7 @@
 
 import dataclasses
 import json
+import re
 from collections.abc import Sequence
 from typing import Any
 
@@ -22,6 +23,7 @@ SUMMARY_HEADER = (
 )
 _EVICTED = "[历史工具结果已省略，原长 "
 _EVICTED_ARGS_MAX = 120
+_SOURCE = re.compile(r"\[(E\d+)\]")
 _KEEP_CYCLES = 2
 
 
@@ -68,7 +70,7 @@ def trim_tool_results(
         if not isinstance(part, ToolReturnPart) or part.tool_name not in evictable or part.tool_call_id in protected:
             return part
         text = part.model_response_str(wrap_if_error=False)
-        placeholder = _placeholder(len(text), calls.get(part.tool_call_id))
+        placeholder = _placeholder(text, calls.get(part.tool_call_id))
         if text.startswith(_EVICTED) or len(placeholder) >= len(text):
             return part
         return dataclasses.replace(part, content=placeholder)
@@ -120,12 +122,15 @@ def fold_steps(messages: list[ModelMessage], foldable: frozenset[str], keep: int
     return [m for i, m in enumerate(messages) if i not in dropped], len(dropped) // 2
 
 
-def _placeholder(length: int, call: ToolCallPart | None) -> str:
-    text = f"{_EVICTED}{length} 字符"
+def _placeholder(result: str, call: ToolCallPart | None) -> str:
+    text = f"{_EVICTED}{len(result)} 字符"
     if call is not None:
         args = _args_text(call)
         text += "，原入参 " + (args if len(args) <= _EVICTED_ARGS_MAX else args[:_EVICTED_ARGS_MAX] + "…")
-    return text + "，需要时可重新调用]"
+    # 任务自主时同样的查法不会再执行，看过的原文只能按编号读
+    if seen := dict.fromkeys(_SOURCE.findall(result)):
+        return f"{text}，当时看到 {'、'.join(seen)}，要看原文用 read_knowledge 按编号读]"
+    return text + "，需要时换个参数再查]"
 
 
 # ---------------------------------------------------------------- 摘要

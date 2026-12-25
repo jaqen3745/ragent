@@ -106,6 +106,7 @@ class AgentSettings(Section):
     mall: MallSettings = MallSettings()
     max_iters: int = 10
     max_retries: int = 3
+    idle_timeout_seconds: float = 90
     task: TaskSettings = TaskSettings()
     sse_timeout_ms: int = 900_000
     memory: Memory = Memory()

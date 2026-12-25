@@ -1,5 +1,6 @@
 import json
 
+from ragent_agent.agent.model import chat_settings
 from ragent_agent.config import load_settings
 
 
@@ -7,6 +8,9 @@ def test_reads_java_yaml_with_defaults():
     settings = load_settings(env={})
     assert settings.agent.chat.provider == "deepseek"
     assert settings.agent.max_iters == 40
+    # 流式回答超时只算两段数据之间的间隔
+    timeout = chat_settings(settings.agent)["timeout"]
+    assert (timeout.read, timeout.connect) == (90, 5)
     assert settings.agent.task.enabled
     # 收尾要赶在事件流超时之前
     assert settings.agent.task.max_seconds * 1000 < settings.agent.sse_timeout_ms

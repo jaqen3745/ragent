@@ -1,6 +1,6 @@
 """主对话模型。单一供应商，没有降级。"""
 
-from openai import AsyncOpenAI
+from openai import AsyncOpenAI, Timeout
 from pydantic_ai.models.openai import OpenAIChatModel, OpenAIChatModelSettings
 from pydantic_ai.profiles import merge_profile
 from pydantic_ai.profiles.openai import OpenAIModelProfile
@@ -12,6 +12,7 @@ from pydantic_ai.providers.openai import OpenAIProvider
 from ragent_agent.config import AgentSettings, Settings
 
 _CHAT_SUFFIX = "/chat/completions"
+_CONNECT_SECONDS = 5.0
 _PROVIDERS: dict[str, type[Provider]] = {"deepseek": DeepSeekProvider, "bailian": AlibabaProvider}
 
 
@@ -47,6 +48,9 @@ def build_chat_model(settings: Settings) -> OpenAIChatModel:
 
 
 def chat_settings(settings: AgentSettings) -> OpenAIChatModelSettings:
-    """主对话的思考强度。挂在 Agent 上而不是模型上，否则摘要和记忆裁决也会跟着用最大强度。"""
-    effort = (settings.chat.reasoning_effort or "").strip()
-    return OpenAIChatModelSettings(openai_reasoning_effort=effort) if effort else OpenAIChatModelSettings()
+    """主对话的思考强度和超时。挂在 Agent 上而不是模型上，否则摘要和记忆裁决也会跟着用最大强度。"""
+    # 超时是“多久没收到数据”，不是总时长，还在出字的回答不会被掐断。不给的话 SDK 要等 10 分钟
+    chosen = OpenAIChatModelSettings(timeout=Timeout(settings.idle_timeout_seconds, connect=_CONNECT_SECONDS))
+    if effort := (settings.chat.reasoning_effort or "").strip():
+        chosen["openai_reasoning_effort"] = effort
+    return chosen

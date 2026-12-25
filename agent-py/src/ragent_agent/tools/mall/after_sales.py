@@ -159,7 +159,7 @@ async def query_after_sale(
 
 @tool(
     "submit_ticket",
-    "为当前登录用户提交人工客服工单，提交后由人工跟进。工单提交后不能修改、也没有查询工单进度的工具，人工能否办成以人工处理结果为准",
+    "为当前登录用户提交人工客服工单，提交后由人工跟进。分类和描述都一样、还没受理的工单不会重复建。工单提交后不能修改、也没有查询工单进度的工具，人工能否办成以人工处理结果为准",
     read_only=False,
 )
 async def submit_ticket(
@@ -179,6 +179,13 @@ async def submit_ticket(
     async with ctx.mall.transaction() as conn:
         # 单号按天累计，排队取号，同时提交也不会重
         await conn.execute("SELECT pg_advisory_xact_lock(hashtext('mall_ticket_no'))")
+        # 上一次的结果没收到、又确认了一遍时，不能让人工看到两张一样的
+        existing = await (await conn.execute(
+            "SELECT ticket_no FROM t_ticket WHERE user_id = %s AND category = %s AND content = %s AND status = '待受理'"
+            " LIMIT 1", (ctx.user_id, category, content),
+        )).fetchone()  # fmt: skip
+        if existing:
+            return f"同样内容的工单之前已经提交，还在待受理，这次没有重复提交\n\n工单号: {existing.ticket_no}"
         [today] = await (await conn.execute(
             "SELECT count(*) FROM t_ticket WHERE ticket_no LIKE %s", (f"{prefix}%",)
         )).fetchone()  # fmt: skip

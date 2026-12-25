@@ -259,3 +259,39 @@ async def test_removing_what_is_not_in_the_cart_is_not_reported_as_done():
     assert "已移除" in await remove(context, {"skuCode": "A", "action": "remove"})
     with pytest.raises(ToolError, match="没有移除"):
         await remove(context, {"skuCode": "B", "action": "remove"})
+
+
+async def test_an_identical_open_ticket_is_not_filed_again():
+    filed = []
+
+    class Cursor:
+        def __init__(self, row=None):
+            self.row = row
+
+        async def fetchone(self):
+            return self.row
+
+    class Conn:
+        async def execute(self, sql, params=()):
+            if sql.startswith("SELECT ticket_no"):
+                return Cursor(next((SimpleNamespace(ticket_no=t[0]) for t in filed if t[1:] == params), None))
+            if sql.startswith("SELECT count"):
+                return Cursor((len(filed),))
+            if sql.startswith("INSERT"):
+                _, number, user, category, content = params
+                filed.append((number, user, category, content))
+            return Cursor()
+
+    @contextlib.asynccontextmanager
+    async def transaction():
+        yield Conn()
+
+    mall = SimpleNamespace(ready=True, transaction=transaction, next_id=lambda: 1)
+    submit = load_tools()["submit_ticket"].call
+    args = {"category": "其他", "content": "屏幕有亮点"}
+    first = await submit(ToolContext("u1", None, mall), args)
+    again = await submit(ToolContext("u1", None, mall), args)
+    assert "已提交" in first and "没有重复提交" in again and filed[0][0] in again
+    await submit(ToolContext("u2", None, mall), args)
+    await submit(ToolContext("u1", None, mall), args | {"content": "充不进电"})
+    assert len(filed) == 3

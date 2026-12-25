@@ -54,7 +54,8 @@ agent:
     model: deepseek-flash
     reasoning-effort: max
   max-iters: 40
-  max-retries: 3  # 主模型一次请求最多试几次
+  max-retries: 2  # 主模型一次请求最多试几次。agent-py 出错后还会从最近进度再来两次
+  idle-timeout-seconds: 90  # 主模型多久没返回数据算超时，不是总时长。回答前长时间不出字的模型要调大
   task:  # 任务自主，由 agent-py 执行，说明见 agent-py/docs/task.md
     enabled: true          # 关掉就是普通的工具循环
     max-seconds: 600       # 一次运行最多多久，到了就用已有的依据收尾，要小于 sse-timeout-ms

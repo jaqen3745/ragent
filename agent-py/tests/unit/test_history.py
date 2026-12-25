@@ -51,9 +51,17 @@ def test_trim_keeps_recent_cycles_and_current_turn():
     trimmed = results(trim_tool_results(history, EVICTABLE))
     # d 是本轮的，c 和 b 是最近两次往返
     assert [trimmed[i][:1] for i in "abcd"] == ["[", "结", "结", "结"]
-    assert trimmed["a"] == '[历史工具结果已省略，原长 200 字符，原入参 {"query":"问"}，需要时可重新调用]'
+    assert trimmed["a"] == '[历史工具结果已省略，原长 200 字符，原入参 {"query":"问"}，需要时换个参数再查]'
     # 传进来的历史不能被改动
     assert results(history)["a"] == "结" * 200
+
+
+def test_trimmed_passages_can_still_be_read_by_number():
+    # 任务自主时同样的查法会被拒绝，占位里要给出能用的办法
+    found = "[E3] 第 1 段\n" + "文" * 200 + "\n[E5]\n" + "文" * 200 + "\n[E3]"
+    history = [ask("1"), *cycle("a", found), *cycle("b"), *cycle("c"), say("答"), ask("2")]
+    text = results(trim_tool_results(history, EVICTABLE))["a"]
+    assert text.endswith("当时看到 E3、E5，要看原文用 read_knowledge 按编号读]")
 
 
 def test_trim_can_reach_into_a_long_turn():
