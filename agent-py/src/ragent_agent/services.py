@@ -89,7 +89,7 @@ async def open_services(settings: Settings):
             pool=pool, model=model, memory=memory, compactor=Compactor(pool, ids, plain, limits), settings=settings.agent, repository=repository,
             space=space, tools=BusinessTools(tools, http, mall, McpServers(settings.agent.mcp.servers)),
             task_tools=TaskTools(space, include_doc_name=retrieval.include_doc_name),
-            verifier=ClaimVerifier(router), tracing=tracing,
+            verifier=ClaimVerifier(plain), tracing=tracing,
         )
         explorer = Explorer(factory, PlainRag(space, model, settings.agent,
                                               include_doc_name=retrieval.include_doc_name, tracing=tracing), ids, tracing)

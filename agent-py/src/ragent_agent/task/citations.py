@@ -49,9 +49,8 @@ def render_sources(cited: Sequence[str], ledger: Ledger, state: TaskState | None
         return ""
     quotes: dict[str, str] = {}
     for claim in state.claims.values() if state else ():
-        for quote in (*claim.support, *claim.against):
-            if quote.counts:
-                quotes.setdefault(quote.source, quote.quote)
+        for quote in claim.support:
+            quotes.setdefault(quote.source, quote.quote)
     lines = []
     for source_id in sorted(cited, key=lambda i: int(i[1:])):
         source = ledger.sources[source_id]

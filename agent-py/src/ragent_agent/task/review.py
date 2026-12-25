@@ -25,36 +25,31 @@ def review(state: TaskState, outcome: Outcome) -> list[str]:
     shaken = by_standing.get(Standing.SHAKEN, [])
     guesses = by_standing.get(Standing.HYPOTHESIS, [])
     open_goals = [s.id for s in state.open_subgoals()]
-    open_gaps = [g.id for g in state.gaps.values() if g.status == "open"]
-    missing = [g.id for g in state.gaps.values() if g.status == "unavailable"]
+    missing = list(state.gaps)
     dropped = [s.id for s in state.subgoals.values() if s.status == "dropped"]
     problems = []
 
-    if shaken:
-        problems.append(f"{_ids(shaken)} 的前提已经不成立，重新找依据、改写或撤回")
+    if shaken and not solid:
+        problems.append(f"{_ids(shaken)} 的前提已经不成立，重新查清楚，用 replaces 换掉")
     if outcome not in _NOTHING_FOUND and state.structured and not solid and not disputed:
         problems.append("没有一条站得住的结论，应该接着找，或改成 insufficient")
     match outcome:
         case Outcome.ANSWERED:
             if open_goals:
-                problems.append(f"子目标 {_ids(open_goals)} 还没了结：完成它，或说明为什么不用做了")
-            if open_gaps:
-                problems.append(f"缺口 {_ids(open_gaps)} 还没有结果：接着找，确实没有就标成 unavailable")
+                problems.append(f"子目标 {_ids(open_goals)} 还没了结：把查到的记下来并填 closes，或用 plan_task 放弃它")
             if missing:
                 problems.append(f"{_ids(missing)} 在资料里没有，算不上完整回答，应该是 partial")
             if disputed:
-                problems.append(f"{_ids(disputed)} 有矛盾：查清哪个对，查不清就改成 conflicting")
-            if guesses:
-                problems.append(f"{_ids(guesses)} 还没有依据：去验证或撤回，验证不了就改成 uncertain")
+                problems.append(f"{_ids(disputed)} 有矛盾：查清哪个对，用 replaces 换掉错的；查不清就改成 conflicting")
         case Outcome.PARTIAL:
-            if not (open_goals or open_gaps or missing or dropped):
-                problems.append("没有记录缺了什么，用 gaps 写清楚哪部分没有答案")
+            if not (open_goals or missing or dropped):
+                problems.append("没有记录缺了什么，用 note_finding 记一条 missing，写清楚哪部分没有答案")
         case Outcome.UNCERTAIN:
-            if not (guesses or disputed or open_gaps or missing):
-                problems.append("没有记录哪里不确定，把拿不准的写成结论或缺口")
+            if not (guesses or disputed or missing):
+                problems.append("没有记录哪里不确定，把拿不准的记成 guess")
         case Outcome.CONFLICTING:
             if not disputed:
-                problems.append("没有记录矛盾，把相反的说法用 against 或 conflicts_with 记下来")
+                problems.append("没有记录矛盾，把相反的说法都记下来，用 contradicts 标明")
         case Outcome.INSUFFICIENT | Outcome.UNANSWERABLE:
             if state.lookups() < _LOOKUPS_MIN:
                 problems.append("只查过一次。没查到不等于没有，换关键词查找、看目录或直接阅读相关文档后再下结论")
@@ -73,12 +68,10 @@ def assess(state: TaskState) -> Outcome:
     if by_standing.get(Standing.DISPUTED):
         return Outcome.CONFLICTING
     solid = any(by_standing.get(standing) for standing in SOLID)
-    unsure = by_standing.get(Standing.HYPOTHESIS) or by_standing.get(Standing.SHAKEN)
     if not solid:
+        unsure = by_standing.get(Standing.HYPOTHESIS) or by_standing.get(Standing.SHAKEN)
         return Outcome.UNCERTAIN if unsure else Outcome.INSUFFICIENT
-    if state.open_subgoals() or any(gap.status != "filled" for gap in state.gaps.values()):
-        return Outcome.PARTIAL
-    return Outcome.UNCERTAIN if unsure else Outcome.ANSWERED
+    return Outcome.PARTIAL if state.open_subgoals() or state.gaps else Outcome.ANSWERED
 
 
 def _group(state: TaskState) -> dict[Standing, list[str]]:

@@ -40,8 +40,8 @@
     {
      "kind": "tool",
      "at": "0000-00-00T00:00:00",
-     "name": "update_task",
-     "displayName": "整理任务进展",
+     "name": "plan_task",
+     "displayName": "列出计划",
      "status": "pending",
      "toolCallId": "call_0_0",
      "callIndex": 0
@@ -62,8 +62,8 @@
     {
      "kind": "tool",
      "at": "0000-00-00T00:00:00",
-     "name": "update_task",
-     "displayName": "整理任务进展",
+     "name": "plan_task",
+     "displayName": "列出计划",
      "status": "running",
      "toolCallId": "call_0_0",
      "callIndex": 0,
@@ -75,8 +75,8 @@
     {
      "kind": "tool",
      "at": "0000-00-00T00:00:00",
-     "name": "update_task",
-     "displayName": "整理任务进展",
+     "name": "plan_task",
+     "displayName": "列出计划",
      "status": "done",
      "toolCallId": "call_0_0",
      "callIndex": 0,
@@ -181,8 +181,8 @@
     {
      "kind": "tool",
      "at": "0000-00-00T00:00:00",
-     "name": "update_task",
-     "displayName": "整理任务进展",
+     "name": "plan_task",
+     "displayName": "列出计划",
      "status": "pending",
      "toolCallId": "call_0_0",
      "callIndex": 0
@@ -203,8 +203,8 @@
     {
      "kind": "tool",
      "at": "0000-00-00T00:00:00",
-     "name": "update_task",
-     "displayName": "整理任务进展",
+     "name": "plan_task",
+     "displayName": "列出计划",
      "status": "running",
      "toolCallId": "call_0_0",
      "callIndex": 0,
@@ -216,8 +216,8 @@
     {
      "kind": "tool",
      "at": "0000-00-00T00:00:00",
-     "name": "update_task",
-     "displayName": "整理任务进展",
+     "name": "plan_task",
+     "displayName": "列出计划",
      "status": "done",
      "toolCallId": "call_0_0",
      "callIndex": 0,
@@ -318,8 +318,8 @@
     {
      "kind": "tool",
      "at": "0000-00-00T00:00:00",
-     "name": "update_task",
-     "displayName": "整理任务进展",
+     "name": "plan_task",
+     "displayName": "列出计划",
      "status": "done",
      "result": "已记录：\n- 新增子目标 S1：保修多久",
      "toolCallId": "call_0_0",
@@ -375,8 +375,8 @@
     {
      "kind": "tool",
      "at": "0000-00-00T00:00:00",
-     "name": "update_task",
-     "displayName": "整理任务进展",
+     "name": "plan_task",
+     "displayName": "列出计划",
      "status": "done",
      "result": "已记录：\n- 子目标 S1：进行中 → 放弃",
      "toolCallId": "call_0_0",

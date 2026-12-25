@@ -1,7 +1,7 @@
-"""工作记忆：目标、计划、结论、缺口和行动记录。
+"""工作记忆：目标、计划、结论和行动记录。
 
-目标由系统写入，模型改不了。其余由模型提交修改，代码校验后整批生效，有一处不对就整批不改。
-结论成不成立不由模型说了算，而是从证据算出来的：撤掉一条依据，靠它推出来的结论会跟着动摇。
+目标由系统写入，模型改不了。计划和发现由模型提交，代码校验过才生效，一条不对只退那一条。
+结论成不成立不由模型说了算，而是从依据算出来的：换掉一条，靠它推出来的结论会跟着动摇。
 """
 
 import re
@@ -26,12 +26,11 @@ class Standing(StrEnum):
     HYPOTHESIS = "待验证"
     DISPUTED = "有矛盾"
     SHAKEN = "前提已动摇"
-    REFUTED = "已否定"
     WITHDRAWN = "已撤回"
 
 
 SOLID = frozenset({Standing.CONFIRMED, Standing.INFERRED})
-FALLEN = frozenset({Standing.REFUTED, Standing.WITHDRAWN, Standing.SHAKEN})
+FALLEN = frozenset({Standing.WITHDRAWN, Standing.SHAKEN})
 
 
 class Outcome(StrEnum):
@@ -50,57 +49,42 @@ class Resume(StrEnum):
     UNFINISHED = "unfinished"
 
 
-STATUS = {
-    "open": "进行中", "done": "完成", "dropped": "放弃", "filled": "已补上", "unavailable": "资料里没有",
-}
+STATUS = {"open": "进行中", "done": "完成", "dropped": "放弃"}
 
 
 # ---------------------------------------------------------------- 状态
 class Quote(BaseModel):
     source: str
     quote: str
-    # 收尾前会另外请模型核对原话撑不撑得起结论。没核对过的先算数
-    verdict: Literal["unchecked", "holds", "fails"] = "unchecked"
-
-    @property
-    def counts(self) -> bool:
-        return self.verdict != "fails"
 
 
 class Subgoal(BaseModel):
     id: str
     text: str
     status: Literal["open", "done", "dropped"] = "open"
-    after: list[str] = []
     note: str = ""
 
 
 class Claim(BaseModel):
     id: str
     text: str
+    # 回答的是哪个子目标
     subgoal: str | None = None
     support: list[Quote] = []
-    against: list[Quote] = []
     # 由哪些结论推出来的
     based_on: list[str] = []
     conflicts_with: list[str] = []
-    withdrawn: bool = False
-    note: str = ""
-
-    @property
-    def supported(self) -> bool:
-        return any(quote.counts for quote in self.support)
-
-    @property
-    def opposed(self) -> bool:
-        return any(quote.counts for quote in self.against)
+    # 被哪条换掉了。换掉之后不再成立
+    replaced_by: str | None = None
+    # 收尾前另外请模型核对依据撑不撑得起。没核对过的先算数，partly 是只撑得起一部分
+    verdict: Literal["unchecked", "yes", "partly", "no"] = "unchecked"
 
 
 class Gap(BaseModel):
+    """找过了，资料里没有。"""
+
     id: str
     text: str
-    status: Literal["open", "filled", "unavailable"] = "open"
-    note: str = ""
 
 
 class Move(BaseModel):
@@ -108,7 +92,7 @@ class Move(BaseModel):
 
     step: int
     tool: str
-    # 用的哪种找法，判断有没有换过方向
+    # 用的哪种找法
     way: str
     args: str
     signature: str
@@ -131,60 +115,41 @@ class _Patch(BaseModel):
 
 
 class SubgoalPatch(_Patch):
-    id: str = Field(pattern=r"^S\d{1,3}$")
+    # 不给编号就是新的
+    id: str | None = Field(default=None, pattern=r"^S\d{1,3}$")
     text: str | None = None
     status: Literal["open", "done", "dropped"] | None = None
-    after: list[str] | None = None
     note: str | None = None
 
 
-class QuotePatch(_Patch):
-    source: str
-    quote: str
-
-
-class ClaimPatch(_Patch):
-    id: str = Field(pattern=r"^C\d{1,3}$")
-    text: str | None = None
-    subgoal: str | None = None
-    support: list[QuotePatch] = []
-    against: list[QuotePatch] = []
-    drop_sources: list[str] = []
-    based_on: list[str] | None = None
-    conflicts_with: list[str] | None = None
-    withdrawn: bool | None = None
-    note: str | None = None
-
-
-class GapPatch(_Patch):
-    id: str = Field(pattern=r"^G\d{1,3}$")
-    text: str | None = None
-    status: Literal["open", "filled", "unavailable"] | None = None
-    note: str | None = None
-
-
-class StateChange(_Patch):
+class Plan(_Patch):
+    subgoals: list[SubgoalPatch] = []
     thought: str = ""
-    understanding: str | None = None
     constraints: list[str] = []
     lifted: list[str] = []
-    subgoals: list[SubgoalPatch] = []
-    claims: list[ClaimPatch] = []
-    gaps: list[GapPatch] = []
     resume: Resume | None = None
 
 
+class Finding(_Patch):
+    kind: Literal["fact", "inference", "guess", "missing"]
+    text: str = Field(min_length=1)
+    quotes: list[Quote] = []
+    based_on: list[str] = []
+    # 弄清了哪个子目标
+    closes: str | None = None
+    # 换掉之前哪一条
+    replaces: str | None = None
+    contradicts: str | None = None
+
+
 class ChangeRejected(Exception):
-    def __init__(self, errors: Sequence[str]):
-        super().__init__("；".join(errors))
-        self.errors = list(errors)
+    pass
 
 
 class TaskState(BaseModel):
     goal: str
-    # 接着做上一个没做完的任务时，用户后来说的话
+    # 接着做之前的任务时，用户后来说的话
     followups: list[str] = []
-    understanding: str = ""
     subgoals: dict[str, Subgoal] = {}
     claims: dict[str, Claim] = {}
     gaps: dict[str, Gap] = {}
@@ -214,16 +179,16 @@ class TaskState(BaseModel):
 
     def standing(self, claim_id: str) -> Standing:
         claim = self.claims[claim_id]
-        if claim.withdrawn:
+        if claim.replaced_by:
             return Standing.WITHDRAWN
-        if claim.opposed and not claim.supported:
-            return Standing.REFUTED
         premises = [self.standing(premise) for premise in claim.based_on]
-        if not claim.supported and any(premise in FALLEN for premise in premises):
+        if not claim.support and any(premise in FALLEN for premise in premises):
             return Standing.SHAKEN
-        if claim.opposed or self._rivals(claim):
+        if self._rivals(claim):
             return Standing.DISPUTED
-        if claim.supported:
+        if claim.verdict == "no":
+            return Standing.HYPOTHESIS
+        if claim.support:
             return Standing.CONFIRMED
         if premises and all(premise in SOLID for premise in premises):
             return Standing.INFERRED
@@ -233,93 +198,106 @@ class TaskState(BaseModel):
         return {claim_id: self.standing(claim_id) for claim_id in self.claims}
 
     def _rivals(self, claim: Claim) -> list[str]:
-        """和它矛盾、而且还没被否定的结论。矛盾是相互的，登记在哪一边都算。"""
+        """和它矛盾、而且还没被换掉的结论。矛盾是相互的，登记在哪一边都算。"""
         return [
             other.id for other in self.claims.values()
-            if other.id != claim.id and (other.id in claim.conflicts_with or claim.id in other.conflicts_with)
-            and not other.withdrawn and not (other.opposed and not other.supported)
+            if other.id != claim.id and not other.replaced_by
+            and (other.id in claim.conflicts_with or claim.id in other.conflicts_with)
         ]
 
     def open_subgoals(self) -> list[Subgoal]:
         return [subgoal for subgoal in self.subgoals.values() if subgoal.status == "open"]
 
-    def waiting_for(self, subgoal: Subgoal) -> list[str]:
-        """还没了结的前置子目标。"""
-        return [i for i in subgoal.after if self.subgoals[i].status == "open"]
-
     def used_sources(self) -> set[str]:
-        return {quote.source for claim in self.claims.values() for quote in (*claim.support, *claim.against)}
+        return {quote.source for claim in self.claims.values() for quote in claim.support}
 
     def lookups(self) -> int:
         """一共做过几次不一样的查找。"""
         return len({(move.way, move.args) for move in self.moves if move.status == "done"})
 
     # ---------------------------------------------------------------- 修改
-    def apply(self, change: StateChange, ledger: Ledger, step: int) -> tuple["TaskState", list[str]]:
+    def plan(self, plan: Plan, step: int) -> tuple["TaskState", list[str]]:
         """返回 (新状态, 发生了哪些变化)。不改自己，校验不过时抛 ChangeRejected。"""
+        draft = self._draft()
+        for patch in plan.subgoals:
+            same = next((s.id for s in draft.subgoals.values() if s.text == patch.text), None)
+            key = patch.id or same or _next_id("S", draft.subgoals)
+            given = patch.model_dump(exclude_none=True, exclude={"id"})
+            if key in draft.subgoals:
+                draft.subgoals[key] = draft.subgoals[key].model_copy(update=given)
+            elif "text" in given:
+                draft.subgoals[key] = Subgoal(id=key, **given)
+            else:
+                raise ChangeRejected(f"没有 {key} 这个子目标，新加的要写 text")
+        if len(draft.subgoals) > _ITEMS_MAX:
+            raise ChangeRejected(f"子目标超过 {_ITEMS_MAX} 条，合并后再记")
+        return self._changed_to(draft, step, plan.thought)
+
+    def note(self, finding: Finding, ledger: Ledger, step: int) -> tuple["TaskState", list[str]]:
+        """记一条发现，编号由系统给。返回值和 plan 一样。"""
+        draft = self._draft()
+        draft._check(finding, ledger)
+        if finding.kind == "missing":
+            new = _next_id("G", draft.gaps)
+            draft.gaps[new] = Gap(id=new, text=finding.text)
+        else:
+            quotes = finding.quotes if finding.kind == "fact" else []
+            premises = finding.based_on
+            if finding.kind == "inference" and not premises:
+                premises = [i for i, standing in draft.standings().items() if standing in SOLID]
+            same = next((c for c in draft.claims.values() if c.text == finding.text and not c.replaced_by), None)
+            new = same.id if same else _next_id("C", draft.claims)
+            claim = draft.claims.setdefault(new, Claim(id=new, text=finding.text))
+            claim.support += [q for q in quotes if q not in claim.support]
+            claim.based_on = list(dict.fromkeys([*claim.based_on, *(i for i in premises if i != new)]))
+            claim.verdict = "unchecked"
+            claim.subgoal = finding.closes or claim.subgoal
+            if finding.contradicts and finding.contradicts != new:
+                claim.conflicts_with = list(dict.fromkeys([*claim.conflicts_with, finding.contradicts]))
+        if finding.replaces and finding.replaces != new:
+            if finding.replaces in draft.gaps:
+                del draft.gaps[finding.replaces]
+            else:
+                draft.claims[finding.replaces].replaced_by = new
+        if finding.closes:
+            status = "dropped" if finding.kind == "missing" else "done"
+            draft.subgoals[finding.closes] = draft.subgoals[finding.closes].model_copy(
+                update={"status": status, "note": f"见 {new}"})
+        return self._changed_to(draft, step, "")
+
+    def _check(self, finding: Finding, ledger: Ledger) -> None:
+        if finding.kind == "fact":
+            if not finding.quotes:
+                raise ChangeRejected("原文写明的要给 quotes；没有原话的，用 inference 或 guess")
+            if problem := next(filter(None, (ledger.check_quote(q.source, q.quote) for q in finding.quotes)), None):
+                raise ChangeRejected(problem)
+        if finding.kind == "inference" and not finding.based_on and not SOLID & set(self.standings().values()):
+            raise ChangeRejected("还没有站得住的结论可以往下推。先记 fact，没有依据的用 guess")
+        for given in (*finding.based_on, finding.contradicts):
+            if given and given not in self.claims:
+                raise ChangeRejected(f"没有 {given} 这条结论，现有：{'、'.join(self.claims) or '无'}")
+        if finding.replaces and finding.replaces not in self.claims and finding.replaces not in self.gaps:
+            raise ChangeRejected(f"没有 {finding.replaces} 这一条可以换掉，现有：{'、'.join([*self.claims, *self.gaps]) or '无'}")
+        if finding.closes and finding.closes not in self.subgoals:
+            raise ChangeRejected(f"没有 {finding.closes} 这个子目标，现有：{'、'.join(self.subgoals) or '无'}")
+        if len(self.claims) >= _ITEMS_MAX:
+            raise ChangeRejected(f"结论已经有 {_ITEMS_MAX} 条，够多了，先收尾")
+
+    def _draft(self) -> "TaskState":
         draft = self.model_copy(deep=True)
         # 行动由系统记录，沿用同一份：同一批里还在执行的工具要往里面填结果
         draft.moves = self.moves
-        errors: list[str] = []
-        if change.understanding:
-            draft.understanding = change.understanding
-        for subgoal in change.subgoals:
-            _upsert(draft.subgoals, Subgoal, subgoal, errors)
-        for claim in change.claims:
-            draft._change_claim(claim, ledger, errors)
-        for gap in change.gaps:
-            _upsert(draft.gaps, Gap, gap, errors)
-        errors += draft._broken_links()
-        if errors:
-            raise ChangeRejected(errors)
+        return draft
 
+    def _changed_to(self, draft: "TaskState", step: int, thought: str) -> tuple["TaskState", list[str]]:
         changes = compare(self, draft)
         if changes:
             draft.progressed_at = step
             # 说过可以收尾之后又有变化，之前的判断作废
             draft.outcome = None
         draft.noted_at = step
-        draft.revisions.append(Revision(step=step, thought=change.thought, changes=changes))
+        draft.revisions.append(Revision(step=step, thought=thought, changes=changes))
         return draft, changes
-
-    def _change_claim(self, patch: ClaimPatch, ledger: Ledger, errors: list[str]) -> None:
-        old_text = self.claims[patch.id].text if patch.id in self.claims else None
-        claim = _upsert(self.claims, Claim, patch, errors, exclude={"support", "against", "drop_sources"})
-        if claim is None:
-            return
-        dropped = set(patch.drop_sources)
-        claim.support = [quote for quote in claim.support if quote.source not in dropped]
-        claim.against = [quote for quote in claim.against if quote.source not in dropped]
-        if claim.text != old_text:
-            # 结论换了说法，原来的核对结果不能沿用
-            for quote in (*claim.support, *claim.against):
-                quote.verdict = "unchecked"
-        for quotes, given in ((claim.support, patch.support), (claim.against, patch.against)):
-            for item in given:
-                if problem := ledger.check_quote(item.source, item.quote):
-                    errors.append(f"{claim.id}：{problem}")
-                elif not any(q.source == item.source and q.quote == item.quote for q in quotes):
-                    quotes.append(Quote(source=item.source, quote=item.quote))
-
-    def _broken_links(self) -> list[str]:
-        errors = []
-        for items, what in ((self.subgoals, "子目标"), (self.claims, "结论"), (self.gaps, "缺口")):
-            if len(items) > _ITEMS_MAX:
-                errors.append(f"{what}超过 {_ITEMS_MAX} 条，合并后再记")
-        for subgoal in self.subgoals.values():
-            errors += [f"{subgoal.id} 依赖的 {i} 不存在" for i in subgoal.after if i not in self.subgoals]
-        for claim in self.claims.values():
-            linked = (*claim.based_on, *claim.conflicts_with)
-            errors += [f"{claim.id} 提到的结论 {i} 不存在" for i in linked if i not in self.claims]
-            if claim.subgoal and claim.subgoal not in self.subgoals:
-                errors.append(f"{claim.id} 所属的子目标 {claim.subgoal} 不存在")
-        if errors:
-            return errors
-        if loop := _find_loop({s.id: s.after for s in self.subgoals.values()}):
-            errors.append(f"子目标互相依赖成了圈：{loop}")
-        if loop := _find_loop({c.id: c.based_on for c in self.claims.values()}):
-            errors.append(f"结论互相证明成了圈：{loop}")
-        return errors
 
 
 # 只有这几个字的，不用模型判断
@@ -385,12 +363,14 @@ class Workspace(BaseModel):
 def compare(before: TaskState, after: TaskState) -> list[str]:
     """只报实质变化。只改措辞不算进展，否则反复改笔记也能躲过停滞检查。"""
     changes = []
-    for name, old, new in (("子目标", before.subgoals, after.subgoals), ("缺口", before.gaps, after.gaps)):
-        for item in new.values():
-            if item.id not in old:
-                changes.append(f"新增{name} {item.id}：{item.text}")
-            elif old[item.id].status != item.status:
-                changes.append(f"{name} {item.id}：{STATUS[old[item.id].status]} → {STATUS[item.status]}")
+    for item in after.subgoals.values():
+        old = before.subgoals.get(item.id)
+        if old is None:
+            changes.append(f"新增子目标 {item.id}：{item.text}")
+        elif old.status != item.status:
+            changes.append(f"子目标 {item.id}：{STATUS[old.status]} → {STATUS[item.status]}")
+    changes += [f"新增缺口 {gap.id}：{gap.text}" for gap in after.gaps.values() if gap.id not in before.gaps]
+    changes += [f"去掉缺口 {gap.id}：{gap.text}" for gap in before.gaps.values() if gap.id not in after.gaps]
     was, now = before.standings(), after.standings()
     for claim_id, standing in now.items():
         if claim_id not in was:
@@ -400,35 +380,5 @@ def compare(before: TaskState, after: TaskState) -> list[str]:
     return changes
 
 
-def _upsert[T: BaseModel](
-    items: dict[str, T], kind: type[T], patch: Any, errors: list[str], exclude: set[str] | None = None
-) -> T | None:
-    """编号由模型自己起，这样同一批里就能互相引用。没见过就新建，见过就只改给了的字段。"""
-    given = patch.model_dump(exclude=exclude, exclude_none=True)
-    item = items.get(patch.id)
-    if item is None:
-        if not given.get("text"):
-            errors.append(f"{patch.id} 是新的，要写 text")
-            return None
-        item = items[patch.id] = kind(**given)
-        return item
-    for key, value in given.items():
-        setattr(item, key, value)
-    return item
-
-
-def _find_loop(links: dict[str, list[str]]) -> str | None:
-    finished: set[str] = set()
-
-    def walk(node: str, path: list[str]) -> str | None:
-        if node in path:
-            return " → ".join([*path[path.index(node):], node])
-        if node in finished:
-            return None
-        for following in links[node]:
-            if loop := walk(following, [*path, node]):
-                return loop
-        finished.add(node)
-        return None
-
-    return next((loop for node in links if (loop := walk(node, []))), None)
+def _next_id(letter: str, items: dict[str, Any]) -> str:
+    return f"{letter}{max((int(key[1:]) for key in items), default=0) + 1}"

@@ -8,10 +8,11 @@ from ragent_agent.task.ledger import Ledger
 from ragent_agent.task.review import assess, review
 from ragent_agent.task.state import (
     ChangeRejected,
+    Finding,
     Outcome,
+    Plan,
     Resume,
     Standing,
-    StateChange,
     TaskState,
     Workspace,
 )
@@ -31,95 +32,118 @@ def ledger() -> Ledger:
     return ledger
 
 
-def quote(source: str, text: str) -> dict:
-    return {"source": source, "quote": text}
+OLD_DAYS = {"quotes": [{"source": "E1", "quote": "每年享有 10 天年休假"}]}
+NEW_DAYS = {"quotes": [{"source": "E2", "quote": "调整为 12 天"}]}
 
 
-OLD_DAYS, NEW_DAYS = quote("E1", "每年享有 10 天年休假"), quote("E2", "调整为 12 天")
+def noted(state: TaskState, ledger: Ledger, *findings: dict, step: int = 1) -> TaskState:
+    """findings 里给了原话的是原文写明的，其余默认是猜测。"""
+    for finding in findings:
+        kind = "fact" if "quotes" in finding else "inference" if "based_on" in finding else "guess"
+        state, _ = state.note(Finding.model_validate({"kind": kind} | finding), ledger, step)
+    return state
 
 
-def changed(state: TaskState, ledger: Ledger, **change) -> TaskState:
-    return state.apply(StateChange.model_validate(change), ledger, step=1)[0]
+def planned(state: TaskState, *subgoals: dict, step: int = 1) -> TaskState:
+    return state.plan(Plan.model_validate({"subgoals": subgoals}), step)[0]
 
 
-def claims(ledger: Ledger, *items: dict) -> TaskState:
-    return changed(TaskState(goal="g"), ledger, claims=list(items))
+def claims(ledger: Ledger, *findings: dict) -> TaskState:
+    return noted(TaskState(goal="g"), ledger, *findings)
 
 
 # ---------------------------------------------------------------- 结论的状态
 def test_standing_comes_from_evidence(ledger):
     state = claims(
         ledger,
-        {"id": "C1", "text": "有原话", "support": [OLD_DAYS]},
-        {"id": "C2", "text": "推出来的", "based_on": ["C1"]},
-        {"id": "C3", "text": "猜的"},
-        {"id": "C4", "text": "两边都有", "support": [OLD_DAYS], "against": [NEW_DAYS]},
-        {"id": "C5", "text": "只有反对", "against": [NEW_DAYS]},
-        {"id": "C6", "text": "靠被否定的推出来", "based_on": ["C5"]},
-        {"id": "C7", "text": "不要了", "support": [OLD_DAYS], "withdrawn": True},
-        {"id": "C8", "text": "靠猜的推出来", "based_on": ["C3"]},
+        {"text": "有原话"} | OLD_DAYS,
+        {"text": "推出来的", "based_on": ["C1"]},
+        {"text": "猜的"},
+        {"text": "靠猜的推出来", "based_on": ["C3"]},
+        {"text": "和另一条矛盾", "contradicts": "C1"} | NEW_DAYS,
     )
     assert state.standings() == {
-        "C1": Standing.CONFIRMED, "C2": Standing.INFERRED, "C3": Standing.HYPOTHESIS, "C4": Standing.DISPUTED,
-        "C5": Standing.REFUTED, "C6": Standing.SHAKEN, "C7": Standing.WITHDRAWN, "C8": Standing.HYPOTHESIS,
+        "C1": Standing.DISPUTED, "C2": Standing.HYPOTHESIS, "C3": Standing.HYPOTHESIS, "C4": Standing.HYPOTHESIS,
+        "C5": Standing.DISPUTED,
     }
+    # 查清楚哪个对以后，靠它推出来的也站住了
+    state = noted(state, ledger, {"text": "12 天是外包的", "replaces": "C5"} | NEW_DAYS)
+    assert [state.standing(i) for i in ("C1", "C2", "C5")] == [Standing.CONFIRMED, Standing.INFERRED, Standing.WITHDRAWN]
 
 
-def test_withdrawing_a_premise_shakes_everything_built_on_it(ledger):
-    state = claims(
-        ledger, {"id": "C1", "text": "甲", "support": [OLD_DAYS]}, {"id": "C2", "text": "乙", "based_on": ["C1"]},
-        {"id": "C3", "text": "丙", "based_on": ["C2"]}, {"id": "C4", "text": "丁", "based_on": ["C1"], "support": [NEW_DAYS]},
-    )
-    after, changes = state.apply(StateChange.model_validate({"claims": [{"id": "C1", "withdrawn": True}]}), ledger, 2)
-    assert changes == ["结论 C1：有依据 → 已撤回", "结论 C2：推断 → 前提已动摇", "结论 C3：推断 → 前提已动摇"]
+def test_replacing_a_premise_shakes_everything_built_on_it(ledger):
+    state = claims(ledger, {"text": "甲"} | OLD_DAYS, {"text": "乙", "based_on": ["C1"]}, {"text": "丙", "based_on": ["C2"]},
+                   {"text": "丁", "based_on": ["C1"]} | {"kind": "fact"} | NEW_DAYS)
+    after, changes = state.note(Finding(kind="guess", text="甲其实不对", replaces="C1"), ledger, 2)
+    assert changes == ["结论 C1：有依据 → 已撤回", "结论 C2：推断 → 前提已动摇", "结论 C3：推断 → 前提已动摇",
+                       "新增结论 C5（待验证）：甲其实不对"]
     # 自己有原话的不受影响
     assert after.standing("C4") is Standing.CONFIRMED
+    assert after.claims["C1"].replaced_by == "C5"
 
 
-def test_contradiction_holds_on_both_sides_until_one_falls(ledger):
-    state = claims(ledger, {"id": "C1", "text": "10 天", "support": [OLD_DAYS]},
-                   {"id": "C2", "text": "12 天", "support": [NEW_DAYS], "conflicts_with": ["C1"]})
-    assert set(state.standings().values()) == {Standing.DISPUTED}
-    settled = changed(state, ledger, claims=[{"id": "C1", "withdrawn": True, "note": "旧规定"}])
-    assert settled.standing("C2") is Standing.CONFIRMED
+def test_finding_the_words_later_confirms_a_guess(ledger):
+    state = claims(ledger, {"text": "每年 10 天"}, {"text": "每年 10 天"} | OLD_DAYS, {"text": "每年 10 天"} | OLD_DAYS)
+    assert list(state.claims) == ["C1"] and len(state.claims["C1"].support) == 1
+    assert state.standing("C1") is Standing.CONFIRMED
 
 
-def test_dropping_the_only_source_turns_a_claim_back_into_a_guess(ledger):
-    state = claims(ledger, {"id": "C1", "text": "甲", "support": [OLD_DAYS]})
-    assert changed(state, ledger, claims=[{"id": "C1", "drop_sources": ["E1"]}]).standing("C1") is Standing.HYPOTHESIS
-
-
-def test_failed_check_stops_counting_until_the_claim_is_reworded(ledger):
-    state = claims(ledger, {"id": "C1", "text": "甲", "support": [OLD_DAYS]})
-    state.claims["C1"].support[0].verdict = "fails"
+def test_failed_check_stops_counting(ledger):
+    state = claims(ledger, {"text": "甲"} | OLD_DAYS)
+    state.claims["C1"].verdict = "partly"
+    assert state.standing("C1") is Standing.CONFIRMED
+    state.claims["C1"].verdict = "no"
     assert state.standing("C1") is Standing.HYPOTHESIS
-    assert changed(state, ledger, claims=[{"id": "C1", "text": "甲，仅限正式员工"}]).standing("C1") is Standing.CONFIRMED
+    # 补了新的依据，重新算数
+    assert noted(state, ledger, {"text": "甲"} | NEW_DAYS).standing("C1") is Standing.CONFIRMED
 
 
-@pytest.mark.parametrize(("change", "message"), [
-    ({"claims": [{"id": "C1", "text": "甲", "support": [quote("E1", "每年 15 天")]}]}, "找不到这句原话"),
-    ({"claims": [{"id": "C1", "text": "甲", "support": [quote("E9", "10 天")]}]}, "没有编号为 E9 的来源"),
-    ({"claims": [{"id": "C1", "text": "甲", "support": [quote("E1", "**")]}]}, "要给出原话"),
-    ({"claims": [{"id": "C1"}]}, "是新的，要写 text"),
-    ({"claims": [{"id": "C1", "text": "甲", "based_on": ["C2"]}, {"id": "C2", "text": "乙", "based_on": ["C1"]}]}, "成了圈"),
-    ({"claims": [{"id": "C1", "text": "甲", "based_on": ["C7"]}]}, "C7 不存在"),
-    ({"claims": [{"id": "C1", "text": "甲", "subgoal": "S3"}]}, "子目标 S3 不存在"),
-    ({"subgoals": [{"id": "S1", "text": "一", "after": ["S1"]}]}, "成了圈"),
+def test_inference_rests_on_everything_solid_unless_told(ledger):
+    state = claims(ledger, {"text": "甲"} | OLD_DAYS, {"text": "猜的"}, {"text": "乙"} | NEW_DAYS)
+    state = noted(state, ledger, {"kind": "inference", "text": "合起来"})
+    assert (state.claims["C4"].based_on, state.standing("C4")) == (["C1", "C3"], Standing.INFERRED)
+
+
+def test_what_was_missing_can_turn_up(ledger):
+    state = noted(planned(TaskState(goal="g"), {"text": "例外"}), ledger, {"kind": "missing", "text": "没写例外", "closes": "S1"})
+    assert (list(state.gaps), state.subgoals["S1"].status) == (["G1"], "dropped")
+    state = noted(state, ledger, {"text": "有例外", "replaces": "G1", "closes": "S1"} | NEW_DAYS)
+    assert (state.gaps, state.subgoals["S1"].status, state.claims["C1"].subgoal) == ({}, "done", "S1")
+
+
+@pytest.mark.parametrize(("finding", "message"), [
+    ({"kind": "fact", "quotes": [{"source": "E1", "quote": "每年 15 天"}]}, "找不到这句原话"),
+    ({"kind": "fact", "quotes": [{"source": "E1", "quote": "10 天"}, {"source": "E9", "quote": "10 天"}]}, "没有编号为 E9 的来源"),
+    ({"kind": "fact", "quotes": [{"source": "E1", "quote": "**"}]}, "要给出原话"),
+    ({"kind": "fact"}, "要给 quotes"),
+    ({"kind": "inference"}, "还没有站得住的结论"),
+    ({"kind": "inference", "based_on": ["C7"]}, "没有 C7 这条结论，现有：C1"),
+    ({"kind": "guess", "contradicts": "C8"}, "没有 C8"),
+    ({"kind": "guess", "replaces": "C9"}, "没有 C9 这一条可以换掉"),
+    ({"kind": "guess", "closes": "S3"}, "没有 S3 这个子目标，现有：无"),
 ])
-def test_one_bad_item_rejects_the_whole_batch(ledger, change, message):
-    state = TaskState(goal="g")
+def test_bad_finding_says_what_is_wrong_and_changes_nothing(ledger, finding, message):
+    state = claims(ledger, {"text": "甲"})
+    before = state.model_dump()
     with pytest.raises(ChangeRejected, match=message):
-        state.apply(StateChange.model_validate({"gaps": [{"id": "G1", "text": "好的"}], **change}), ledger, 1)
-    assert not state.structured
+        state.note(Finding.model_validate({"text": "乙"} | finding), ledger, 2)
+    assert state.model_dump() == before
 
 
-def test_goal_cannot_be_touched(ledger):
-    assert changed(TaskState(goal="原话"), ledger, goal="换一个").goal == "原话"
+# ---------------------------------------------------------------- 计划
+def test_plan_numbers_new_subgoals_and_edits_old_ones():
+    state = planned(TaskState(goal="g"), {"text": "一"}, {"text": "二"})
+    state, changes = state.plan(Plan.model_validate({"subgoals": [
+        {"text": "三"}, {"id": "S1", "status": "done"}, {"text": "二", "status": "dropped", "note": "不用了"}]}), 4)
+    assert changes == ["子目标 S1：进行中 → 完成", "子目标 S2：进行中 → 放弃", "新增子目标 S3：三"]
+    assert (state.progressed_at, state.subgoals["S2"].note) == (4, "不用了")
+    with pytest.raises(ChangeRejected, match="没有 S9 这个子目标"):
+        planned(state, {"id": "S9", "status": "done"})
 
 
-def test_rewording_is_not_progress(ledger):
-    state = claims(ledger, {"id": "C1", "text": "甲"})
-    after, changes = state.apply(StateChange.model_validate({"claims": [{"id": "C1", "text": "甲甲"}]}), ledger, 9)
+def test_rewording_is_not_progress():
+    state = planned(TaskState(goal="g"), {"text": "一"})
+    after, changes = state.plan(Plan.model_validate({"subgoals": [{"id": "S1", "text": "一一"}]}), 9)
     assert (changes, after.progressed_at, after.noted_at) == ([], 1, 9)
 
 
@@ -165,7 +189,7 @@ def test_only_real_sources_get_through(ledger, pieces, expected):
 
 
 def test_source_list_quotes_what_the_claim_relied_on(ledger):
-    state = claims(ledger, {"id": "C1", "text": "甲", "support": [OLD_DAYS]})
+    state = claims(ledger, {"text": "甲"} | OLD_DAYS)
     ledger.add_result("查订单", '{"内部字段": 1}')
     text = render_sources(["E3", "E2", "E1"], ledger, state)
     assert text.splitlines()[-3:] == [
@@ -177,23 +201,22 @@ def test_source_list_quotes_what_the_claim_relied_on(ledger):
 # ---------------------------------------------------------------- 收尾
 def described(ledger: Ledger, kind: str) -> TaskState:
     """几种典型的结局。"""
-    solid = {"id": "C1", "text": "甲", "support": [OLD_DAYS]}
-    change = {
-        "solved": {"subgoals": [{"id": "S1", "text": "一", "status": "done"}], "claims": [solid]},
-        "half": {"claims": [solid], "gaps": [{"id": "G1", "text": "缺", "status": "unavailable"}]},
-        "guess": {"claims": [solid, {"id": "C2", "text": "猜"}]},
-        "clash": {"claims": [solid | {"against": [NEW_DAYS]}]},
-        "nothing": {"gaps": [{"id": "G1", "text": "缺", "status": "unavailable"}]},
-        "open": {"subgoals": [{"id": "S1", "text": "一"}], "claims": [solid]},
-        "shaken": {"claims": [{"id": "C1", "text": "甲", "against": [NEW_DAYS]}, {"id": "C2", "text": "乙", "based_on": ["C1"]}]},
-    }[kind]
-    return changed(TaskState(goal="g"), ledger, **change)
+    solid, missing = {"text": "甲"} | OLD_DAYS, {"kind": "missing", "text": "缺"}
+    plan = planned(TaskState(goal="g"), {"text": "一"})
+    return {
+        "solved": lambda: noted(plan, ledger, solid | {"closes": "S1"}),
+        "half": lambda: claims(ledger, solid, missing),
+        "guess": lambda: claims(ledger, solid, {"text": "猜"}),
+        "clash": lambda: claims(ledger, solid, {"text": "乙", "contradicts": "C1"} | NEW_DAYS),
+        "nothing": lambda: claims(ledger, missing),
+        "open": lambda: noted(plan, ledger, solid),
+        "shaken": lambda: claims(ledger, solid, {"text": "乙", "based_on": ["C1"]}, {"text": "不是甲", "replaces": "C1"}),
+    }[kind]()
 
 
 @pytest.mark.parametrize(("kind", "allowed", "refused"), [
     ("solved", Outcome.ANSWERED, Outcome.CONFLICTING),
     ("half", Outcome.PARTIAL, Outcome.ANSWERED),
-    ("guess", Outcome.UNCERTAIN, Outcome.ANSWERED),
     ("clash", Outcome.CONFLICTING, Outcome.ANSWERED),
 ])
 def test_declared_outcome_must_match_the_record(ledger, kind, allowed, refused):
@@ -206,6 +229,9 @@ def test_declared_outcome_must_match_the_record(ledger, kind, allowed, refused):
 def test_unfinished_or_shaken_work_cannot_be_called_done(ledger):
     assert any("S1" in problem for problem in review(described(ledger, "open"), Outcome.ANSWERED))
     assert any("前提" in problem for problem in review(described(ledger, "shaken"), Outcome.UNCERTAIN))
+    # 有站得住的结论时，留着几条没清理的旧结论不碍事
+    assert review(noted(described(ledger, "shaken"), ledger, {"text": "丙"} | NEW_DAYS), Outcome.ANSWERED) == []
+    assert review(described(ledger, "guess"), Outcome.ANSWERED) == review(described(ledger, "guess"), Outcome.UNCERTAIN) == []
     assert any("没有一条站得住" in problem for problem in review(described(ledger, "nothing"), Outcome.PARTIAL))
 
 
@@ -242,7 +268,7 @@ def started(ledger: Ledger) -> Workspace:
 
 def test_unfinished_task_survives_small_talk_and_can_be_resumed(ledger):
     workspace = started(ledger)
-    workspace.task = changed(workspace.task, ledger, claims=[{"id": "C1", "text": "甲", "support": [OLD_DAYS]}])
+    workspace.task = noted(workspace.task, ledger, {"text": "甲"} | OLD_DAYS)
     workspace.task.steps = 5
     workspace.begin("谢谢")
     workspace.begin("把刚才那件事做完")
@@ -260,7 +286,7 @@ def test_going_on_needs_no_judgement(ledger, text):
     workspace.begin(text)
     assert (workspace.task.goal, workspace.task.followups) == ("查年假", [text])
     # 有没做完的就接没做完的，不接中间那句闲聊
-    workspace.task = changed(workspace.task, ledger, subgoals=[{"id": "S1", "text": "天数"}])
+    workspace.task = planned(workspace.task, {"text": "天数"})
     workspace.begin("谢谢")
     assert workspace.begin(text).goal == "查年假"
 
@@ -280,7 +306,7 @@ def test_an_answer_to_a_question_keeps_the_original_question_in_sight(ledger):
 
 def test_finished_task_is_not_offered_as_unfinished(ledger):
     workspace = started(ledger)
-    workspace.task = changed(workspace.task, ledger, claims=[{"id": "C1", "text": "甲", "support": [OLD_DAYS]}])
+    workspace.task = noted(workspace.task, ledger, {"text": "甲"} | OLD_DAYS)
     workspace.task.outcome = Outcome.ANSWERED
     workspace.begin("下一个问题")
     assert workspace.unfinished is None
@@ -304,5 +330,5 @@ def test_constraints_belong_to_the_conversation(ledger):
 
 def test_workspace_round_trip(ledger):
     workspace = started(ledger)
-    workspace.task = changed(workspace.task, ledger, claims=[{"id": "C1", "text": "甲", "support": [OLD_DAYS]}])
+    workspace.task = noted(workspace.task, ledger, {"text": "甲"} | OLD_DAYS)
     assert Workspace.model_validate(workspace.model_dump(mode="json")) == workspace

@@ -10,9 +10,10 @@ from ragent_agent.config import TaskSettings
 from ragent_agent.knowledge.repository import Base, Document
 from ragent_agent.knowledge.space import Found, Outline, Range, SearchFailed, fuse, sections_of
 from ragent_agent.retrieval.types import Chunk
+from ragent_agent.task.ledger import Source
 from ragent_agent.task.render import render_task
-from ragent_agent.task.run import TaskRun
-from ragent_agent.task.state import Outcome, Standing, Workspace
+from ragent_agent.task.run import TaskRun, versions
+from ragent_agent.task.state import Outcome, Plan, Standing, Workspace
 from ragent_agent.task.tools import TaskTools
 from ragent_agent.task.verify import ClaimVerifier
 
@@ -211,24 +212,35 @@ async def test_failures_hide_details_and_can_be_retried():
 
 
 # ---------------------------------------------------------------- 认知和收尾
+FACT = {"kind": "fact", "text": "年假 10 天", "quotes": [{"source": "E1", "quote": "每年 10 天"}]}
+
+
 async def test_record_then_finish():
     kit = Kit()
     await kit("search", query="年假")
-    text = await kit("update", thought="查到了", claims=[
-        {"id": "C1", "text": "年假 10 天", "support": [{"source": "E1", "quote": "每年 10 天"}], "against": None}])
-    assert text == "已记录：\n- 新增结论 C1（有依据）：年假 10 天"
-    with pytest.raises(ToolFailed, match="没有记录"):
-        await kit("update", thought="", claims=[{"id": "C2", "text": "乱写", "support": [{"source": "E1", "quote": "20 天"}]}])
+    assert await kit("note", **FACT, based_on=None) == "已记录：\n- 新增结论 C1（有依据）：年假 10 天"
+    with pytest.raises(ToolFailed, match="没有记录：E1 里找不到这句原话"):
+        await kit("note", **FACT | {"quotes": [{"source": "E1", "quote": "20 天"}]})
+    with pytest.raises(ToolFailed, match="格式不对，没有记录：kind"):
+        await kit("note", kind="别的", text="乱写")
     assert "矛盾" in await kit("finish", outcome="conflicting")
     assert "可以写回答了，完成情况：完整回答" in await kit("finish", outcome="answered")
     # 之后又有变化，要重新核对
-    await kit("update", thought="", gaps=[{"id": "G1", "text": "还缺"}])
+    await kit("note", kind="missing", text="还缺")
     assert kit.run.state.outcome is None
+
+
+async def test_plan_accepts_plain_sentences():
+    kit = Kit()
+    text = await kit("plan", subgoals=["查天数", {"text": "查例外", "id": None}], constraints=["只看正式员工"])
+    assert text == "已记录：\n- 新增约束：只看正式员工\n- 新增子目标 S1：查天数\n- 新增子目标 S2：查例外"
+    with pytest.raises(ToolFailed, match="没有 S7"):
+        await kit("plan", subgoals=[{"id": "S7", "status": "done"}])
 
 
 async def test_stubborn_claims_are_replaced_by_what_the_record_shows():
     kit = Kit()
-    await kit("update", thought="", gaps=[{"id": "G1", "text": "缺", "status": "unavailable"}])
+    await kit("note", kind="missing", text="缺")
     for _ in range(3):
         assert "还不能" in await kit("finish", outcome="answered")
     assert "依据不足" in await kit("finish", outcome="answered")
@@ -236,33 +248,36 @@ async def test_stubborn_claims_are_replaced_by_what_the_record_shows():
 
 
 async def test_unsupported_quote_is_caught_before_finishing():
-    class Router:
-        async def chat(self, messages, tier, **options):
-            return '```json\n{"results":[{"n":1,"holds":false,"reason":"说的是试用期"}]}\n```'
+    class Model:
+        async def complete(self, messages, effort, purpose):
+            return '```json\n{"results":[{"id":"C1","verdict":"no","reason":"说的是试用期"},{"id":"C2","verdict":"partly","reason":"没写天数"}]}\n```'
 
-    kit = Kit(new_run(verifier=ClaimVerifier(Router())))
+    kit = Kit(new_run(verifier=ClaimVerifier(Model())))
     await kit("read", document=kit.run.ledger.label_document("doc-1"))
-    await kit("update", thought="", claims=[
-        {"id": "C1", "text": "正式员工没有年假", "support": [{"source": "E2", "quote": "试用期没有年假"}]}])
+    await kit("note", kind="fact", text="正式员工没有年假", quotes=[{"source": "E2", "quote": "试用期没有年假"}])
+    await kit("note", kind="fact", text="试用期没有年假", quotes=[{"source": "E2", "quote": "试用期没有年假"}])
     text = await kit("finish", outcome="answered")
-    assert "E2 支持不了 C1：说的是试用期" in text
+    assert "C1 的依据撑不起它：说的是试用期" in text and "C2" not in text
     assert kit.run.state.standing("C1") is Standing.HYPOTHESIS
+    # 只提醒一次。再收尾就放行，但说清楚哪些不能当事实写
+    text = await kit("finish", outcome="answered")
+    assert "可以写回答了" in text and "C1 站不住" in text
 
 
 async def test_broken_verifier_does_not_block_finishing():
-    class Router:
-        async def chat(self, *args, **options):
+    class Model:
+        async def complete(self, *args):
             raise RuntimeError
 
-    kit = Kit(new_run(verifier=ClaimVerifier(Router())))
+    kit = Kit(new_run(verifier=ClaimVerifier(Model())))
     await kit("search", query="年假")
-    await kit("update", thought="", claims=[{"id": "C1", "text": "10 天", "support": [{"source": "E1", "quote": "10 天"}]}])
+    await kit("note", **FACT)
     assert "可以写回答了" in await kit("finish", outcome="answered")
 
 
 async def test_resume_goes_on_counting_and_may_be_repeated():
     kit = Kit()
-    await kit("update", thought="", constraints=["只看正式员工"], subgoals=[{"id": "S1", "text": "查清楚"}])
+    await kit("plan", constraints=["只看正式员工"], subgoals=["查清楚"])
     kit.run.enter_step(6, 0)
     kit.run.workspace.begin("刚才那件事接着弄")
     run = TaskRun(kit.run.workspace, TaskSettings(), None, max_steps=40, timeout_seconds=900)
@@ -270,13 +285,13 @@ async def test_resume_goes_on_counting_and_may_be_repeated():
     text = render_task(run)
     assert "用户在这之前说的，从早到晚：\n- 年假有几天\n" in text and "一直有效：\n- 只看正式员工" in text
     later = Kit(run)
-    assert "已经接上之前的任务：年假有几天" in await later("update", thought="", resume="unfinished")
-    await later("update", thought="", resume="unfinished", subgoals=[{"id": "S1", "status": "done"}])
+    assert "已经接上之前的任务：年假有几天" in await later("plan", resume="unfinished")
+    await later("plan", resume="unfinished", subgoals=[{"id": "S1", "status": "done"}])
     run.enter_step(2, 0)
     assert (run.state.steps, run.state.goal, run.state.followups) == (8, "年假有几天", ["刚才那件事接着弄"])
     assert run.stop_reason() is None
     with pytest.raises(ToolFailed, match="没有这个可以接着做的任务"):
-        await Kit()("update", thought="", resume="last")
+        await Kit()("plan", resume="last")
 
 
 def test_restart_keeps_counting_steps_and_tokens():
@@ -292,15 +307,62 @@ def test_restart_keeps_counting_steps_and_tokens():
 async def test_model_always_sees_goal_evidence_and_warnings():
     kit = Kit(new_run(stall_warn=2, stall_stop=5))
     await kit("search", query="年假")
-    await kit("update", thought="", understanding="问正式员工", subgoals=[
-        {"id": "S1", "text": "查天数", "status": "done"}, {"id": "S2", "text": "查例外"},
-        {"id": "S3", "text": "汇总", "after": ["S2"]}], claims=[
-        {"id": "C1", "text": "10 天", "support": [{"source": "E1", "quote": "10 天"}]}])
+    await kit("plan", subgoals=["查天数", "查例外"])
+    await kit("note", **FACT, closes="S1")
     kit.run.enter_step(4, 0)
     text = render_task(kit.run)
-    for part in ("目标（用户原话）：年假有几天", "- S3 [进行中，要等 S2] 汇总", "- C1 [有依据] 10 天（依据 E1）",
-                 "按意思检索", "最近 2 步没有新内容"):
+    for part in ("目标（用户原话）：年假有几天", "- S1 [完成] 查天数（见 C1）", "- C1 [有依据] 年假 10 天（依据 E1）",
+                 "按意思检索", "最近 2 步认知没有推进"):
         assert part in text
+
+
+# ---------------------------------------------------------------- 提醒
+async def test_wandering_without_notes_is_not_progress():
+    kit = Kit(new_run(stall_warn=2, stall_stop=4))
+    for step in range(1, 9):
+        kit.run.enter_step(step, 0)
+        chunk = Chunk(f"n{step}", f"第 {step} 份", "kb", 1.0, doc_id=f"n{step}", doc_name=f"资料{'甲乙丙丁戊己庚辛'[step - 1]}.md", index=0)
+        kit.space.found = Found((chunk,))
+        if step == 4:
+            assert any("已经查了 3 步还没有记录" in r for r in kit.run.reminders())
+        await kit("search", query=f"第 {step} 次")
+    # 前三步算进展，之后一直有新段落也不算
+    assert kit.run.state.progressed_at == 3 and kit.run.stop_reason() == "stall"
+
+    kit = Kit(new_run(stall_warn=2, stall_stop=4))
+    for step in range(1, 9):
+        kit.run.enter_step(step, 0)
+        kit.run.record_result("query_order", "查订单", {"n": step}, f"第 {step} 个")
+    assert kit.run.state.progressed_at == 8
+
+
+def started(goal: str) -> TaskRun:
+    workspace = Workspace()
+    workspace.begin(goal)
+    run = TaskRun(workspace, TaskSettings(), None, max_steps=40, timeout_seconds=900)
+    run.enter_step(1, 0)
+    return run
+
+
+@pytest.mark.parametrize(("goal", "hint"), [
+    ("年假有几天", False), ("总部的陶安要去潭州出差，住宿每晚最多能报多少元？", False),
+    ("转正要什么材料？调薪流程是什么？", True), ("甲项目去 3 晚，乙项目去 5 晚，一共能报多少？对比一下", True),
+])
+def test_questions_with_several_parts_are_pointed_out_at_once(goal, hint):
+    run = started(goal)
+    assert any("不止一件事" in r for r in run.reminders()) is hint
+    assert run.quiet is not hint
+    run.plan(Plan.model_validate({"subgoals": [{"text": "一"}]}))
+    assert not any("不止一件事" in r for r in run.reminders())
+
+
+def test_versions_of_one_document_are_pointed_out():
+    def named(*titles: str) -> list[Source]:
+        return [Source(id=f"E{n}", kind="passage", title=title) for n, title in enumerate(titles)]
+
+    assert versions(named("差旅办法（2024版）.md", "差旅办法（2026 版）.md", "人事制度.md")) == [["差旅办法（2024版）.md", "差旅办法（2026 版）.md"]]
+    assert versions(named("报销指南v1.md", "报销指南 v2.1.pdf")) == [["报销指南v1.md", "报销指南 v2.1.pdf"]]
+    assert versions(named("总部差旅标准.md", "物流差旅标准.md", "A1 手册.md", "A2 手册.md")) == []
 
 
 # ---------------------------------------------------------------- 知识空间里的纯计算

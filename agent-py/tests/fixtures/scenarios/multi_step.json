@@ -96,8 +96,8 @@
     {
      "kind": "tool",
      "at": "0000-00-00T00:00:00",
-     "name": "update_task",
-     "displayName": "整理任务进展",
+     "name": "plan_task",
+     "displayName": "列出计划",
      "status": "pending",
      "toolCallId": "call_1_0",
      "callIndex": 1
@@ -130,8 +130,8 @@
     {
      "kind": "tool",
      "at": "0000-00-00T00:00:00",
-     "name": "update_task",
-     "displayName": "整理任务进展",
+     "name": "plan_task",
+     "displayName": "列出计划",
      "status": "running",
      "toolCallId": "call_1_0",
      "callIndex": 1,
@@ -156,13 +156,13 @@
     {
      "kind": "tool",
      "at": "0000-00-00T00:00:00",
-     "name": "update_task",
-     "displayName": "整理任务进展",
+     "name": "plan_task",
+     "displayName": "列出计划",
      "status": "done",
      "toolCallId": "call_1_0",
      "callIndex": 1,
      "batchId": "<task>-1",
-     "result": "已记录：\n- 新增子目标 S1：拆封后能不能退\n- 新增子目标 S2：有没有例外\n- 新增缺口 G1：例外情形",
+     "result": "已记录：\n- 新增子目标 S1：拆封后能不能退\n- 新增子目标 S2：有没有例外",
      "startedAt": "<ms>",
      "endedAt": "<ms>",
      "durationMs": "<ms>",
@@ -247,7 +247,7 @@
      "toolCallId": "call_2_0",
      "callIndex": 3,
      "batchId": "<task>-2",
-     "result": "现在还不能这样收尾：\n- 没有一条站得住的结论，应该接着找，或改成 insufficient\n- 子目标 S1、S2 还没了结：完成它，或说明为什么不用做了\n- 缺口 G1 还没有结果：接着找，确实没有就标成 unavailable",
+     "result": "现在还不能这样收尾：\n- 没有一条站得住的结论，应该接着找，或改成 insufficient\n- 子目标 S1、S2 还没了结：把查到的记下来并填 closes，或用 plan_task 放弃它",
      "startedAt": "<ms>",
      "endedAt": "<ms>",
      "durationMs": "<ms>",
@@ -273,8 +273,8 @@
     {
      "kind": "tool",
      "at": "0000-00-00T00:00:00",
-     "name": "update_task",
-     "displayName": "整理任务进展",
+     "name": "note_finding",
+     "displayName": "记录发现",
      "status": "pending",
      "toolCallId": "call_3_0",
      "callIndex": 4
@@ -295,8 +295,32 @@
     {
      "kind": "tool",
      "at": "0000-00-00T00:00:00",
-     "name": "update_task",
-     "displayName": "整理任务进展",
+     "name": "note_finding",
+     "displayName": "记录发现",
+     "status": "pending",
+     "toolCallId": "call_3_1",
+     "callIndex": 5
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "plan_task",
+     "displayName": "列出计划",
+     "status": "pending",
+     "toolCallId": "call_3_2",
+     "callIndex": 6
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "note_finding",
+     "displayName": "记录发现",
      "status": "running",
      "toolCallId": "call_3_0",
      "callIndex": 4,
@@ -308,13 +332,75 @@
     {
      "kind": "tool",
      "at": "0000-00-00T00:00:00",
-     "name": "update_task",
-     "displayName": "整理任务进展",
-     "status": "done",
+     "name": "note_finding",
+     "displayName": "记录发现",
+     "status": "running",
+     "toolCallId": "call_3_1",
+     "callIndex": 5,
+     "batchId": "<task>-3"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "plan_task",
+     "displayName": "列出计划",
+     "status": "running",
+     "toolCallId": "call_3_2",
+     "callIndex": 6,
+     "batchId": "<task>-3"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "note_finding",
+     "displayName": "记录发现",
+     "status": "failed",
      "toolCallId": "call_3_0",
      "callIndex": 4,
      "batchId": "<task>-3",
-     "result": "已记录：\n- 子目标 S1：进行中 → 完成\n- 子目标 S2：进行中 → 放弃\n- 缺口 G1：进行中 → 资料里没有",
+     "result": "没有记录：E1 里找不到这句原话：编出来的一句。照抄原文，不要改写或拼接",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": false
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "note_finding",
+     "displayName": "记录发现",
+     "status": "done",
+     "toolCallId": "call_3_1",
+     "callIndex": 5,
+     "batchId": "<task>-3",
+     "result": "已记录：\n- 子目标 S2：进行中 → 放弃\n- 新增缺口 G1：例外情形",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "plan_task",
+     "displayName": "列出计划",
+     "status": "done",
+     "toolCallId": "call_3_2",
+     "callIndex": 6,
+     "batchId": "<task>-3",
+     "result": "已记录：\n- 子目标 S1：进行中 → 放弃",
      "startedAt": "<ms>",
      "endedAt": "<ms>",
      "durationMs": "<ms>",
@@ -344,7 +430,7 @@
      "displayName": "核对完成情况",
      "status": "pending",
      "toolCallId": "call_4_0",
-     "callIndex": 5
+     "callIndex": 7
     }
    ],
    [
@@ -366,7 +452,7 @@
      "displayName": "核对完成情况",
      "status": "running",
      "toolCallId": "call_4_0",
-     "callIndex": 5,
+     "callIndex": 7,
      "batchId": "<task>-4"
     }
    ],
@@ -379,7 +465,7 @@
      "displayName": "核对完成情况",
      "status": "done",
      "toolCallId": "call_4_0",
-     "callIndex": 5,
+     "callIndex": 7,
      "batchId": "<task>-4",
      "result": "可以写回答了，完成情况：依据不足。\n只写站得住的结论，每条后面标来源编号；推断要说明是推断；有矛盾、没找到、拿不准的如实写出来。",
      "startedAt": "<ms>",
@@ -513,10 +599,10 @@
     {
      "kind": "tool",
      "at": "0000-00-00T00:00:00",
-     "name": "update_task",
-     "displayName": "整理任务进展",
+     "name": "plan_task",
+     "displayName": "列出计划",
      "status": "done",
-     "result": "已记录：\n- 新增子目标 S1：拆封后能不能退\n- 新增子目标 S2：有没有例外\n- 新增缺口 G1：例外情形",
+     "result": "已记录：\n- 新增子目标 S1：拆封后能不能退\n- 新增子目标 S2：有没有例外",
      "toolCallId": "call_1_0",
      "batchId": "<task>-1",
      "callIndex": 1,
@@ -552,7 +638,7 @@
      "name": "finish_task",
      "displayName": "核对完成情况",
      "status": "done",
-     "result": "现在还不能这样收尾：\n- 没有一条站得住的结论，应该接着找，或改成 insufficient\n- 子目标 S1、S2 还没了结：完成它，或说明为什么不用做了\n- 缺口 G1 还没有结果：接着找，确实没有就标成 unavailable",
+     "result": "现在还不能这样收尾：\n- 没有一条站得住的结论，应该接着找，或改成 insufficient\n- 子目标 S1、S2 还没了结：把查到的记下来并填 closes，或用 plan_task 放弃它",
      "toolCallId": "call_2_0",
      "batchId": "<task>-2",
      "callIndex": 3,
@@ -571,13 +657,41 @@
     {
      "kind": "tool",
      "at": "0000-00-00T00:00:00",
-     "name": "update_task",
-     "displayName": "整理任务进展",
-     "status": "done",
-     "result": "已记录：\n- 子目标 S1：进行中 → 完成\n- 子目标 S2：进行中 → 放弃\n- 缺口 G1：进行中 → 资料里没有",
+     "name": "note_finding",
+     "displayName": "记录发现",
+     "status": "failed",
+     "result": "没有记录：E1 里找不到这句原话：编出来的一句。照抄原文，不要改写或拼接",
      "toolCallId": "call_3_0",
      "batchId": "<task>-3",
      "callIndex": 4,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "note_finding",
+     "displayName": "记录发现",
+     "status": "done",
+     "result": "已记录：\n- 子目标 S2：进行中 → 放弃\n- 新增缺口 G1：例外情形",
+     "toolCallId": "call_3_1",
+     "batchId": "<task>-3",
+     "callIndex": 5,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "plan_task",
+     "displayName": "列出计划",
+     "status": "done",
+     "result": "已记录：\n- 子目标 S1：进行中 → 放弃",
+     "toolCallId": "call_3_2",
+     "batchId": "<task>-3",
+     "callIndex": 6,
      "startedAt": "<ms>",
      "endedAt": "<ms>",
      "durationMs": "<ms>"
@@ -599,7 +713,7 @@
      "result": "可以写回答了，完成情况：依据不足。\n只写站得住的结论，每条后面标来源编号；推断要说明是推断；有矛盾、没找到、拿不准的如实写出来。",
      "toolCallId": "call_4_0",
      "batchId": "<task>-4",
-     "callIndex": 5,
+     "callIndex": 7,
      "startedAt": "<ms>",
      "endedAt": "<ms>",
      "durationMs": "<ms>"

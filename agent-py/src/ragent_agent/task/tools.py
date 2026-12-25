@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from pydantic_ai import RunContext
 from pydantic_ai.exceptions import ToolFailed
 
@@ -19,7 +19,7 @@ from ragent_agent.retrieval.render import render_evidence
 from ragent_agent.retrieval.types import Chunk
 from ragent_agent.task.review import MEANING
 from ragent_agent.task.run import TaskRun
-from ragent_agent.task.state import ChangeRejected, Outcome, Resume, StateChange
+from ragent_agent.task.state import ChangeRejected, Finding, Outcome, Plan, Resume
 
 log = logging.getLogger(__name__)
 
@@ -27,10 +27,11 @@ SEARCH = "search_knowledge"
 READ = "read_knowledge"
 BROWSE = "browse_knowledge"
 RELATED = "related_knowledge"
-UPDATE = "update_task"
+PLAN = "plan_task"
+NOTE = "note_finding"
 FINISH = "finish_task"
 # 只改工作记忆的工具，内容都在工作记忆里
-COGNITION = frozenset({UPDATE, FINISH})
+COGNITION = frozenset({PLAN, NOTE, FINISH})
 
 _FAILED = "知识库暂时访问不了，请稍后重试"
 _NOT_SEARCHED = "这次没查成，是系统的问题，不代表没有资料。原样再查一次"
@@ -83,7 +84,8 @@ class TaskTools:
             TaskTool(READ, "阅读资料", _READ_TEXT, _READ_SCHEMA, self.read),
             TaskTool(BROWSE, "查看知识目录", _BROWSE_TEXT, _BROWSE_SCHEMA, self.browse),
             TaskTool(RELATED, "查找关联资料", _RELATED_TEXT, _RELATED_SCHEMA, self.related),
-            TaskTool(UPDATE, "整理任务进展", _UPDATE_TEXT, _UPDATE_SCHEMA, self.update, sequential=True),
+            TaskTool(PLAN, "列出计划", _PLAN_TEXT, _PLAN_SCHEMA, self.plan, sequential=True),
+            TaskTool(NOTE, "记录发现", _NOTE_TEXT, _NOTE_SCHEMA, self.note, sequential=True),
             TaskTool(FINISH, "核对完成情况", _FINISH_TEXT, _FINISH_SCHEMA, self.finish, sequential=True),
         ]
 
@@ -245,22 +247,27 @@ class TaskTools:
         return Range()
 
     # ---------------------------------------------------------------- 认知
-    async def update(self, ctx: RunContext[RunDeps], **args: Any) -> str:
-        run = _run(ctx)
-        try:
-            change = StateChange.model_validate(_without_nulls(args))
-        except ValidationError as e:
-            raise ToolFailed("格式不对，没有记录：" + "；".join(_explain(error) for error in e.errors())) from e
-        resumed = ""
-        if change.resume:
-            if not run.resume(change.resume):
+    async def plan(self, ctx: RunContext[RunDeps], **args: Any) -> str:
+        run, given = _run(ctx), _without_nulls(args)
+        if isinstance(items := given.get("subgoals"), list):
+            # 只给一句话的，当成新加的
+            given["subgoals"] = [{"text": item} if isinstance(item, str) else item for item in items]
+        plan, resumed = _parse(Plan, given), ""
+        if plan.resume:
+            if not run.resume(plan.resume):
                 raise ToolFailed("没有这个可以接着做的任务，没有记录。去掉 resume 再提交")
             resumed = f"已经接上之前的任务：{run.state.goal}\n"
         try:
-            changes = run.change(change)
+            return resumed + _recorded(run.plan(plan))
         except ChangeRejected as e:
-            raise ToolFailed(resumed + "这批没有记录，改好后整批重新提交：\n- " + "\n- ".join(e.errors)) from e
-        return resumed + ("已记录：\n- " + "\n- ".join(changes) if changes else "已记录，和之前相比没有实质变化")
+            raise ToolFailed(f"{resumed}没有记录：{e}") from e
+
+    async def note(self, ctx: RunContext[RunDeps], **args: Any) -> str:
+        run, finding = _run(ctx), _parse(Finding, _without_nulls(args))
+        try:
+            return _recorded(run.note(finding))
+        except ChangeRejected as e:
+            raise ToolFailed(f"没有记录：{e}") from e
 
     async def finish(self, ctx: RunContext[RunDeps], **args: Any) -> str:
         run = _run(ctx)
@@ -268,7 +275,7 @@ class TaskTools:
             outcome = Outcome(args.get("outcome"))
         except ValueError:
             raise ToolFailed(f"outcome 只能是 {'、'.join(Outcome)}") from None
-        problems = await run.finish(outcome, str(args.get("unresolved") or "").strip())
+        problems, cautions = await run.finish(outcome, str(args.get("unresolved") or "").strip())
         if problems:
             # 这是正常的核对结果，不算工具失败
             return "现在还不能这样收尾：\n- " + "\n- ".join(problems)
@@ -276,6 +283,7 @@ class TaskTools:
         lines = [f"可以写回答了，完成情况：{MEANING[settled]}。"]
         if settled is not outcome:
             lines.append(f"（记录支持不了“{MEANING[outcome]}”，按“{MEANING[settled]}”来写，把没解决的说清楚。）")
+        lines += [f"注意：{caution}" for caution in cautions]
         lines.append("只写站得住的结论，每条后面标来源编号；推断要说明是推断；有矛盾、没找到、拿不准的如实写出来。")
         return "\n".join(lines)
 
@@ -337,6 +345,17 @@ def _without_nulls(value: Any) -> Any:
     return value
 
 
+def _parse[T: BaseModel](kind: type[T], args: dict[str, Any]) -> T:
+    try:
+        return kind.model_validate(args)
+    except ValidationError as e:
+        raise ToolFailed("格式不对，没有记录：" + "；".join(_explain(error) for error in e.errors())) from e
+
+
+def _recorded(changes: list[str]) -> str:
+    return "已记录：\n- " + "\n- ".join(changes) if changes else "已记录，和之前相比没有实质变化"
+
+
 def _explain(error: Any) -> str:
     return f"{'.'.join(map(str, error['loc'])) or '参数'} {error['msg']}"
 
@@ -389,53 +408,41 @@ _BROWSE_SCHEMA = _object({
 _RELATED_TEXT = """从一段原文出发，找其他文档里讲得相近的内容。用在：核对别的资料是不是同样的说法、有没有新版本或例外规定、顺着一个线索发现还没想到的资料。"""
 _RELATED_SCHEMA = _object({"passage": _text("来源编号，如 E3")}, "passage")
 
-_UPDATE_TEXT = """记录或修改你对任务的认识：计划、结论、缺口。任务需要查几处资料、分几步、或有待验证的判断时使用；一次检索就能回答的不用。
-有了实质变化再调用，可以和下一步行动一起发起。只提交新增和改动的，没提到的保持不变。编号自己起，S 开头是子目标，C 开头是结论，G 开头是缺口；用已有的编号就是修改它。
-结论的状态由系统按依据计算，不用你填：
-- 有原话支持：有依据；由站得住的结论推出来：推断；两样都没有：待验证
-- 同时有支持和反对，或和另一条结论矛盾：有矛盾
-- 只剩反对：已否定；前提被否定或撤回：前提已动摇，要重新判断
-quote 照抄原文里的一句，系统会核对，对不上整批不记。"""
-_QUOTES = {
-    "type": "array",
-    "items": _object({"source": _text("来源编号，如 E3"), "quote": _text("原话，照抄")}, "source", "quote"),
-}
-_UPDATE_SCHEMA = _object({
-    "thought": _text("一两句话：新发现说明了什么，原来的判断或计划要不要改，接下来做什么"),
-    "understanding": _text("对目标的理解，和用户原话的字面意思有出入、或后来发现理解错了时写"),
+_PLAN_TEXT = """列计划：把目标拆成要弄清楚的几件事。要查几处资料、分几步、包含几件事的任务，动手前先列；一次检索就能回答的不用。
+按先后顺序写，只写到现在看得清的地方。发现要多查一件、换个方向、某件不用做了，再调用一次，只提交有变化的。"""
+_PLAN_SCHEMA = _object({
+    "subgoals": _list(_object({
+        "text": _text("要弄清楚的一件事"),
+        "id": _text("改已有的才填，如 S2"),
+        "status": _text("改状态时填：open 进行中，done 完成，dropped 不做了", enum=["open", "done", "dropped"]),
+        "note": _text("为什么不做了，或完成的结果"),
+    }), "子目标"),
+    "thought": _text("改计划时写：新发现说明了什么，为什么要改"),
     "constraints": _list({"type": "string"}, "用户提出的限制条件，之后一直有效"),
     "lifted": _list({"type": "string"}, "用户改口、不再要求的条件，照抄原来那条"),
-    "subgoals": _list(_object({
-        "id": _text("S1、S2……"),
-        "text": _text("要弄清楚的事"),
-        "status": _text("open 进行中，done 完成，dropped 不做了", enum=["open", "done", "dropped"]),
-        "after": _list({"type": "string"}, "要等哪些子目标先有结果"),
-        "note": _text("完成的结果，或不做的原因"),
-    }, "id"), "子目标"),
-    "claims": _list(_object({
-        "id": _text("C1、C2……"),
-        "text": _text("一条具体的陈述，能判断对错。暂时的猜测也写在这里，先不给依据"),
-        "subgoal": _text("回答的是哪个子目标"),
-        "support": _QUOTES | {"description": "支持它的原话"},
-        "against": _QUOTES | {"description": "反驳它的原话"},
-        "drop_sources": _list({"type": "string"}, "用错了、要去掉的来源编号"),
-        "based_on": _list({"type": "string"}, "由哪些结论推出来的，填结论编号"),
-        "conflicts_with": _list({"type": "string"}, "和哪些结论矛盾，填结论编号"),
-        "withdrawn": {"type": "boolean", "description": "true 表示撤回这条"},
-        "note": _text("适用条件、版本之类的补充"),
-    }, "id"), "结论和假设"),
-    "gaps": _list(_object({
-        "id": _text("G1、G2……"),
-        "text": _text("还缺的信息"),
-        "status": _text("open 还在找，filled 找到了，unavailable 换过几种找法确实没有",
-                        enum=["open", "filled", "unavailable"]),
-        "note": _text("在哪里找到的，或怎么找过"),
-    }, "id"), "信息缺口"),
     "resume": _text("用户要接着做之前的任务时填：last 上一个问题，unfinished 没做完的那个", enum=[str(which) for which in Resume]),
-}, "thought")
+})
 
-_FINISH_TEXT = """用过 update_task 的任务，写最终回答之前调用。系统核对依据和完成情况，对得上才放行，对不上会说明还差什么。
-没用过 update_task 的简单问题直接回答，不用调用。"""
+_NOTE_TEXT = """记一条发现，一次只记一条。编号由系统给，站不站得住也由系统按依据算。只记影响最终回答的。
+可以和别的调用同时发起，不要一条一条地等：看完一批资料，把几条发现和下一步查找放在同一批；资料齐了，把发现、推断和 finish_task 放在同一批，按先后执行。
+发现之前记错了，用 replaces 换掉那条，靠它推出来的会一起动摇；两份资料说法不同、还分不清对错，用 contradicts 标明。"""
+_NOTE_SCHEMA = _object({
+    "kind": _text(
+        "fact 原文写明的，要给 quotes；inference 由已有结论推出来或算出来的；"
+        "guess 还没有依据的猜测，之后去证实或推翻；missing 换过几种找法，资料里确实没有",
+        enum=["fact", "inference", "guess", "missing"]),
+    "text": _text("一句具体的话，能判断对错，写清楚对象、数值和条件"),
+    "quotes": _list(_object({
+        "source": _text("来源编号，如 E3"), "quote": _text("从那段原文里照抄的一句，表格就抄那一行"),
+    }, "source", "quote"), "依据的原话。这条发现合了几份资料的内容，就每份各给一句"),
+    "based_on": _list({"type": "string"}, "由哪几条结论推出来，如 C1。不填就算由目前站得住的全部结论推出来"),
+    "closes": _text("弄清了哪个子目标，如 S1，填了就算那件事完成"),
+    "replaces": _text("换掉之前的哪一条，如 C2"),
+    "contradicts": _text("和哪一条矛盾，如 C2"),
+}, "kind", "text")
+
+_FINISH_TEXT = """列过计划的任务，写最终回答之前调用。系统核对依据和完成情况，对得上才放行，对不上会说明还差什么。
+没有列计划的简单问题直接回答，不用调用。"""
 _FINISH_SCHEMA = _object({
     "outcome": _text(
         "answered 完整回答；partial 只答了一部分；uncertain 有结论但拿不准；conflicting 资料互相矛盾、查不清；"

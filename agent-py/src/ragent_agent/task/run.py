@@ -1,22 +1,24 @@
 """一次运行中的任务：记录行动，发现停滞和超限。这里的判断不受模型左右。"""
 
 import json
+import re
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Literal
 
 from ragent_agent.config import TaskSettings
 from ragent_agent.task.citations import CitationFilter
-from ragent_agent.task.ledger import Ledger
+from ragent_agent.task.ledger import Ledger, Source
 from ragent_agent.task.review import MEANING, assess, review
 from ragent_agent.task.state import (
     SOLID,
+    Finding,
     Move,
     Outcome,
+    Plan,
     Resume,
     Revision,
     Standing,
-    StateChange,
     TaskState,
     Workspace,
 )
@@ -25,8 +27,15 @@ from ragent_agent.trace.checks import ADOPT, CITE
 from ragent_agent.tracing import Tracing
 
 _ARGS_MAX = 200
-# 攒了几次新发现还没整理就提醒
+# 几步有新发现还没整理就提醒；再查几步还不整理，就不算有进展了
 _UNNOTED = 3
+_WANDER = 3
+_LOOKUPS = frozenset({"search_knowledge", "read_knowledge", "browse_knowledge", "related_knowledge"})
+# 开头几步之内提醒列计划
+_PLAN_BY = 3
+_CONNECTORS = re.compile(r"以及|分别|顺便|另外|还有|同时|然后|再帮|对比|比较|一共|合计|各自|哪几|都要")
+_VERSION = re.compile(r"[（(][^（）()]*(?:版|年|修订|试行|\d{4})[^（）()]*[）)]|20\d\d\s*年?版?|[vV]\d+(?:\.\d+)*|\.[A-Za-z]+$|\s+")
+_NAME_MIN = 3
 _CLOSE_TO_LIMIT = 3
 _REJECTIONS_MAX = 3
 # 留给最后写回答的时间占总时限的比例
@@ -85,7 +94,7 @@ class TaskRun:
 
     @property
     def idle_steps(self) -> int:
-        """已经连续几步没有新内容、认知也没有变化。"""
+        """已经连续几步没有推进。"""
         return max(self.state.steps - 1 - self.state.progressed_at, 0)
 
     @property
@@ -125,7 +134,8 @@ class TaskRun:
     def close(self, move: Move, status: Literal["done", "failed", "repeated"], sources: Sequence[str] = (),
               fresh: int = 0) -> None:
         move.status, move.sources, move.fresh = status, list(sources), fresh
-        if fresh:
+        # 一直翻新资料却不整理，不算进展，否则漫无目的地查也不会被叫停
+        if fresh and (move.tool not in _LOOKUPS or self._unnoted_steps() <= _WANDER):
             self.state.progressed_at = self.state.steps
 
     def record_result(self, tool: str, title: str, args: Mapping[str, Any], text: str) -> None:
@@ -138,32 +148,38 @@ class TaskRun:
 
     # ---------------------------------------------------------------- 认知
     def resume(self, which: Resume) -> bool:
-        """接着做之前的任务。已经接上了再说一遍也算成功，模型整批重交时会再带上。"""
+        """接着做之前的任务。已经接上了再说一遍也算成功。"""
         if not self._resumed and self.workspace.resume(which):
             self._resumed = True
             self._offset = self.state.steps - self._run_step
         return self._resumed
 
-    def change(self, change: StateChange) -> list[str]:
+    def plan(self, plan: Plan) -> list[str]:
         """不合法时抛 ChangeRejected，状态不变。"""
-        self.workspace.task, changes = self.state.apply(change, self.ledger, self.state.steps)
-        return self.workspace.limit(change.constraints, change.lifted) + changes
+        self.workspace.task, changes = self.state.plan(plan, self.state.steps)
+        return self.workspace.limit(plan.constraints, plan.lifted) + changes
 
-    async def finish(self, outcome: Outcome, unresolved: str) -> list[str]:
-        """核对能不能按这个完成情况收尾，返回对不上的地方。
+    def note(self, finding: Finding) -> list[str]:
+        """不合法时抛 ChangeRejected，状态不变。"""
+        self.workspace.task, changes = self.state.note(finding, self.ledger, self.state.steps)
+        return changes
+
+    async def finish(self, outcome: Outcome, unresolved: str) -> tuple[list[str], list[str]]:
+        """核对能不能按这个完成情况收尾。返回 (对不上、要先处理的, 可以收尾但写回答时要注意的)。
 
         退回几次还不改，就按状态推断的完成情况放行，不和它一直耗下去，也不采信它的说法。
         """
-        failures = await self._verifier.check(self.state, self.ledger) if self._verifier else []
-        if failures:
-            self.state.revisions.append(Revision(step=self.state.steps, thought="核对依据", changes=failures))
-        problems = review(self.state, outcome)
+        wrong, partly = await self._verifier.check(self.state, self.ledger) if self._verifier else ([], [])
+        if wrong or partly:
+            self.state.revisions.append(Revision(step=self.state.steps, thought="核对依据", changes=[*wrong, *partly]))
+        problems = [*wrong, *review(self.state, outcome)]
         if problems and self._rejections < _REJECTIONS_MAX:
             self._rejections += 1
-            return [*failures, *problems]
+            return problems, partly
         self.state.outcome = assess(self.state) if problems else outcome
         self.state.unresolved = unresolved
-        return []
+        weak = [i for i, standing in self.state.standings().items() if standing in (Standing.HYPOTHESIS, Standing.SHAKEN)]
+        return [], [*partly, *([f"{'、'.join(weak)} 站不住，回答里不要当成事实说"] if weak else [])]
 
     def trail(self, tracing: Tracing, citations: CitationFilter) -> list[str]:
         """收尾时把依据的去向补进链路：看到的里面采用了哪些、引用了哪些。返回值得注意的事。"""
@@ -194,6 +210,13 @@ class TaskRun:
         return self.state.outcome
 
     # ---------------------------------------------------------------- 提醒
+    @property
+    def quiet(self) -> bool:
+        """会话刚开始，没有要提醒的，用户的提问里什么都有。"""
+        space = self.workspace
+        return not (self.state.moves or self.state.structured or space.previous or space.unfinished
+                    or space.constraints or self.reminders())
+
     def reminders(self) -> list[str]:
         """只说看到的情况，怎么办由模型定。"""
         state, found = self.state, []
@@ -201,11 +224,16 @@ class TaskRun:
             return ["已经核对过可以收尾，直接写回答"]
         if self.idle_steps >= self._settings.stall_warn:
             left = self._settings.stall_stop - self.idle_steps
-            found.append(f"最近 {self.idle_steps} 步没有新内容，认知也没有变化，再过 {left} 步会强制收尾。"
-                         "换一种找法、换个子目标，或者用已有依据收尾")
-        unnoted = sum(1 for move in state.moves if move.step > state.noted_at and move.fresh)
-        if unnoted >= _UNNOTED:
-            found.append(f"有 {unnoted} 次行动的新发现还没整理，用 update_task 记下结论和缺口，旧的检索结果之后可能被清掉")
+            found.append(f"最近 {self.idle_steps} 步认知没有推进，再过 {left} 步会强制收尾。"
+                         "把有用的发现记下来，换一种找法、换个子目标，或者用已有依据收尾")
+        if not state.subgoals and state.steps <= _PLAN_BY and several(state.goal):
+            found.append("这个问题里不止一件事。先用 plan_task 逐条列出来，免得漏掉")
+        if (unnoted := self._unnoted_steps()) >= _UNNOTED:
+            found.append(f"已经查了 {unnoted} 步还没有记录。现在就能回答的，直接回答；还要接着查的，"
+                         "先用 note_finding 把有用的逐条记下来，旧的检索结果之后会被清掉")
+        used = state.used_sources()
+        for titles in versions(s for i, s in self.ledger.sources.items() if s.text and i not in used):
+            found.append(f"{'、'.join(f'《{title}》' for title in titles)} 像是同一份资料的不同版本，看清现在用的是哪一份")
         shaken = [i for i, standing in state.standings().items() if standing is Standing.SHAKEN]
         if shaken:
             found.append(f"{'、'.join(shaken)} 的前提已经不成立，要重新判断")
@@ -214,3 +242,20 @@ class TaskRun:
         if state.subgoals and not state.open_subgoals() and any(s in SOLID for s in state.standings().values()):
             found.append("子目标都了结了，可以用 finish_task 核对后收尾")
         return found
+
+    def _unnoted_steps(self) -> int:
+        """上次整理之后，有几步查到了新内容。"""
+        return len({move.step for move in self.state.moves if move.step > self.state.noted_at and move.fresh})
+
+
+def several(goal: str) -> bool:
+    """问题里像是不止一件事。只用来提醒，看错了也没关系。"""
+    return len(re.findall(r"[？?]", goal)) > 1 or len(set(_CONNECTORS.findall(goal))) > 1 or len(re.findall(r"[，,；;、]", goal)) > 3
+
+
+def versions(sources: Iterable[Source]) -> list[list[str]]:
+    """名字去掉版本、年份之后一样的资料。"""
+    groups: dict[str, list[str]] = {}
+    for title in dict.fromkeys(source.title for source in sources if source.kind == "passage"):
+        groups.setdefault(_VERSION.sub("", title), []).append(title)
+    return [titles for base, titles in groups.items() if len(titles) > 1 and len(base) >= _NAME_MIN]

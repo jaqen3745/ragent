@@ -29,7 +29,7 @@ from ragent_agent.knowledge.space import KnowledgeSpace
 from ragent_agent.memory.service import MemoryService, Status
 from ragent_agent.retrieval.render import render_evidence
 from ragent_agent.retrieval.types import IntentNode
-from ragent_agent.task.tools import BROWSE, FINISH, READ, RELATED, SEARCH, UPDATE, TaskTool
+from ragent_agent.task.tools import BROWSE, FINISH, NOTE, PLAN, READ, RELATED, SEARCH, TaskTool
 
 log = logging.getLogger(__name__)
 
@@ -38,7 +38,7 @@ SEARCH_FAILED = "这次没查成，是系统的问题，不代表没有资料。
 SEARCH_EMPTY = "未在知识库中检索到与该问题相关的内容。"
 FLUSH_MEMORY = "flush_memory"
 FLUSH_MEMORY_DISPLAY = "记忆整理"
-_RESERVED = {SEARCH, READ, BROWSE, RELATED, UPDATE, FINISH, LOAD_SKILL, FLUSH_MEMORY}
+_RESERVED = {SEARCH, READ, BROWSE, RELATED, PLAN, NOTE, FINISH, LOAD_SKILL, FLUSH_MEMORY}
 
 
 @dataclass(frozen=True)

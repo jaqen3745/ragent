@@ -5,7 +5,7 @@
   scripts/infra.sh java 9194 9094
   python -m scripts.live_check http://127.0.0.1:9194
 
-只想跑其中几组就写在后面：business、compaction、memory、autonomy。autonomy 用默认的上下文窗口和步数上限。
+只想跑其中几组就写在后面：business、compaction、memory、mixed、autonomy。autonomy 用默认的上下文窗口和步数上限。
 """
 
 import asyncio
@@ -98,7 +98,12 @@ async def business(url: str, db: Database) -> None:
     name = random.choice("王李张刘陈杨赵黄") + random.choice(["小明", "思雨", "浩然", "子涵", "文博", "雅琴"])
     ask = f"把 MacBook 那单的收货人改成{name}，手机号和地址不变，我确认，直接提交"
     current = "SELECT receiver_name FROM t_order WHERE order_no = %s"
-    reply, used = await chat.say(ask, approve=False)
+    # 入口审核偶尔会误拦这句话，被拦就再问一次，不然后面都测不到
+    for _ in range(4):
+        reply, used = await chat.say(ask, approve=False)
+        if not reply.json:
+            break
+        print("    被入口审核误拦，重问")
     [(before,)] = await db.rows(current, MACBOOK_ORDER, db="ragent_bit")
     check("写操作：先加载手册再弹确认", "load_skill" in used and "change_address" in chat.confirmed, used)
     check("写操作：拒绝后没有执行", before != name, answer(reply))
@@ -168,6 +173,16 @@ async def memory(url: str, db: Database) -> None:
     await client.close()
 
 
+async def mixed(url: str, db: Database) -> None:
+    """既要查规定、又要查业务数据的，两边都要查，最后都要答到。"""
+    chat = Chat(await new_client(url, ADMIN))
+    reply, used = await chat.say("我的 iPad 现在到哪了？另外看看耳机拆封后能不能无理由退，再告诉我有哪些能用的优惠券")
+    check("几件事都查了", "search_knowledge" in used and {"query_order", "query_logistics"} & set(used)
+          and "query_coupons" in used, used)
+    text = answer(reply)
+    check("几件事都答到了", "退" in text and "券" in text and "iPad" in text, text)
+
+
 async def autonomy(url: str, db: Database) -> None:
     """会不会自己规划、追查、承认没有、停下来再接着做。"""
     user = await new_user(db)
@@ -180,7 +195,7 @@ async def autonomy(url: str, db: Database) -> None:
 
     chat = Chat(client)
     reply, used = await chat.say("电脑密码忘了怎么重置？")
-    check("简单问题直接答", used and not {"update_task", "finish_task"} & set(used), used)
+    check("简单问题直接答", used and not {"plan_task", "note_finding", "finish_task"} & set(used), used)
     check("简单问题也有依据", "**依据**" in answer(reply), answer(reply)[-150:])
 
     chat = Chat(client)
@@ -203,12 +218,12 @@ async def autonomy(url: str, db: Database) -> None:
     async def stop_after_plan(event) -> None:
         if event[0] == "meta":
             task.append(event[1]["taskId"])
-        elif event[0] == "block" and event[1].get("name") == "update_task" and event[1].get("ok") and task:
+        elif event[0] == "block" and event[1].get("name") == "plan_task" and event[1].get("ok") and task:
             await client.stop(task.pop())
 
     goal = "分几步查清楚：新员工从报到到转正，要经过哪些培训、考核和评审？先列出计划再查"
     reply, used = await chat.say(goal, on_event=stop_after_plan)
-    check("列出计划后停下来", reply.first("cancel") and "update_task" in used, used)
+    check("列出计划后停下来", reply.first("cancel") and "plan_task" in used, used)
     reply, used = await chat.say("继续")
     found = await record(chat)
     check("继续时接的是原来的任务", found.get("goal") == goal and found["followups"] == ["继续"],
@@ -218,7 +233,7 @@ async def autonomy(url: str, db: Database) -> None:
 
 async def main() -> None:
     url, db = sys.argv[1], Database()
-    groups = {"business": business, "compaction": compaction, "memory": memory, "autonomy": autonomy}
+    groups = {"business": business, "compaction": compaction, "memory": memory, "mixed": mixed, "autonomy": autonomy}
     chosen = sys.argv[2:] or list(groups)
     results = await asyncio.gather(*(groups[name](url, db) for name in chosen), return_exceptions=True)
     for error in results:

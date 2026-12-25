@@ -85,7 +85,7 @@ def _behaviour(case: Case, record: dict[str, Any]) -> dict[str, float | None]:
     planned = [r for r in record["revisions"] if any("子目标" in change for change in r["changes"])]
     later = [change for revision in planned[1:] for change in revision["changes"]]
     replanned = any(change.startswith("新增子目标") or change.endswith("→ 放弃") for change in later)
-    overturned = tuple(f"→ {standing}" for standing in (Standing.REFUTED, Standing.WITHDRAWN, Standing.SHAKEN))
+    overturned = tuple(f"→ {standing}" for standing in (Standing.WITHDRAWN, Standing.SHAKEN))
     hidden = [name for name in case.hidden_entities if name not in case.question]
     return {
         "discovered": _share(any(name.lower() in move["args"].lower() for move in moves) for name in hidden),

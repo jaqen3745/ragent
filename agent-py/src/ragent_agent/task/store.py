@@ -45,7 +45,6 @@ def build_record(state: TaskState, constraints: list[str], ledger: Ledger, cited
     record = {
         "goal": state.goal,
         "followups": state.followups,
-        "understanding": state.understanding,
         "constraints": constraints,
         "outcome": str(state.outcome) if state.outcome else None,
         "unresolved": state.unresolved,
