@@ -39,14 +39,14 @@ class TaskStore:
         return row[0] if row else None
 
 
-def build_record(state: TaskState, ledger: Ledger, cited: list[str], tokens: int, duration_ms: int) -> dict[str, Any]:
+def build_record(state: TaskState, constraints: list[str], ledger: Ledger, cited: list[str], tokens: int, duration_ms: int) -> dict[str, Any]:
     """来源只留结论和回答用到的，连同当时的原文：知识库之后可能会改。"""
     used = state.used_sources() | set(cited)
     record = {
         "goal": state.goal,
         "followups": state.followups,
         "understanding": state.understanding,
-        "constraints": state.constraints,
+        "constraints": constraints,
         "outcome": str(state.outcome) if state.outcome else None,
         "unresolved": state.unresolved,
         "stoppedBy": state.stopped_by,

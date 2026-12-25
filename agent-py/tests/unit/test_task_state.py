@@ -6,7 +6,15 @@ from ragent_agent.retrieval.types import Chunk
 from ragent_agent.task.citations import CitationFilter, render_sources
 from ragent_agent.task.ledger import Ledger
 from ragent_agent.task.review import assess, review
-from ragent_agent.task.state import ChangeRejected, Outcome, Standing, StateChange, TaskState, Workspace
+from ragent_agent.task.state import (
+    ChangeRejected,
+    Outcome,
+    Resume,
+    Standing,
+    StateChange,
+    TaskState,
+    Workspace,
+)
 
 LEAVE = "正式员工每年享有 **10 天** 年休假，\n试用期员工不享有。"
 NEW = "自 2026 年起，年休假调整为 12 天。"
@@ -105,10 +113,8 @@ def test_one_bad_item_rejects_the_whole_batch(ledger, change, message):
     assert not state.structured
 
 
-def test_goal_cannot_be_touched_and_constraints_only_grow(ledger):
-    state = changed(TaskState(goal="原话"), ledger, goal="换一个", constraints=["只看 2026 年"])
-    state = changed(state, ledger, constraints=[])
-    assert (state.goal, state.constraints) == ("原话", ["只看 2026 年"])
+def test_goal_cannot_be_touched(ledger):
+    assert changed(TaskState(goal="原话"), ledger, goal="换一个").goal == "原话"
 
 
 def test_rewording_is_not_progress(ledger):
@@ -239,21 +245,61 @@ def test_unfinished_task_survives_small_talk_and_can_be_resumed(ledger):
     workspace.task = changed(workspace.task, ledger, claims=[{"id": "C1", "text": "甲", "support": [OLD_DAYS]}])
     workspace.task.steps = 5
     workspace.begin("谢谢")
-    workspace.begin("继续")
+    workspace.begin("把刚才那件事做完")
     # 要接着用的依据还在，没引用过的不留
     assert (ledger.sources["E1"].text, ledger.sources["E2"].text) == (LEAVE, None)
-    assert workspace.resume()
-    assert (workspace.task.goal, workspace.task.followups, workspace.task.steps) == ("查年假", ["继续"], 5)
-    assert workspace.previous is None
-    assert not workspace.resume()
+    assert workspace.resume(Resume.UNFINISHED)
+    assert (workspace.task.goal, workspace.task.followups, workspace.task.steps) == ("查年假", ["把刚才那件事做完"], 5)
+    assert workspace.unfinished is None and workspace.previous.goal == "谢谢"
+    assert not workspace.resume(Resume.UNFINISHED)
 
 
-def test_finished_task_is_not_offered_again(ledger):
+@pytest.mark.parametrize("text", ["继续", " 请继续。", "接着做吧", "继续刚才的"])
+def test_going_on_needs_no_judgement(ledger, text):
+    workspace = started(ledger)
+    workspace.begin(text)
+    assert (workspace.task.goal, workspace.task.followups) == ("查年假", [text])
+    # 有没做完的就接没做完的，不接中间那句闲聊
+    workspace.task = changed(workspace.task, ledger, subgoals=[{"id": "S1", "text": "天数"}])
+    workspace.begin("谢谢")
+    assert workspace.begin(text).goal == "查年假"
+
+
+def test_an_answer_to_a_question_keeps_the_original_question_in_sight(ledger):
+    workspace = started(ledger)
+    assert workspace.begin("上海").goal == "上海"
+    assert workspace.said == ["查年假"]
+    workspace.begin("下周三")
+    assert workspace.said == ["查年假", "上海"]
+    # 没列过计划的也能接上
+    assert workspace.resume(Resume.LAST) and workspace.task.goal == "上海"
+    for text in "甲乙丙丁":
+        workspace.begin(text)
+    assert workspace.said == ["甲", "乙", "丙"]
+
+
+def test_finished_task_is_not_offered_as_unfinished(ledger):
     workspace = started(ledger)
     workspace.task = changed(workspace.task, ledger, claims=[{"id": "C1", "text": "甲", "support": [OLD_DAYS]}])
     workspace.task.outcome = Outcome.ANSWERED
     workspace.begin("下一个问题")
-    assert workspace.previous is None
+    assert workspace.unfinished is None
+
+
+def test_cited_passages_can_be_quoted_in_the_next_question(ledger):
+    workspace = started(ledger)
+    workspace.task.cited = ["E2"]
+    workspace.begin("再问一句")
+    assert (ledger.sources["E1"].text, ledger.sources["E2"].text) == (None, NEW)
+
+
+def test_constraints_belong_to_the_conversation(ledger):
+    workspace = started(ledger)
+    assert workspace.limit(["只看 2026 年", "只看 2026 年"], []) == ["新增约束：只看 2026 年"]
+    workspace.begin("下一个问题")
+    assert workspace.constraints == ["只看 2026 年"]
+    assert workspace.limit(["不超过 500 元"], ["只看 2026 年", "没提过的"]) == ["新增约束：不超过 500 元", "取消约束：只看 2026 年"]
+    assert workspace.constraints == ["不超过 500 元"]
 
 
 def test_workspace_round_trip(ledger):

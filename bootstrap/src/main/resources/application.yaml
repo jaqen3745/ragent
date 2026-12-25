@@ -54,7 +54,7 @@ agent:
     model: deepseek-flash
     reasoning-effort: max
   max-iters: 40
-  max-retries: 1
+  max-retries: 3  # 主模型一次请求最多试几次
   task:  # 任务自主，由 agent-py 执行，说明见 agent-py/docs/task.md
     enabled: true          # 关掉就是普通的工具循环
     max-seconds: 600       # 一次运行最多多久，到了就用已有的依据收尾，要小于 sse-timeout-ms

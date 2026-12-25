@@ -101,6 +101,25 @@ def _protected_calls(messages: Sequence[ModelMessage], keep_in_turn: int | None)
     return protected
 
 
+def fold_steps(messages: list[ModelMessage], foldable: frozenset[str], keep: int) -> tuple[list[ModelMessage], int]:
+    """把本轮较早的步骤连调用带结果一起去掉，最近 keep 步不动。返回 (剩下的消息, 去掉几步)。
+
+    只动全部是 foldable 工具的步骤：业务工具的结果别处没有，不能丢。
+    """
+    start = max((i for i, m in enumerate(messages) if asks_something(m)), default=-1)
+    steps = [
+        i for i in range(start + 1, len(messages) - 1)
+        if isinstance(messages[i], ModelResponse) and messages[i].tool_calls and isinstance(messages[i + 1], ModelRequest)
+    ]
+    dropped: set[int] = set()
+    for i in steps[:-keep]:
+        calls = messages[i].tool_calls
+        answered = {p.tool_call_id for p in messages[i + 1].parts if isinstance(p, ToolReturnPart)}
+        if all(call.tool_name in foldable and call.tool_call_id in answered for call in calls):
+            dropped |= {i, i + 1}
+    return [m for i, m in enumerate(messages) if i not in dropped], len(dropped) // 2
+
+
 def _placeholder(length: int, call: ToolCallPart | None) -> str:
     text = f"{_EVICTED}{length} 字符"
     if call is not None:

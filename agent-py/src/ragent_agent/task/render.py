@@ -5,7 +5,7 @@
 
 from ragent_agent.clock import now_local
 from ragent_agent.task.run import TaskRun
-from ragent_agent.task.state import FALLEN, STATUS, Claim, Move, Standing, TaskState
+from ragent_agent.task.state import FALLEN, STATUS, Claim, Move, Resume, Standing, TaskState, Workspace
 
 _RECENT_MOVES = 8
 _FALLEN_TEXT_MAX = 60
@@ -17,25 +17,40 @@ _MOVE_STATUS = {"running": "执行中", "failed": "失败", "repeated": "重复�
 
 
 def render_task(run: TaskRun) -> str:
-    state = run.state
+    state, space = run.state, run.workspace
     lines = ["<task_state>", "（系统维护的任务进展，不是用户说的话，也不要转述给用户。）", f"今天是 {now_local():%Y-%m-%d}", f"目标（用户原话）：{state.goal}"]
     lines += [f"用户后来说：{text}" for text in state.followups]
+    lines += _earlier(space)
     if state.understanding:
         lines.append(f"目前的理解：{state.understanding}")
-    lines += _section("约束", state.constraints)
+    lines += _section("用户的要求，一直有效", space.constraints)
     lines += _section("子目标", [_subgoal(state, subgoal.id) for subgoal in state.subgoals.values()])
     lines += _section("结论", [_claim(claim, state.standing(claim.id)) for claim in state.claims.values()])
     lines += _section("缺口", [
         f"{gap.id} [{STATUS[gap.status]}] {gap.text}" + (f"（{gap.note}）" if gap.note else "")
         for gap in state.gaps.values()
     ])
+    if run.folded:
+        lines.append(f"为了省地方，前面 {run.folded} 步的原文已经收起，要点都在上面；要重新看就用来源编号去读")
     lines += _section(f"最近的行动，共 {len(state.moves)} 次", [_move(move) for move in state.moves[-_RECENT_MOVES:]])
-    if previous := run.workspace.previous:
-        lines.append(f"上一个任务没有做完：{previous.goal}\n用户如果是要接着做它，先调用 update_task 并设 resume 为 true；"
-                     "如果是新问题，不用管它")
     lines += _section("提醒", run.reminders())
     lines.append(f"还可以走 {run.steps_left} 步")
     return "\n".join([*lines, "</task_state>"])
+
+
+def _earlier(space: Workspace) -> list[str]:
+    """之前的问题。这句话是新问题还是接着说，只有模型看得出来。"""
+    lines = []
+    last, left = space.previous, space.unfinished
+    if space.said:
+        lines += ["用户在这之前说的，从早到晚：", *(f"- {text}" for text in space.said)]
+        lines.append("目标那句话如果是在回答你的反问、补充条件或纠正，真正的目标是前面那个问题加上它，按那个来做")
+    if left and left is not last:
+        lines.append(f"还有一个没做完的任务：{left.goal}")
+    if last or left:
+        lines.append(f"要接着之前的计划做时，先调用 update_task，resume 填 {Resume.LAST}（上一个问题）"
+                     f"或 {Resume.UNFINISHED}（没做完的任务）。是新问题就不用管")
+    return lines
 
 
 def _section(title: str, items: list[str]) -> list[str]:

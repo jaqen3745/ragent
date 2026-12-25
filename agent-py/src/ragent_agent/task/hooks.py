@@ -25,8 +25,9 @@ class KeepTaskInMind(AbstractCapability[RunDeps]):
         if run is None:
             return request_context
         run.enter_step(ctx.run_step, _tokens(ctx.usage))
-        if not run.state.moves and not run.state.structured and run.workspace.previous is None:
-            # 刚开始，要说的都在用户的提问里
+        space = run.workspace
+        if not (run.state.moves or run.state.structured or space.previous or space.unfinished or space.constraints):
+            # 会话刚开始，要说的都在用户的提问里
             return request_context
         block = ModelRequest([UserPromptPart(render_task(run))])
         return dataclasses.replace(request_context, messages=[*request_context.messages, block])

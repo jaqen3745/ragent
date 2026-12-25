@@ -9,7 +9,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from enum import StrEnum
 
-import httpx
+import httpx2
 from pydantic_ai.models.openai import OpenAIChatModel
 
 from ragent_agent.llm.router import ModelCallError
@@ -74,9 +74,9 @@ def install(services: Services, model: OpenAIChatModel) -> None:
             return [chunk for chunk in found if chunk.doc_name not in plan.documents]
         return found
 
-    async def flaky_request(request: httpx.Request) -> None:
+    async def flaky_request(request: httpx2.Request) -> None:
         if (plan := _hit(Fault.MODEL)) and plan.next() == 2:
-            raise httpx.ConnectError("评测故意制造的故障", request=request)
+            raise httpx2.ConnectError("评测故意制造的故障", request=request)
 
     router.embed, engine.refine = flaky_embed, flaky_refine
     model.client._client.event_hooks["request"].append(flaky_request)

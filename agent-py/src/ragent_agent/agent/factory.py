@@ -17,7 +17,7 @@ from pydantic_ai.tools import DeferredToolRequests
 from ragent_agent.agent.business import BusinessTools
 from ragent_agent.agent.completeness import RequireCompleteReply
 from ragent_agent.agent.deps import RunDeps
-from ragent_agent.agent.hooks import FitContext, HideLockedTools, IterationLimit, RecallMemory
+from ragent_agent.agent.hooks import FitContext, HideLockedTools, IterationLimit, RecallMemory, SaveProgress
 from ragent_agent.agent.model import chat_settings
 from ragent_agent.agent.prompts import KNOWLEDGE_TOOL, MAIN, MEMORY_TOOL, load_prompts
 from ragent_agent.agent.skills import Skill, load_skills, with_resident_skills
@@ -131,6 +131,7 @@ class AgentFactory:
                 # 要在步数检查之前，那里要用最新的步数，收尾的提示也得排在它后面
                 KeepTaskInMind(),
                 IterationLimit(self._settings.max_iters),
+                SaveProgress(),
                 RequireCompleteReply(),
             ],
             # 工具报错要让模型自己换办法，次数由迭代上限兜底，不能因为重试次数用完就中断整轮

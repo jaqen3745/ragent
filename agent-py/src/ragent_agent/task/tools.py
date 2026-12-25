@@ -19,7 +19,7 @@ from ragent_agent.retrieval.render import render_evidence
 from ragent_agent.retrieval.types import Chunk
 from ragent_agent.task.review import MEANING
 from ragent_agent.task.run import TaskRun
-from ragent_agent.task.state import ChangeRejected, Outcome, StateChange
+from ragent_agent.task.state import ChangeRejected, Outcome, Resume, StateChange
 
 log = logging.getLogger(__name__)
 
@@ -29,6 +29,8 @@ BROWSE = "browse_knowledge"
 RELATED = "related_knowledge"
 UPDATE = "update_task"
 FINISH = "finish_task"
+# 只改工作记忆的工具，内容都在工作记忆里
+COGNITION = frozenset({UPDATE, FINISH})
 
 _FAILED = "知识库暂时访问不了，请稍后重试"
 _NOT_SEARCHED = "这次没查成，是系统的问题，不代表没有资料。原样再查一次"
@@ -251,8 +253,8 @@ class TaskTools:
             raise ToolFailed("格式不对，没有记录：" + "；".join(_explain(error) for error in e.errors())) from e
         resumed = ""
         if change.resume:
-            if not run.resume():
-                raise ToolFailed("没有可以接着做的任务，没有记录。去掉 resume 再提交")
+            if not run.resume(change.resume):
+                raise ToolFailed("没有这个可以接着做的任务，没有记录。去掉 resume 再提交")
             resumed = f"已经接上之前的任务：{run.state.goal}\n"
         try:
             changes = run.change(change)
@@ -401,7 +403,8 @@ _QUOTES = {
 _UPDATE_SCHEMA = _object({
     "thought": _text("一两句话：新发现说明了什么，原来的判断或计划要不要改，接下来做什么"),
     "understanding": _text("对目标的理解，和用户原话的字面意思有出入、或后来发现理解错了时写"),
-    "constraints": _list({"type": "string"}, "用户提出的限制条件，只能加不能删"),
+    "constraints": _list({"type": "string"}, "用户提出的限制条件，之后一直有效"),
+    "lifted": _list({"type": "string"}, "用户改口、不再要求的条件，照抄原来那条"),
     "subgoals": _list(_object({
         "id": _text("S1、S2……"),
         "text": _text("要弄清楚的事"),
@@ -428,7 +431,7 @@ _UPDATE_SCHEMA = _object({
                         enum=["open", "filled", "unavailable"]),
         "note": _text("在哪里找到的，或怎么找过"),
     }, "id"), "信息缺口"),
-    "resume": {"type": "boolean", "description": "用户要接着做上一个没做完的任务时填 true"},
+    "resume": _text("用户要接着做之前的任务时填：last 上一个问题，unfinished 没做完的那个", enum=[str(which) for which in Resume]),
 }, "thought")
 
 _FINISH_TEXT = """用过 update_task 的任务，写最终回答之前调用。系统核对依据和完成情况，对得上才放行，对不上会说明还差什么。

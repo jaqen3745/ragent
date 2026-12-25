@@ -20,7 +20,7 @@ class Reply:
     calls: tuple[Call, ...] = ()
     thinking: tuple[str, ...] = ("先想", "一想")
     delay: float = 0.02
-    # 不走正常流程：http_500 直接报错；cut 发完分片后断开，不给结束标记
+    # 不走正常流程：http_500 直接报错；cut 发完分片后断开，不给结束标记；cut_once 只有第一次断，而且一个字都没说
     fault: str | None = None
 
 
@@ -134,10 +134,20 @@ SCENARIOS: dict[str, Scenario] = {
         "继续刚才的",
         (
             Reply(calls=(Call("update_task", {
-                "thought": "接着做", "resume": True, "subgoals": [{"id": "S1", "status": "dropped", "note": "不查了"}]}),)),
+                "thought": "接着做", "subgoals": [{"id": "S1", "status": "dropped", "note": "不查了"}]}),)),
             Reply(("接着", "做完了。")),
         ),
     ),
+    # 查完资料、还没开口时断了一次，自动接着来
+    "cut_once": Scenario(
+        "查到一半断线会怎样？",
+        (
+            Reply(calls=(Call("search_knowledge", {"query": "AirPods 拆封后是否支持七天无理由退货"}),)),
+            Reply(("接着", "查完了。"), fault="cut_once"),
+        ),
+    ),
+    "ask_back": Scenario("耳机能退吗？", (Reply(("请问", "拆封了吗？")),)),
+    "answer_back": Scenario("拆了", (Reply(("拆封后", "不支持无理由退货。")),)),
     "model_error": Scenario("模型接口报错时会怎样？", (Reply(fault="http_500"),) * 5),
     "stream_cut": Scenario("回答到一半断了会怎样？", (Reply(("说到", "一半"), fault="cut"),) * 5),
 }

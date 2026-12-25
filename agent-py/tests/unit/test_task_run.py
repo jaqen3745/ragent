@@ -262,20 +262,31 @@ async def test_broken_verifier_does_not_block_finishing():
 
 async def test_resume_goes_on_counting_and_may_be_repeated():
     kit = Kit()
-    await kit("update", thought="", subgoals=[{"id": "S1", "text": "查清楚"}])
+    await kit("update", thought="", constraints=["只看正式员工"], subgoals=[{"id": "S1", "text": "查清楚"}])
     kit.run.enter_step(6, 0)
-    kit.run.workspace.begin("继续")
+    kit.run.workspace.begin("刚才那件事接着弄")
     run = TaskRun(kit.run.workspace, TaskSettings(), None, max_steps=40, timeout_seconds=900)
     run.enter_step(1, 0)
-    assert "上一个任务没有做完：年假有几天" in render_task(run)
+    text = render_task(run)
+    assert "用户在这之前说的，从早到晚：\n- 年假有几天\n" in text and "一直有效：\n- 只看正式员工" in text
     later = Kit(run)
-    assert "已经接上之前的任务：年假有几天" in await later("update", thought="", resume=True)
-    await later("update", thought="", resume=True, subgoals=[{"id": "S1", "status": "done"}])
+    assert "已经接上之前的任务：年假有几天" in await later("update", thought="", resume="unfinished")
+    await later("update", thought="", resume="unfinished", subgoals=[{"id": "S1", "status": "done"}])
     run.enter_step(2, 0)
-    assert (run.state.steps, run.state.goal, run.state.followups) == (8, "年假有几天", ["继续"])
+    assert (run.state.steps, run.state.goal, run.state.followups) == (8, "年假有几天", ["刚才那件事接着弄"])
     assert run.stop_reason() is None
-    with pytest.raises(ToolFailed, match="没有可以接着做的任务"):
-        await Kit()("update", thought="", resume=True)
+    with pytest.raises(ToolFailed, match="没有这个可以接着做的任务"):
+        await Kit()("update", thought="", resume="last")
+
+
+def test_restart_keeps_counting_steps_and_tokens():
+    run = new_run(max_steps=5, max_tokens=1000)
+    run.enter_step(3, 600)
+    run.restart()
+    run.enter_step(1, 100)
+    assert (run.state.steps, run.tokens, run.steps_left) == (4, 700, 1)
+    run.enter_step(3, 500)
+    assert run.stop_reason() == "steps"
 
 
 async def test_model_always_sees_goal_evidence_and_warnings():

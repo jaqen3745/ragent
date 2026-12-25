@@ -103,7 +103,7 @@ class AgentSettings(Section):
     mcp: Mcp = Mcp()
     mall: MallSettings = MallSettings()
     max_iters: int = 10
-    max_retries: int = 1
+    max_retries: int = 3
     task: TaskSettings = TaskSettings()
     sse_timeout_ms: int = 900_000
     memory: Memory = Memory()

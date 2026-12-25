@@ -36,6 +36,8 @@ class ModelServer:
         self.requests: list[dict] = []
         self.spans: list[dict] = []
         self.cache: dict[str, dict] = {}
+        # 刚断过、下次要放行的
+        self.cut: set[str] = set()
         if CACHE.exists():
             for line in CACHE.read_text(encoding="utf-8").splitlines():
                 item = json.loads(line)
@@ -91,6 +93,11 @@ class ModelServer:
         reply = scenario.replies[min(step, len(scenario.replies) - 1)]
         if reply.fault == "http_500":
             return JSONResponse({"error": {"message": "upstream broken", "type": "server_error"}}, 500)
+        if reply.fault == "cut_once":
+            # 断一次、好一次，重复跑也一样
+            self.cut ^= {scenario.question}
+            if scenario.question in self.cut:
+                reply = Reply(fault="cut")
         return StreamingResponse(self.stream(body, reply, step), media_type="text/event-stream")
 
     async def stream(self, body: dict, reply: Reply, step: int):

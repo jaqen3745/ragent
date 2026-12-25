@@ -72,6 +72,8 @@ class EventBridge:
         # 正在执行的一批：调用 ID → 结果，全部回来后按调用顺序一起报
         self._batch: dict[str, FunctionToolResultEvent | None] = {}
         self._batch_id: str | None = None
+        # 从上一批工具跑完到现在，有没有给用户输出过回答文字
+        self.said = False
 
     # ---------------------------------------------------------------- 事件
     def on_event(self, event: AgentStreamEvent) -> None:
@@ -104,6 +106,7 @@ class EventBridge:
     def _emit_text(self, kind: str, text: str) -> None:
         if text:
             self._pieces.append(text)
+            self.said = self.said or kind == "answer"
             self._send("message", {"type": kind, "delta": text})
 
     def _release_held(self) -> None:
@@ -138,7 +141,17 @@ class EventBridge:
         if all(self._batch.values()):
             for finished in self._batch.values():
                 self._send("block", self._progress(self._close_tool(finished)))
-            self._batch = {}
+            self._batch, self.said = {}, False
+
+    def discard_reply(self) -> None:
+        """这次回复没收完，要重新来。里面已经发起、还没执行的调用标成中断。"""
+        self._seal_text()
+        for block in self._tool_blocks.values():
+            if block["status"] == "pending":
+                block["status"] = "interrupted"
+                self._send("block", self._progress(block))
+        self._proposed = []
+        self._flush_seals()
 
     # ---------------------------------------------------------------- 收尾
     def ask_confirm(self, calls: list[ToolCallPart]) -> list[dict[str, Any]]:

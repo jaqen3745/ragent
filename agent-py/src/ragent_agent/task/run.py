@@ -13,6 +13,7 @@ from ragent_agent.task.state import (
     SOLID,
     Move,
     Outcome,
+    Resume,
     Revision,
     Standing,
     StateChange,
@@ -55,7 +56,10 @@ class TaskRun:
         self._offset = workspace.task.steps
         self._rejections = 0
         self._resumed = False
+        self._spent = 0
         self.tokens = 0
+        # 太长时收起来的步骤数
+        self.folded = 0
 
     @property
     def state(self) -> TaskState:
@@ -70,8 +74,14 @@ class TaskRun:
     def enter_step(self, run_step: int, tokens: int) -> None:
         """每次请求模型前调用。"""
         self._run_step = run_step
-        self.tokens = tokens
+        self.tokens = self._spent + tokens
         self.state.steps = self._offset + run_step
+
+    def restart(self) -> None:
+        """出错后从最近的进度再来一次。框架会从头数步数和用量，这里要接着数。"""
+        self._offset, self._spent = self.state.steps, self.tokens
+        self._max_steps -= self._run_step
+        self._run_step = 0
 
     @property
     def idle_steps(self) -> int:
@@ -127,9 +137,9 @@ class TaskRun:
         self.close(self.start(tool, tool, args), "failed")
 
     # ---------------------------------------------------------------- 认知
-    def resume(self) -> bool:
-        """接着做上一个任务。已经接上了再说一遍也算成功，模型整批重交时会再带上。"""
-        if not self._resumed and self.workspace.resume():
+    def resume(self, which: Resume) -> bool:
+        """接着做之前的任务。已经接上了再说一遍也算成功，模型整批重交时会再带上。"""
+        if not self._resumed and self.workspace.resume(which):
             self._resumed = True
             self._offset = self.state.steps - self._run_step
         return self._resumed
@@ -137,7 +147,7 @@ class TaskRun:
     def change(self, change: StateChange) -> list[str]:
         """不合法时抛 ChangeRejected，状态不变。"""
         self.workspace.task, changes = self.state.apply(change, self.ledger, self.state.steps)
-        return changes
+        return self.workspace.limit(change.constraints, change.lifted) + changes
 
     async def finish(self, outcome: Outcome, unresolved: str) -> list[str]:
         """核对能不能按这个完成情况收尾，返回对不上的地方。

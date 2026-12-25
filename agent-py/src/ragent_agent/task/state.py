@@ -4,6 +4,7 @@
 结论成不成立不由模型说了算，而是从证据算出来的：撤掉一条依据，靠它推出来的结论会跟着动摇。
 """
 
+import re
 from collections.abc import Sequence
 from enum import StrEnum
 from typing import Any, Literal
@@ -14,6 +15,7 @@ from ragent_agent.task.ledger import Ledger
 
 _TEXT_MAX = 500
 _ITEMS_MAX = 60
+_SAID_MAX = 3
 
 
 class Standing(StrEnum):
@@ -39,6 +41,13 @@ class Outcome(StrEnum):
     CONFLICTING = "conflicting"
     INSUFFICIENT = "insufficient"
     UNANSWERABLE = "unanswerable"
+
+
+class Resume(StrEnum):
+    """接着做哪一个。"""
+
+    LAST = "last"
+    UNFINISHED = "unfinished"
 
 
 STATUS = {
@@ -158,10 +167,11 @@ class StateChange(_Patch):
     thought: str = ""
     understanding: str | None = None
     constraints: list[str] = []
+    lifted: list[str] = []
     subgoals: list[SubgoalPatch] = []
     claims: list[ClaimPatch] = []
     gaps: list[GapPatch] = []
-    resume: bool = False
+    resume: Resume | None = None
 
 
 class ChangeRejected(Exception):
@@ -175,8 +185,6 @@ class TaskState(BaseModel):
     # 接着做上一个没做完的任务时，用户后来说的话
     followups: list[str] = []
     understanding: str = ""
-    # 只能加不能删，免得探索久了把用户的限制丢掉
-    constraints: list[str] = []
     subgoals: dict[str, Subgoal] = {}
     claims: dict[str, Claim] = {}
     gaps: dict[str, Gap] = {}
@@ -191,12 +199,18 @@ class TaskState(BaseModel):
     unresolved: str = ""
     # 被执行保护叫停的原因
     stopped_by: str | None = None
+    # 回答里引用过的来源
+    cited: list[str] = []
 
     # ---------------------------------------------------------------- 判断
     @property
     def structured(self) -> bool:
         """有没有计划、结论或缺口。简单问题直接回答，这些都是空的。"""
         return bool(self.subgoals or self.claims or self.gaps)
+
+    @property
+    def finished(self) -> bool:
+        return self.outcome in (Outcome.ANSWERED, Outcome.UNANSWERABLE) and not self.stopped_by
 
     def standing(self, claim_id: str) -> Standing:
         claim = self.claims[claim_id]
@@ -249,7 +263,6 @@ class TaskState(BaseModel):
         errors: list[str] = []
         if change.understanding:
             draft.understanding = change.understanding
-        draft.constraints += [c for c in dict.fromkeys(change.constraints) if c and c not in draft.constraints]
         for subgoal in change.subgoals:
             _upsert(draft.subgoals, Subgoal, subgoal, errors)
         for claim in change.claims:
@@ -309,44 +322,69 @@ class TaskState(BaseModel):
         return errors
 
 
+# 只有这几个字的，不用模型判断
+_GO_ON = re.compile(r"(请|麻烦)?(你)?(继续|接着)(做|说|查|来|吧|呀|啊|处理|回答|刚才的|上面的)*[。.!！~]*")
+
+
 class Workspace(BaseModel):
     """一个会话的工作台，和上下文一起存。"""
 
     ledger: Ledger = Field(default_factory=Ledger)
+    # 用户提的限制条件，换了问题也还算数，直到用户改口
+    constraints: list[str] = []
     task: TaskState | None = None
-    # 上一个没做完的任务，用户说“继续”时接着做
+    # 用户前面几句话，从早到晚。这句话可能是在回答反问或补充
+    said: list[str] = []
+    # 上一个问题
     previous: TaskState | None = None
+    # 列过计划、没做完的任务。中间插几句别的，不影响之后再接着做
+    unfinished: TaskState | None = None
 
-    def begin(self, goal: str) -> TaskState:
-        """新的提问就是新的任务。中间插一句闲聊，不影响之后再接着做。"""
+    def begin(self, text: str) -> TaskState:
+        """用户说了一句话。先当成新的目标，是不是接着上一个由模型判断。"""
         last = self.task
-        if last is not None and last.structured:
-            finished = last.outcome in (Outcome.ANSWERED, Outcome.UNANSWERABLE) and not last.stopped_by
-            self.previous = None if finished else last
-        self.ledger.forget_texts(self.previous.used_sources() if self.previous else ())
-        self.task = TaskState(goal=goal)
+        if last is not None:
+            if last.structured:
+                self.unfinished = None if last.finished else last
+            self.previous = last
+            self.said = [*self.said, last.followups[-1] if last.followups else last.goal][-_SAID_MAX:]
+        kept = [task for task in (self.previous, self.unfinished) if task]
+        self.ledger.forget_texts({source for task in kept for source in (*task.used_sources(), *task.cited)})
+        self.task = TaskState(goal=text)
+        if _GO_ON.fullmatch(text.strip()) and last is not None:
+            self.resume(Resume.UNFINISHED if self.unfinished else Resume.LAST)
         return self.task
 
-    def resume(self) -> bool:
-        """接着做上一个任务：目标还是原来的，用户这句话算补充。"""
-        if self.previous is None or self.task is None:
+    def resume(self, which: Resume) -> bool:
+        """接着做之前的任务：目标还是原来的，用户这句话算补充。没有那个任务时返回 False。"""
+        resumed = self.unfinished if which is Resume.UNFINISHED else self.previous
+        if resumed is None or self.task is None:
             return False
-        current, resumed = self.task, self.previous
-        offset = resumed.steps
+        current, offset = self.task, resumed.steps
         for move in current.moves:
             move.step += offset
         resumed.moves += current.moves
-        resumed.followups.append(current.goal)
+        resumed.followups += [current.goal, *current.followups]
         resumed.steps = offset + current.steps
         resumed.progressed_at = resumed.noted_at = resumed.steps
         resumed.outcome, resumed.stopped_by, resumed.unresolved = None, None, ""
-        self.task, self.previous = resumed, None
+        self.task = resumed
+        # 两个都指着它时一起清掉，免得同一个任务出现两次
+        self.previous = None if self.previous is resumed else self.previous
+        self.unfinished = None if self.unfinished is resumed else self.unfinished
         return True
+
+    def limit(self, added: Sequence[str], lifted: Sequence[str]) -> list[str]:
+        """改用户的限制条件，返回变化。"""
+        gone = [c for c in self.constraints if c in lifted]
+        new = [c for c in dict.fromkeys(added) if c and c not in self.constraints]
+        self.constraints = [c for c in self.constraints if c not in gone] + new
+        return [f"新增约束：{c}" for c in new] + [f"取消约束：{c}" for c in gone]
 
 
 def compare(before: TaskState, after: TaskState) -> list[str]:
     """只报实质变化。只改措辞不算进展，否则反复改笔记也能躲过停滞检查。"""
-    changes = [f"新增约束：{c}" for c in after.constraints if c not in before.constraints]
+    changes = []
     for name, old, new in (("子目标", before.subgoals, after.subgoals), ("缺口", before.gaps, after.gaps)):
         for item in new.values():
             if item.id not in old:

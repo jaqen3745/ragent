@@ -125,7 +125,7 @@ class Explorer:
         root.set_attribute("ragent.notes", task.trail(self._tracing, citations))
         return Exploration(
             mode, text + render_sources(cited, task.ledger, task.state), str(outcome),
-            build_record(task.state, task.ledger, cited, tokens, elapsed()), invalid,
+            build_record(task.state, workspace.constraints, task.ledger, cited, tokens, elapsed()), invalid,
             _titles(task.ledger), _titles(task.ledger, cited), steps, tokens, elapsed(), first.at,
             _texts(task.ledger, cited),
         )

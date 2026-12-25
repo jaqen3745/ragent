@@ -14,10 +14,11 @@ from ragent_agent.agent.deps import RunDeps
 from ragent_agent.agent.skills import Skill, locked_tools
 from ragent_agent.memory.compactor import Compactor
 from ragent_agent.memory.edit import render_memories
-from ragent_agent.memory.history import asks_something, count_chars, trim_tool_results
+from ragent_agent.memory.history import asks_something, count_chars, fold_steps, trim_tool_results
 from ragent_agent.memory.limits import MemoryLimits
 from ragent_agent.memory.service import MemoryService
 from ragent_agent.task.run import STOP_REASONS
+from ragent_agent.task.tools import COGNITION
 from ragent_agent.tracing import FINAL_ANSWER, mark_purpose
 
 log = logging.getLogger(__name__)
@@ -51,10 +52,29 @@ class FitContext(AbstractCapability[RunDeps]):
                 compacted = await self.compactor.compact(messages, ctx.deps.user_id, ctx.deps.conversation_id)
                 if compacted is not None:
                     return compacted
-            return trim_tool_results(messages, self.limits.evictable, self.keep_in_turn)
+            trimmed = trim_tool_results(messages, self.limits.evictable, self.keep_in_turn)
+            task = ctx.deps.task
+            if task is None or self.keep_in_turn is None or count_chars(trimmed) <= self.limits.compact_above:
+                return trimmed
+            # 一轮走了很多步，光清检索结果不够。要点在工作记忆里，早的步骤整段收起来
+            shorter, folded = fold_steps(trimmed, self.limits.evictable | COGNITION, self.keep_in_turn)
+            task.folded += folded
+            log.info("本轮太长，收起较早的 %d 步, conversationId: %s", folded, ctx.deps.conversation_id)
+            return shorter
         except Exception:
             log.exception("上下文整理失败，本次按原样发送, conversationId: %s", ctx.deps.conversation_id)
             return messages
+
+
+class SaveProgress(AbstractCapability[RunDeps]):
+    """每次请求模型前存一次进度。进程中途没了，用户说“继续”还能接着做。"""
+
+    async def before_model_request(
+        self, ctx: RunContext[RunDeps], request_context: ModelRequestContext
+    ) -> ModelRequestContext:
+        if ctx.deps.checkpoint is not None:
+            await ctx.deps.checkpoint(ctx.messages)
+        return request_context
 
 
 @dataclass

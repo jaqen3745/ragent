@@ -1,6 +1,7 @@
 """对话的发起、确认和收尾。同一会话同时只会有一个运行，由调用方（Java）加锁保证。"""
 
 import asyncio
+import dataclasses
 import logging
 from dataclasses import dataclass, field
 from typing import Any
@@ -8,13 +9,22 @@ from typing import Any
 from opentelemetry.trace import Span
 from psycopg_pool import AsyncConnectionPool
 from pydantic_ai import CancellationToken, capture_run_messages
-from pydantic_ai.exceptions import RunCancelled
-from pydantic_ai.messages import ModelMessage
+from pydantic_ai.exceptions import (
+    ModelConnectionError,
+    ModelOverloadedError,
+    ModelRateLimitError,
+    ModelServerError,
+    ModelTimeoutError,
+    ModelUnavailableError,
+    RunCancelled,
+)
+from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, TextPart
 from pydantic_ai.run import AgentRunResultEvent
 from pydantic_ai.tools import DeferredToolRequests
 from pydantic_ai.usage import UsageLimits
 
 from ragent_agent.agent.approval import asks_user, pending_of, settle
+from ragent_agent.agent.completeness import IncompleteReply
 from ragent_agent.agent.deps import RunDeps
 from ragent_agent.agent.factory import ActiveAgent, AgentFactory
 from ragent_agent.agent.skills import locked_tools
@@ -39,6 +49,10 @@ log = logging.getLogger(__name__)
 
 _GRACEFUL_CANCEL_SECONDS = 2
 _DRAIN_SECONDS = 25
+# 模型出错后，隔几秒再试
+_RETRY_SECONDS = (1, 3)
+_TRANSIENT = (ModelConnectionError, ModelTimeoutError, ModelServerError, ModelOverloadedError, ModelRateLimitError,
+              ModelUnavailableError, IncompleteReply)
 _CONFIRM_LOST_HINT = "系统繁忙，这一步没有执行；这条会话已无法继续，请新建会话重试"
 
 
@@ -81,7 +95,27 @@ class Outcome:
     messages: list[ModelMessage]
     requests: DeferredToolRequests | None = None
     broken: bool = False
+    # 坏在模型那边，过一会儿可能就好了
+    transient: bool = False
     tokens: int = 0
+
+
+def resumable(messages: list[ModelMessage]) -> list[ModelMessage] | None:
+    """能接着请求模型的历史：去掉没收完的回复，最后一条要是提问或工具结果。停在等工具执行的地方就接不上。"""
+    kept = messages[:-1] if messages and _is_partial(messages[-1]) else messages
+    return kept if kept and isinstance(kept[-1], ModelRequest) else None
+
+
+def without_partial_calls(messages: list[ModelMessage]) -> list[ModelMessage]:
+    """没收完的回复只留用户看到过的文字。调用的参数不完整，存下来的话下一轮模型会拒绝整个历史。"""
+    if not messages or not _is_partial(messages[-1]):
+        return messages
+    texts = [part for part in messages[-1].parts if isinstance(part, TextPart) and part.content]
+    return [*messages[:-1], *([dataclasses.replace(messages[-1], parts=texts)] if texts else [])]
+
+
+def _is_partial(message: ModelMessage) -> bool:
+    return isinstance(message, ModelResponse) and message.state == "interrupted"
 
 
 class ChatService:
@@ -174,7 +208,8 @@ class ChatService:
         task = self._factory.open_task(run.workspace) if run.active.autonomous and run.workspace.task else None
         # 续跑会先执行工具再请求模型，锁的状态要提前按历史算好
         deps = RunDeps(run.user_id, run.conversation_id, run.reply_to, run.facts, run.stream.send,
-                       locked_tools(run.active.skills, run.history), task=task)
+                       locked_tools(run.active.skills, run.history), task=task,
+                       checkpoint=lambda messages: self._checkpoint(run, messages))
         citations = CitationFilter(task.ledger.sources.__contains__) if task else None
         bridge = EventBridge(run.stream.send, run.facts, toolbox,
                              holds_batch=lambda names: asks_user(names, toolbox.needs_confirm, deps.locked),
@@ -212,12 +247,37 @@ class ChatService:
             "learn", user_id=run.user_id, conversation_id=run.conversation_id, task_id="", reply_to=""))
 
     async def _drive(self, run: Run, bridge: EventBridge, deps: RunDeps) -> Outcome:
-        """跑完一轮。不管怎么结束，都要拿到到目前为止的消息，下一轮才接得上。"""
+        """跑完一轮。不管怎么结束，都要拿到到目前为止的消息，下一轮才接得上。
+
+        模型那边出错、又还没给用户输出回答文字时，从最近的进度自动再来一次。
+        """
+        outcome = await self._attempt(run, bridge, deps, run.history, run.inputs)
+        reached, waits = 0, list(_RETRY_SECONDS)
+        while outcome.transient and not bridge.said and (messages := resumable(outcome.messages)):
+            if len(messages) > reached:
+                # 比上次出错时走得更远，重新计次
+                reached, waits = len(messages), list(_RETRY_SECONDS)
+            if not waits:
+                break
+            log.warning("模型出错，从最近的进度继续, taskId: %s", run.task_id)
+            await asyncio.sleep(waits.pop(0))
+            if run.cancelled:
+                break
+            bridge.discard_reply()
+            if deps.task:
+                deps.task.restart()
+            outcome = await self._attempt(run, bridge, deps, messages, {})
+        if outcome.broken:
+            outcome.messages = without_partial_calls(outcome.messages)
+        return outcome
+
+    async def _attempt(self, run: Run, bridge: EventBridge, deps: RunDeps, history: list[ModelMessage],
+                       inputs: dict[str, Any]) -> Outcome:
         with capture_run_messages() as captured:
             try:
                 async with run.active.agent.run_stream_events(
-                    message_history=run.history or None, deps=deps, cancellation_token=run.token,
-                    usage_limits=UsageLimits(request_limit=run.active.request_limit), **run.inputs
+                    message_history=history or None, deps=deps, cancellation_token=run.token,
+                    usage_limits=UsageLimits(request_limit=run.active.request_limit), **inputs
                 ) as events:
                     async for event in events:
                         if isinstance(event, AgentRunResultEvent):
@@ -232,12 +292,12 @@ class ChatService:
             except asyncio.CancelledError:
                 if not run.cancelled:
                     raise
-                return Outcome(list(captured) or run.history)
-            except Exception:
+                return Outcome(list(captured) or history)
+            except Exception as e:
                 if run.cancelled:
-                    return Outcome(list(captured) or run.history)
+                    return Outcome(list(captured) or history)
                 log.exception("Agent 运行异常, taskId: %s", run.task_id)
-                return Outcome(list(captured) or run.history, broken=True)
+                return Outcome(list(captured) or history, broken=True, transient=isinstance(e, _TRANSIENT))
 
     # ---------------------------------------------------------------- 收尾
     async def _settle(self, run: Run, bridge: EventBridge, outcome: Outcome, task: TaskRun | None,
@@ -251,6 +311,8 @@ class ChatService:
         if task and not outcome.requests:
             self._conclude(run, bridge, outcome, task)
         cited = citations.cited if citations else []
+        if task:
+            task.state.cited = cited
         saved = await self._save_state(run, SessionState(outcome.messages, pending, run.workspace))
 
         cards = None
@@ -292,6 +354,10 @@ class ChatService:
         task.settle()
         bridge.add_sources(lambda cited: render_sources(cited, task.ledger, task.state))
 
+    async def _checkpoint(self, run: Run, messages: list[ModelMessage]) -> None:
+        """存不下来只是少一道保险，不影响这次回答。"""
+        await self._save_state(run, SessionState(messages, {}, run.workspace))
+
     async def _save_state(self, run: Run, state: SessionState) -> bool:
         try:
             await save_state(self._pool, run.user_id, run.conversation_id, state)
@@ -312,7 +378,7 @@ class ChatService:
     async def _save_record(self, run: Run, task: TaskRun, cited: list[str], tokens: int) -> None:
         """只供事后查看，用户已经拿到答复，存不下来不影响他。"""
         try:
-            record = build_record(task.state, task.ledger, cited, tokens, run.facts.settle())
+            record = build_record(task.state, run.workspace.constraints, task.ledger, cited, tokens, run.facts.settle())
             await self._records.save(run.user_id, run.conversation_id, run.reply_to, record)
         except Exception:
             log.exception("任务记录保存失败, conversationId: %s", run.conversation_id)

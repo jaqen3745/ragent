@@ -11,6 +11,7 @@ from pydantic_ai.messages import (
 from ragent_agent.memory.history import (
     count_chars,
     find_cut,
+    fold_steps,
     split_summary,
     summary_message,
     trim_tool_results,
@@ -84,6 +85,16 @@ def test_trim_protects_unanswered_batches():
 
 
 # ---------------------------------------------------------------- 切分
+def test_long_turn_folds_whole_steps_but_never_business_results():
+    turn = [ask("旧"), *cycle("0"), ask("新"), *cycle("1"), *cycle("2", name="query_order"), *cycle("3"), *cycle("4")]
+    shorter, folded = fold_steps(turn, EVICTABLE, 1)
+    assert folded == 2 and list(results(shorter)) == ["0", "2", "4"]
+    # 调用和结果总是成对
+    calls = [c.tool_call_id for m in shorter if isinstance(m, ModelResponse) for c in m.tool_calls]
+    assert calls == ["0", "2", "4"]
+    assert fold_steps(turn, EVICTABLE, 4) == (turn, 0)
+
+
 def test_cut_lands_on_the_question_that_reaches_the_budget():
     history = [ask("一" * 10), say("二" * 10), ask("三" * 10), say("四" * 10), ask("五" * 10)]
     assert find_cut(history, 10) == 4

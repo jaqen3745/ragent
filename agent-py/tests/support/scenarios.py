@@ -55,7 +55,7 @@ def ask(name: str):
 
 
 for simple in ("plain", "search", "parallel", "max_iters", "unknown_tool", "masked_tool", "load_skill",
-               "model_error", "stream_cut", "multi_step", "stall"):
+               "model_error", "stream_cut", "cut_once", "multi_step", "stall"):
     ask(simple)
 
 
@@ -149,6 +149,15 @@ async def resume(users: Users) -> Record:
     conversation = conversation_of(reply)
     after = await users.me.chat(SCENARIOS["go_on"].question, conversation)
     return out | {"chat": view(reply), "after": view(after), "messages": await users.me.messages(conversation)}
+
+
+@scenario
+async def ask_back(users: Users) -> Record:
+    """反问之后用户只答了两个字，模型看得到原来的问题。"""
+    first = await users.me.chat(SCENARIOS["ask_back"].question)
+    conversation = conversation_of(first)
+    second = await users.me.chat(SCENARIOS["answer_back"].question, conversation)
+    return {"second": view(second), "messages": await users.me.messages(conversation)}
 
 
 @scenario
