@@ -199,8 +199,11 @@ class TaskRun:
 
     @property
     def holds_answer(self) -> bool:
-        """列过计划的任务，写好的回答核对过才给用户看。被叫停的来不及改了，写到哪就给到哪。"""
-        checks = self.state.outcome is None or self._verifier is not None
+        """列过计划的任务，写好的回答核对过才给用户看。被叫停的来不及改了，写到哪就给到哪。
+
+        关掉 hold-answer 就边写边给。但连结论都没核对就开始写的还是要扣住，不然核对就被绕过去了。
+        """
+        checks = self.state.outcome is None or (self._verifier is not None and self._settings.hold_answer)
         return bool(self.state.subgoals) and self.state.stopped_by is None and checks
 
     async def before_answer(self, answer: str) -> list[str]:
