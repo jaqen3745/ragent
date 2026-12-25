@@ -1,5 +1,6 @@
 """工具的声明、参数检查，以及不用数据库的工具。"""
 
+import contextlib
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
@@ -217,3 +218,44 @@ def test_return_window_counts_calendar_days():
     assert "七天无理由 2026-09-08 24:00 截止（今天是最后一天）" in text.return_window(signed, date(2026, 9, 8))
     assert "七天无理由已于 2026-09-08 截止；十五天质量问题 2026-09-16" in text.return_window(signed, date(2026, 9, 9))
     assert "十五天质量问题已于 2026-09-16 截止" in text.return_window(signed, date(2026, 9, 17))
+
+
+# ---------------------------------------------------------------- 商城
+@pytest.mark.parametrize("raw", ["手机:3999,耳机:1200", "手机: 3999， 耳机 ：1200", "手机:3,999,耳机:¥1200元"])
+def test_category_amounts_survive_the_way_models_write_them(raw):
+    assert coupons._parse_amounts(raw) == {"手机": Decimal(3999), "耳机": Decimal(1200)}
+
+
+def test_the_cart_subtotal_line_can_be_copied_as_is():
+    assert coupons._parse_amounts("手机:3999.00,耳机:1200.00") == {"手机": Decimal("3999.00"), "耳机": Decimal("1200.00")}
+
+
+@pytest.mark.parametrize("raw", ["手机 999", "手机:九百"])
+def test_unreadable_category_amounts_are_refused(raw):
+    with pytest.raises(ToolError, match="认不出"):
+        coupons._parse_amounts(raw)
+
+
+@pytest.mark.parametrize(("phone", "address", "problem"), [
+    ("138****5678", None, "手机号"), (None, "浦东新区", "地址太短"),
+])
+async def test_orders_refuse_masked_receivers(phone, address, problem):
+    # 查到打码值就挡住，不用连库
+    with pytest.raises(ToolError, match=problem):
+        await call("create_order", items=[{"skuCode": "A", "quantity": 1}], receiverPhone=phone, receiverAddress=address)
+
+
+async def test_removing_what_is_not_in_the_cart_is_not_reported_as_done():
+    class Conn:
+        async def execute(self, sql, params):
+            return SimpleNamespace(rowcount=1 if params[1] == "A" else 0)
+
+    @contextlib.asynccontextmanager
+    async def transaction():
+        yield Conn()
+
+    context = ToolContext("u1", None, SimpleNamespace(ready=True, transaction=transaction))
+    remove = load_tools()["update_cart_item"].call
+    assert "已移除" in await remove(context, {"skuCode": "A", "action": "remove"})
+    with pytest.raises(ToolError, match="没有移除"):
+        await remove(context, {"skuCode": "B", "action": "remove"})

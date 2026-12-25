@@ -63,7 +63,10 @@ def assess(state: TaskState) -> Outcome:
     searched = [move for move in state.moves if move.status == "done"]
     if not state.structured:
         empty = searched and not any(move.sources for move in searched)
-        return Outcome.INSUFFICIENT if empty else Outcome.ANSWERED
+        if empty:
+            return Outcome.INSUFFICIENT
+        # 被叫停时还没查完，不能算完整回答
+        return Outcome.PARTIAL if state.stopped_by else Outcome.ANSWERED
     by_standing = _group(state)
     if by_standing.get(Standing.DISPUTED):
         return Outcome.CONFLICTING

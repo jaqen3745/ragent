@@ -7,7 +7,6 @@
 import asyncio
 import json
 import logging
-import math
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -35,8 +34,18 @@ _ATTEMPTS = 2
 _LINES_MAX = 4
 _NUMBER = r"\d+(?:\.\d+)?"
 _UNIT = r"\s*[\u4e00-\u9fff/]{0,4}\s*"
-# 前后还连着别的运算的不看，免得只截到半个算式
-_FORMULA = re.compile(rf"(?<![\d.×xX*+＋\-－/÷%])({_NUMBER}(?:{_UNIT}[×xX*+＋]\s*{_NUMBER})+){_UNIT}[=＝]\s*({_NUMBER})(?![\d.]*\s*[×xX*+＋\-－/÷%])")
+_OPERATORS = r"×xX*+＋\-－−/÷"
+_FORMULA = re.compile(rf"(?<![\d.])({_NUMBER}(?:{_UNIT}[{_OPERATORS}]\s*{_NUMBER})+){_UNIT}[=＝]\s*({_NUMBER})(?![\d.])")
+# 下面几种不验，拿不准就不说它错。一是只截到了半个算式：前面或结果后面还连着运算
+_CUT_BEFORE = re.compile(rf"(?:[{_OPERATORS}%％]|[加减乘除扣]|减去|加上|乘以|除以)[ \t]*\Z")
+_BULLET = re.compile(r"(?m)^[ \t]*[-*+][ \t]+\Z")
+# 只看同一行，下一行开头的“-”是列表符号
+_CUT_AFTER = re.compile(r"[ \t]*[\u4e00-\u9fff]{0,4}[ \t]*(?:[×xX*+＋\-－−÷%％]|/[ \t]*\d)")
+# 二是数字带着量级或折扣，三是混着两种时间单位，都要换算
+_SCALED = re.compile(r"\d\s*[万亿千百折成%％]")
+_TAIL_UNIT = re.compile(r"[ \t]*[\u4e00-\u9fff/%％]{0,6}")
+_TIME_UNIT = re.compile(r"个月|分钟|小时|星期|[年月周天日秒]")
+_SAME_TIME = {"个月": "月", "星期": "周", "日": "天"}
 _VERDICTS = ("yes", "partly", "no")
 
 
@@ -191,16 +200,41 @@ def _lines(text: str, said: str) -> list[str]:
 
 
 def miscalculated(text: str) -> str | None:
-    """文字里的乘法和加法算得对不对，像 1408×6=8448、573×6 + 1452×4 = 9246。返回正确的等式。
+    """文字里的四则运算算得对不对，像 1408×6=8448、10 - 3 + 2 = 9。返回正确的等式。
 
     模型验算不可靠，实测故意改错的只发现一半，所以用代码算。
     """
-    for left, right in _FORMULA.findall(text.replace(",", "").replace("**", "")):
-        total = sum(math.prod(map(float, re.findall(_NUMBER, term))) for term in re.split(r"[+＋]", left))
+    text = text.replace(",", "").replace("**", "")
+    for found in _FORMULA.finditer(text):
+        before, after = text[:found.start()], text[found.end():]
+        if (_CUT_BEFORE.search(before) and not _BULLET.search(before)) or _CUT_AFTER.match(after):
+            continue
+        span = found[0] + _TAIL_UNIT.match(after)[0]
+        if _SCALED.search(span) or len({_SAME_TIME.get(unit, unit) for unit in _TIME_UNIT.findall(span)}) > 1:
+            continue
+        left, right = found[1], float(found[2])
+        total = _evaluate(left)
         # 差在四舍五入上的不算
-        if abs(total - float(right)) >= 1:
-            return f"{left.strip()} = {total:g}"
+        if total is not None and abs(total - right) >= 1:
+            return f"{left.strip()} = {round(total, 2):.15g}"
     return None
+
+
+def _evaluate(expression: str) -> float | None:
+    """先乘除后加减。除数是 0 时没法算。后面不跟数字的斜杠是“元/晚”这种单位，不算运算。"""
+    first, *rest = re.findall(rf"{_NUMBER}|[{_OPERATORS}](?=\s*\d)", expression)
+    terms = [float(first)]
+    for operator, number in zip(rest[::2], rest[1::2]):
+        value = float(number)
+        if operator in "×xX*":
+            terms[-1] *= value
+        elif operator in "/÷":
+            if not value:
+                return None
+            terms[-1] /= value
+        else:
+            terms.append(value if operator in "+＋" else -value)
+    return sum(terms)
 
 
 def _items(data: dict[str, Any], key: str) -> list[dict[str, Any]]:

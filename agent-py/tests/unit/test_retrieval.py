@@ -183,7 +183,9 @@ async def test_weak_matches_are_only_named():
     assert found.chunks == () and [chunk.id for chunk in found.nearest] == ["a0", "b0", "a1"] and found.rules == ()
     # 给的词都真的出现过，就不因为意思不够像而丢掉
     found = await space(weak, knowledge=Knowledge({"w1": 1.0, "w2": 0.5})).search("q", ["甲", "乙"])
-    assert [chunk.id for chunk in found.chunks] == ["w1"]
+    assert [chunk.id for chunk in found.chunks] == ["w1"] and found.weak
+    # 意思上够相关的不带这个记号
+    assert not (await space(knowledge=Knowledge({"w1": 1.0})).search("q", ["甲"])).weak
 
 
 async def test_missing_metadata_is_not_fatal():

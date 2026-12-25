@@ -1,5 +1,6 @@
 """优惠券。查询时的试算和下单时的实扣用同一份规则，否则迟早变成“查的时候说能用，下单说不能用”。"""
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
@@ -8,7 +9,7 @@ from typing import Annotated, Any, Literal
 from pydantic import Field
 
 from ragent_agent.tools import clock
-from ragent_agent.tools.base import ToolContext, tool
+from ragent_agent.tools.base import ToolContext, ToolError, tool
 from ragent_agent.tools.mall import text
 from ragent_agent.tools.mall.text import money
 
@@ -129,10 +130,17 @@ async def query_coupons(
 def _parse_amounts(raw: str | None) -> dict[str, Decimal | None]:
     """认“手机:3999”，也认光写“手机”，后者金额留空。"""
     amounts: dict[str, Decimal | None] = {}
-    for part in text.split(raw):
-        category, _, value = part.replace("：", ":").partition(":")
-        if category:
-            amounts[category] = text.decimal(value) if value else amounts.get(category)
+    # 冒号两边的空格、金额里的千分位要先去掉，不然下面当分隔符切开，小计就丢了，不够门槛的券会判成可用
+    cleaned = re.sub(r"\s*[:：]\s*", ":", raw or "")
+    cleaned = re.sub(r"(?<=\d),(?=\d{3}(?:[.元,，、\s]|$))", "", cleaned)
+    for part in text.split(cleaned):
+        category, _, value = part.partition(":")
+        if not category:
+            continue
+        amount = text.decimal(value.strip("¥￥元")) if value else amounts.get(category)
+        if (value and amount is None) or (not value and text.decimal(category) is not None):
+            raise ToolError(f"认不出“{part}”里的品类小计，按 手机:3999,耳机:1200 的写法填")
+        amounts[category] = amount
     return amounts
 
 

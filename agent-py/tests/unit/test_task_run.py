@@ -167,6 +167,12 @@ async def test_failed_weak_and_empty_searches_read_differently():
     assert kit.run.ledger.sources == {}
 
 
+async def test_matches_by_words_alone_say_they_may_be_off_topic():
+    text = await Kit(found=Found(tuple(passages(0, 1)), weak=True))("search", query="年假", keywords=["年假"])
+    assert "相关度低" in text and "E1" in text
+    assert "相关度低" not in await Kit()("search", query="年假")
+
+
 async def test_incomplete_search_may_run_again():
     kit = Kit(found=Found(tuple(passages(0, 1)), complete=False))
     assert "结果可能不全" in await kit("search", query="年假")
@@ -294,6 +300,16 @@ async def test_unsupported_claim_is_caught_before_finishing():
     ("P6 每晚 1408 元", None), ("83×1.5=124.5", None), ("83×1.5=125", None), ("A=5，B=6", None),
     ("9 晚 × 1934 元 = **17396 元**", "9 晚 × 1934 = 17406"), ("**2** × 3 = **6**", None),
     ("8×(3+2)=40", None), ("总额 1596×7=11172 = 11172 元", None),
+    # 加减乘除混着
+    ("剩余年假 10 - 3 + 2 = 9 天", None), ("剩余年假 10 - 3 + 2 = 8 天", "10 - 3 + 2 = 9"), ("100 / 4 + 5 = 30", None),
+    ("3000 - 200 = 2900 元", "3000 - 200 = 2800"), ("500元/晚×3晚 = 1500元", None), ("合计（1408×6=8548）", "1408×6 = 8448"),
+    ("- 3×2 = 7", "3×2 = 6"),
+    # 拿不准的不验：半个算式、要换算的单位、量级和折扣
+    ("（3+2）×4=20", None), ("10 天（含调休）- 3×2 = 4 天", None), ("500 减 3×20 = 440", None), ("5 + 3 = 2元×4", None),
+    ("2小时 + 30分钟 = 150分钟", None), ("500元/天×2周 = 7000元", None), ("1.2万 + 3000 = 1.5万", None),
+    ("100元×8折 = 80元", None), ("8 ÷ 0 = 1", None),
+    # 下一行的列表符号不算运算
+    ("- 住宿 3×500 = 1600\n- 交通另算", "3×500 = 1500"), ("合计：\n---\n3×2 = 7\n三天内提交", "3×2 = 6"),
 ])
 def test_sums_are_checked_by_code(text, right):
     assert miscalculated(text) == right

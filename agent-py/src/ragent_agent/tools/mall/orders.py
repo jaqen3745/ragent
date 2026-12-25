@@ -22,6 +22,14 @@ _PHONE = re.compile(r"[0-9+\-]{6,20}")
 _MIN_ADDRESS_LENGTH = 6
 
 
+def _check_receiver(phone: str | None, address: str | None, outcome: str) -> None:
+    """打码的手机号、只到区级的地址不能写进订单。没给的不查，沿用原来的。"""
+    if phone and not _PHONE.fullmatch(phone):
+        raise ToolError(f"收货手机号格式不正确，{outcome}")
+    if address and len(address) < _MIN_ADDRESS_LENGTH:
+        raise ToolError(f"收货地址太短，需要省市区与详细门牌号，{outcome}")
+
+
 class OrderItem(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -81,6 +89,7 @@ async def create_order(
         if item.skuCode in wanted:
             raise ToolError("同一商品型号不能重复填写，订单未创建")
         wanted[item.skuCode] = item.quantity
+    _check_receiver(receiverPhone, receiverAddress, "订单未创建")
     given = _Receiver(receiverName, receiverPhone, receiverAddress)
 
     # 全在一个事务里，中途抛出去就整单回滚，已经扣的库存不会漏掉
@@ -287,10 +296,7 @@ async def change_address(
 ) -> str:
     if not (receiverName or receiverPhone or receiverAddress):
         raise ToolError("没有要修改的内容，收货人、手机号、地址至少提供一项")
-    if receiverPhone and not _PHONE.fullmatch(receiverPhone):
-        raise ToolError("收货手机号格式不正确，收货信息未修改")
-    if receiverAddress and len(receiverAddress) < _MIN_ADDRESS_LENGTH:
-        raise ToolError("收货地址太短，需要省市区与详细门牌号，收货信息未修改")
+    _check_receiver(receiverPhone, receiverAddress, "收货信息未修改")
     async with ctx.mall.transaction() as conn:
         order = await _own_order(conn, orderNo, ctx.user_id)
         if order.status not in (PENDING, PAID):

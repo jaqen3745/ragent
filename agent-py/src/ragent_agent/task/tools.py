@@ -14,7 +14,7 @@ from pydantic_ai.exceptions import ToolFailed
 
 from ragent_agent.agent.deps import RunDeps
 from ragent_agent.knowledge.repository import Document
-from ragent_agent.knowledge.space import READ_MAX, Found, KnowledgeSpace, Range, SearchFailed
+from ragent_agent.knowledge.space import READ_MAX, WEAK_NOTE, Found, KnowledgeSpace, Range, SearchFailed
 from ragent_agent.retrieval.render import render_evidence
 from ragent_agent.retrieval.types import Chunk
 from ragent_agent.task.review import MEANING
@@ -104,7 +104,7 @@ class TaskTools:
                 raise ToolFailed(_NOT_SEARCHED) from None
             if not found.chunks:
                 return _Seen(text=self._nothing(run, found))
-            text = "" if found.complete else _INCOMPLETE
+            text = ("" if found.complete else _INCOMPLETE) + (WEAK_NOTE if found.weak else "")
             return _Seen(found.chunks, found.rules, text=text, complete=found.complete)
 
         way = BY_BOTH if query and keywords else BY_MEANING if query else BY_WORDS

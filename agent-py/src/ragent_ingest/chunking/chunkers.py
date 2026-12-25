@@ -22,6 +22,7 @@ _ROW = re.compile(r"<tr\b[^>]*>.*?</tr>", re.IGNORECASE | re.DOTALL)
 # 值为 1 的合并没有意义，MinerU 却每格都写，能把表撑大两三倍
 _USELESS_SPAN = re.compile(r"\s+(?:colspan|rowspan)\s*=\s*[\"']?1[\"']?", re.IGNORECASE | re.ASCII)
 _TABLE_END = "</table>"
+_CAPTION = re.compile(r"<caption\b[^>]*>.*?</caption>", re.IGNORECASE | re.DOTALL)
 
 
 def split_block(block: Block, outline: tuple[str, ...], budget: Budget) -> list[Draft]:
@@ -150,7 +151,8 @@ def _html_table(block: HtmlTable, budget: Budget) -> list[str]:
     if len(rows) < 2:
         return [html]
     header, *rows = rows
-    opening = html[: html.index(">") + 1]
+    # 表题和表头一样，每块都带着
+    opening = html[: html.index(">") + 1] + "".join(_CAPTION.findall(html))
     fits = len(rows) <= budget.rows_per_chunk and len(html) <= budget.tolerance_chars
     limit = budget.tolerance_chars if fits else budget.max_chars
     overhead = len(opening) + len(_TABLE_END) + len(header)

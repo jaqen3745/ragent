@@ -24,6 +24,7 @@ _IMAGE_MIME = {
     "svg": "image/svg+xml",
 }
 _HTML_TABLE = re.compile(r"<table", re.IGNORECASE)
+_TABLE_TAG = re.compile(r"<(/?)table\b[^>]*>", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -85,7 +86,7 @@ class _Reader:
                     blocks.append(self._table(child))
                 case "html_block":
                     if html := strip(child.content):
-                        blocks.append(HtmlTable(html) if _HTML_TABLE.match(html) else Paragraph(html))
+                        blocks += _split_tables(html) if _HTML_TABLE.match(html) else [Paragraph(html)]
                 case "blockquote":
                     blocks += self.read(child)
         return blocks
@@ -144,6 +145,27 @@ class _Reader:
                 return "\n"
             case _:
                 return self._inline(node)
+
+
+def _split_tables(html: str) -> list[Block]:
+    """表格后面紧跟着的话（“注：以上单价含税”）没空行时和表格算一块，要拆出来，否则按行重拼时就丢了。"""
+    blocks: list[Block] = []
+    depth = start = done = 0
+    for tag in _TABLE_TAG.finditer(html):
+        if not tag[1]:
+            if depth == 0:
+                if between := strip(html[done:tag.start()]):
+                    blocks.append(Paragraph(between))
+                start = tag.start()
+            depth += 1
+        elif depth:
+            depth -= 1
+            if depth == 0:
+                blocks.append(HtmlTable(html[start:tag.end()]))
+                done = tag.end()
+    if rest := strip(html[start if depth else done:]):
+        blocks.append(HtmlTable(rest) if depth else Paragraph(rest))
+    return blocks
 
 
 def _is_blank(node: SyntaxTreeNode) -> bool:

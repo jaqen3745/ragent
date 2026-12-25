@@ -82,7 +82,9 @@ async def update_cart_item(
     mine = (ctx.user_id, skuCode)
     async with ctx.mall.transaction() as conn:
         if action == "remove":
-            await conn.execute("DELETE FROM t_cart WHERE user_id = %s AND sku_code = %s", mine)
+            deleted = await conn.execute("DELETE FROM t_cart WHERE user_id = %s AND sku_code = %s", mine)
+            if deleted.rowcount == 0:
+                raise ToolError(f"购物车中没有 {skuCode}，没有移除任何商品。先查购物车确认商品编码")
             return f"已移除商品，购物车中不再包含 {skuCode}"
         if quantity is None or not 1 <= quantity <= _MAX_QUANTITY:
             raise ToolError(f"增减数量必须是 1 到 {_MAX_QUANTITY} 之间的整数")

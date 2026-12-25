@@ -10,6 +10,7 @@ from ragent_agent.task.review import assess, review
 from ragent_agent.task.state import (
     ChangeRejected,
     Finding,
+    Move,
     Outcome,
     Plan,
     Resume,
@@ -334,6 +335,48 @@ def test_finished_task_is_not_offered_as_unfinished(ledger):
     workspace.task.outcome = Outcome.ANSWERED
     workspace.begin("下一个问题")
     assert workspace.unfinished is None
+
+
+def test_later_finished_task_does_not_push_out_an_unfinished_one(ledger):
+    workspace = started(ledger)
+    workspace.task = planned(workspace.task, {"text": "天数"})
+    workspace.begin("查报销")
+    workspace.task = planned(workspace.task, {"text": "标准"})
+    workspace.task.outcome = Outcome.ANSWERED
+    workspace.begin("谢谢")
+    assert workspace.unfinished.goal == "查年假" and workspace.previous.goal == "查报销"
+
+
+@pytest.mark.parametrize(("looked_up", "goal"), [(False, "查年假"), (True, "继续说")])
+def test_going_on_after_another_real_question_is_left_to_the_model(ledger, looked_up, goal):
+    workspace = started(ledger)
+    workspace.task = planned(workspace.task, {"text": "天数"})
+    workspace.begin("报销标准是多少")
+    if looked_up:
+        workspace.task.moves.append(Move(step=1, tool="search_knowledge", way="search_knowledge", args="报销", signature="s", status="done"))
+    assert workspace.begin("继续说").goal == goal
+    # 哪个都还接得上
+    assert workspace.unfinished is None if goal == "查年假" else workspace.unfinished.goal == "查年假"
+
+
+def test_a_task_finished_after_reload_is_no_longer_offered(ledger):
+    workspace = started(ledger)
+    workspace.task = planned(workspace.task, {"text": "天数"})
+    workspace.begin("那件事做完吧")
+    # 存盘再读出来，“上一个”和“没做完的”不再是同一个对象
+    workspace = Workspace.model_validate(workspace.model_dump(mode="json"))
+    assert workspace.resume(Resume.LAST)
+    workspace.task.outcome = Outcome.ANSWERED
+    workspace.begin("下一个问题")
+    assert workspace.unfinished is None
+
+
+def test_stopped_before_finishing_is_not_a_complete_answer():
+    state = TaskState(goal="g", stopped_by="stall")
+    state.moves.append(Move(step=1, tool="search_knowledge", way="search_knowledge", args="甲", signature="s", status="done", sources=["E1"]))
+    assert assess(state) is Outcome.PARTIAL
+    state.stopped_by = None
+    assert assess(state) is Outcome.ANSWERED
 
 
 def test_cited_passages_can_be_quoted_in_the_next_question(ledger):

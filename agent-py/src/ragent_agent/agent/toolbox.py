@@ -25,7 +25,7 @@ from ragent_agent.agent.skills import (
     open_skill,
     skill_schema,
 )
-from ragent_agent.knowledge.space import KnowledgeSpace
+from ragent_agent.knowledge.space import WEAK_NOTE, KnowledgeSpace
 from ragent_agent.memory.service import MemoryService, Status
 from ragent_agent.retrieval.render import render_evidence
 from ragent_agent.retrieval.types import IntentNode
@@ -118,7 +118,10 @@ class ToolboxBuilder:
                 # 返回值会进模型上下文，不能带出内部地址、SQL 之类的细节
                 log.exception("知识库检索工具异常")
                 raise ToolFailed(SEARCH_FAILED) from e
-            return render_evidence(found.chunks, found.rules, include_doc_name=include_doc_name) if found.chunks else SEARCH_EMPTY
+            if not found.chunks:
+                return SEARCH_EMPTY
+            evidence = render_evidence(found.chunks, found.rules, include_doc_name=include_doc_name)
+            return f"{WEAK_NOTE}\n{evidence}" if found.weak else evidence
 
         schema = {
             "type": "object",

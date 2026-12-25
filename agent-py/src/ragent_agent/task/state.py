@@ -322,15 +322,23 @@ class Workspace(BaseModel):
         """用户说了一句话。先当成新的目标，是不是接着上一个由模型判断。"""
         last = self.task
         if last is not None:
-            if last.structured:
-                self.unfinished = None if last.finished else last
+            # 后来做完的任务不能把更早没做完的挤掉
+            if last.structured and not last.finished:
+                self.unfinished = last
+            elif last.finished and self.unfinished and self.unfinished.goal == last.goal:
+                # 存盘再读出来，同一个任务会变成两份。做完了的那份不能还挂着
+                self.unfinished = None
             self.previous = last
             self.said = [*self.said, last.followups[-1] if last.followups else last.goal][-_SAID_MAX:]
         kept = [task for task in (self.previous, self.unfinished) if task]
         self.ledger.forget_texts({source for task in kept for source in (*task.used_sources(), *task.cited)})
         self.task = TaskState(goal=text)
         if _GO_ON.fullmatch(text.strip()) and last is not None:
-            self.resume(Resume.UNFINISHED if self.unfinished else Resume.LAST)
+            if self.unfinished is None:
+                self.resume(Resume.LAST)
+            elif self.unfinished is last or not last.moves:
+                self.resume(Resume.UNFINISHED)
+            # 有没做完的任务、中间又问过一个查了资料的问题时，说的是哪个拿不准，交给模型判断
         return self.task
 
     def resume(self, which: Resume) -> bool:

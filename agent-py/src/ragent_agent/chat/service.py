@@ -18,7 +18,16 @@ from pydantic_ai.exceptions import (
     ModelUnavailableError,
     RunCancelled,
 )
-from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, TextPart
+from pydantic_ai.messages import (
+    SYNTHESIZED_TOOL_RETURN_METADATA_KEY,
+    ModelMessage,
+    ModelRequest,
+    ModelRequestPart,
+    ModelResponse,
+    TextPart,
+    ToolReturnPart,
+    repair_messages,
+)
 from pydantic_ai.run import AgentRunResultEvent
 from pydantic_ai.tools import DeferredToolRequests
 from pydantic_ai.usage import UsageLimits
@@ -53,7 +62,9 @@ _DRAIN_SECONDS = 25
 _RETRY_SECONDS = (1, 3)
 _TRANSIENT = (ModelConnectionError, ModelTimeoutError, ModelServerError, ModelOverloadedError, ModelRateLimitError,
               ModelUnavailableError, IncompleteReply)
-_CONFIRM_LOST_HINT = "系统繁忙，这一步没有执行；这条会话已无法继续，请新建会话重试"
+_CONFIRM_LOST_HINT = "系统繁忙，这一步没有执行，请把要办的事再说一遍"
+_UNKNOWN_RESULT = "没有拿到结果，中途中断了。提交、修改类的操作可能已经生效：先查询核对，不要直接重新发起。"
+_CORRECTED = "\n\n（系统核对后附注，用户已经看到：上面的回答有说错的地方，以下面为准）\n"
 
 
 @dataclass(eq=False)
@@ -98,6 +109,38 @@ class Outcome:
     # 坏在模型那边，过一会儿可能就好了
     transient: bool = False
     tokens: int = 0
+
+
+def closed_off(messages: list[ModelMessage]) -> list[ModelMessage]:
+    """给没有结果的工具调用补上结果。
+
+    确认后进程没了、确认卡片没存下时，历史里会留下这种调用，框架不肯在它后面接新提问，
+    不补的话这个会话再也用不了。只在没有待确认的卡片时用。
+    """
+    return [
+        dataclasses.replace(message, parts=[
+            dataclasses.replace(part, content=_UNKNOWN_RESULT) if _made_up(part) else part for part in message.parts
+        ]) if isinstance(message, ModelRequest) and any(map(_made_up, message.parts)) else message
+        for message in repair_messages(messages)
+    ]
+
+
+def _made_up(part: ModelRequestPart) -> bool:
+    """框架补的结果，不是工具真的返回的。"""
+    return (isinstance(part, ToolReturnPart) and isinstance(part.metadata, dict)
+            and bool(part.metadata.get(SYNTHESIZED_TOOL_RETURN_METADATA_KEY)))
+
+
+def with_corrections(messages: list[ModelMessage], errors: list[str]) -> list[ModelMessage]:
+    """把更正接在历史里最后那段回答后面。"""
+    note = _CORRECTED + "\n".join(f"- {error}" for error in errors)
+    for i, message in reversed(list(enumerate(messages))):
+        texts = [j for j, part in enumerate(message.parts) if isinstance(part, TextPart)]
+        if isinstance(message, ModelResponse) and texts:
+            parts = list(message.parts)
+            parts[texts[-1]] = dataclasses.replace(parts[texts[-1]], content=parts[texts[-1]].content + note)
+            return [*messages[:i], dataclasses.replace(message, parts=parts), *messages[i + 1:]]
+    return messages
 
 
 def resumable(messages: list[ModelMessage]) -> list[ModelMessage] | None:
@@ -155,7 +198,8 @@ class ChatService:
             state.workspace.begin(question)
         return await self._launch(
             user_id, conversation_id, task_id, title=title, reply_to=question_id, active=active,
-            history=state.messages, workspace=state.workspace, traced=traced, inputs={"user_prompt": question},
+            history=closed_off(state.messages), workspace=state.workspace, traced=traced,
+            inputs={"user_prompt": question},
         )
 
     async def confirm(self, user_id: str, task_id: str, conversation_id: str, message_id: str,
@@ -354,6 +398,9 @@ class ChatService:
             return
         if answer := bridge.final_answer():
             bridge.append(await task.closing(answer, citations))
+            if task.errors:
+                # 用户看到了更正，模型下一轮也得知道，不然追问时拿的还是错的那版
+                outcome.messages = with_corrections(outcome.messages, task.errors)
         task.settle()
 
     async def _checkpoint(self, run: Run, messages: list[ModelMessage]) -> None:

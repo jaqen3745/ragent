@@ -69,6 +69,11 @@ class Found:
     nearest: tuple[Chunk, ...] = ()
     # 有一路没查成时为 False，结果可能不全
     complete: bool = True
+    # 按意思看都不够相关，只是因为含有给的关键词才给出来
+    weak: bool = False
+
+
+WEAK_NOTE = "（下面这些只是含有给的关键词，按意思看和问题相关度低，先确认说的是不是要找的事）"
 
 
 class SearchFailed(Exception):
@@ -154,7 +159,7 @@ class KnowledgeSpace:
                 found = Found((*ranked[: limit - len(sure)], *sure))
             elif exact := [chunk for chunk in by_words if chunk.score >= 1][:limit]:
                 # 精排看的是意思，给的词都真的出现过的不该因此丢掉
-                found = Found(tuple(exact))
+                found = Found(tuple(exact), weak=True)
             else:
                 found = Found(nearest=tuple(ranked[:_NEAREST]))
             stage.keep(found.chunks)

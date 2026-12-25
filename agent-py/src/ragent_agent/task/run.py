@@ -225,6 +225,11 @@ class TaskRun:
         self._note_check([f"退回重写：{error}" for error in self._errors])
         return [f"{error}（对照原文看一遍，写错了就直接写对的；没写错就照原样再写一遍，不用解释为什么没改）" for error in self._errors]
 
+    @property
+    def errors(self) -> list[str]:
+        """回答发出前后核对出来、要告诉用户的错处。"""
+        return self._errors or []
+
     async def closing(self, answer: str, citations: CitationFilter) -> str:
         """回答写完了，返回由系统接在后面的内容：更正和来源清单。"""
         cited = self._cited(answer, citations)

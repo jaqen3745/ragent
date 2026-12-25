@@ -24,12 +24,13 @@ from ragent_agent.tracing import FINAL_ANSWER, mark_purpose
 log = logging.getLogger(__name__)
 
 _SUMMARIZE = (
-    "已经达到最大处理步数，不能再调用工具。请直接根据目前的结果回答用户：先给出已经查到或办好的，"
+    "{reason}，不能再调用工具。请直接根据目前的结果回答用户：先给出已经查到或办好的，"
     "再说明还有什么没有完成。"
 )
 _SUMMARIZE_TASK = (
     "只写任务进展里站得住的结论，后面标来源编号；推断、矛盾和没有找到的部分如实说明，不要补上没有依据的内容。"
 )
+_SUMMARIZE_UNNOTED = "任务进展里还没有记过结论：按上面实际看到的内容回答，资料里的事实后面标来源编号，没查清的如实说明。"
 _LIMIT_HINT = "已达到最大迭代次数，正在生成当前执行结果的总结"
 
 
@@ -129,7 +130,9 @@ class IterationLimit(AbstractCapability[RunDeps]):
             return request_context
         mark_purpose(FINAL_ANSWER)
         ctx.deps.notify("hint", {"code": "MAX_ITERATIONS", "text": hint})
-        prompt = _SUMMARIZE + (_SUMMARIZE_TASK if task is not None else "")
+        prompt = _SUMMARIZE.format(reason=STOP_REASONS[reason if task is not None else "steps"])
+        if task is not None:
+            prompt += _SUMMARIZE_TASK if task.state.claims else _SUMMARIZE_UNNOTED
         final = _without_tools(request_context, None)
         # 换成新列表，只影响这一次请求，不进会话历史
         return dataclasses.replace(final, messages=[*final.messages, ModelRequest([UserPromptPart(prompt)])])

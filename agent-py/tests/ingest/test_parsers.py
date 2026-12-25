@@ -170,3 +170,13 @@ async def test_mineru_result_without_markdown():
         archive.writestr("a.json", "{}")
     with pytest.raises(AppError, match="没有 Markdown"):
         await convert(FakeMineru(zip=out.getvalue()))
+
+
+def test_words_right_after_an_html_table_are_kept():
+    table = "<table><caption>住宿标准</caption><tr><th>城市</th><th>单价</th></tr><tr><td>上海</td><td>500</td></tr></table>"
+    blocks = parse_markdown(f"{table}\n注：以上单价含税\n{table}\n单位：元/晚")
+    assert [type(block) for block in blocks] == [HtmlTable, Paragraph, HtmlTable, Paragraph]
+    assert (blocks[1].text, blocks[3].text) == ("注：以上单价含税", "单位：元/晚")
+    pieces = [piece.content for piece in chunk(blocks, Budget(max_chars=300, overlap_chars=0, rows_per_chunk=5))]
+    text = "\n".join(pieces)
+    assert "以上单价含税" in text and "单位：元/晚" in text and "住宿标准" in text
