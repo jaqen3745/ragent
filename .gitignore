@@ -56,3 +56,6 @@ frontend/vite.config.d.ts
 
 ### Docker Compose ###
 /.env
+
+# Local issue tracker for agent skills
+.scratch/
