@@ -11,6 +11,7 @@ from pydantic_ai.messages import (
     AgentStreamEvent,
     FunctionToolCallEvent,
     FunctionToolResultEvent,
+    ModelResponseRejectedEvent,
     PartDeltaEvent,
     PartStartEvent,
     TextPart,
@@ -52,7 +53,7 @@ class Transcript:
 class EventBridge:
     def __init__(self, send: Callable[[str, Any], None], facts: RunFacts, tools: ToolView,
                  holds_batch: Callable[[list[str]], bool], denied: frozenset[str] = frozenset(),
-                 citations: CitationFilter | None = None):
+                 citations: CitationFilter | None = None, holds_answer: Callable[[], bool] = lambda: False):
         self._send = send
         self._facts = facts
         self._tools = tools
@@ -62,6 +63,9 @@ class EventBridge:
         self._denied = denied
         # 去掉回答里指向不存在来源的引用
         self._citations = citations
+        # 现在写的回答能不能直接给用户。还没核对过的先扣住，核对通过或发现只是调工具前的一句话再放出来
+        self._holds_answer = holds_answer
+        self._held: list[str] = []
         self.blocks: list[Block] = []
         self._open_text: Block | None = None
         self._pieces: list[str] = []
@@ -90,12 +94,18 @@ class EventBridge:
                 self._on_tool_started(call)
             case FunctionToolResultEvent():
                 self._on_tool_result(event)
+            case ModelResponseRejectedEvent():
+                # 核对没通过，模型会接着做，这段回答作废
+                self._held = []
         self._flush_seals()
 
     def _on_text(self, kind: str, text: str) -> None:
         # PostgreSQL 存不了 NUL 字符
         text = text.replace("\x00", "")
         if not text:
+            return
+        if kind == "answer" and self._holds_answer():
+            self._held.append(text)
             return
         # 先开块再过滤：整段都被扣下时也要记住现在在写回答，封口前才放得出来
         self._append_text(kind, "", streamed=True)
@@ -113,7 +123,15 @@ class EventBridge:
         if self._citations and self._open_text and self._open_text["kind"] == "answer":
             self._emit_text("answer", self._citations.flush())
 
+    def release_answer(self) -> None:
+        """扣住的回答可以给用户看了。"""
+        text, self._held = "".join(self._held), []
+        if text:
+            self._append_text("answer", "", streamed=True)
+            self._emit_text("answer", self._citations.feed(text) if self._citations else text)
+
     def _on_tool_proposed(self, call: ToolCallPart) -> None:
+        self.release_answer()
         self._seal_text()
         block = self._add_tool_block(call, "pending")
         self._proposed.append(call.tool_name)
@@ -145,6 +163,7 @@ class EventBridge:
 
     def discard_reply(self) -> None:
         """这次回复没收完，要重新来。里面已经发起、还没执行的调用标成中断。"""
+        self._held = []
         self._seal_text()
         for block in self._tool_blocks.values():
             if block["status"] == "pending":
@@ -164,11 +183,17 @@ class EventBridge:
         self.blocks.append({"kind": "confirm", "at": block_time(), "status": "pending", "calls": cards})
         return cards
 
-    def add_sources(self, render: Callable[[list[str]], str]) -> None:
-        """在刚写完的回答后面附上来源清单。清单由系统生成，和正文一起发出、一起落库。"""
-        if self._citations and self._open_text and self._open_text["kind"] == "answer":
-            self._release_held()
-            self._emit_text("answer", render(self._citations.cited).replace("\x00", ""))
+    def final_answer(self) -> str:
+        """刚写完的回答，不含调工具之前说的话。没有在写回答时为空。"""
+        self.release_answer()
+        if not self._open_text or self._open_text["kind"] != "answer":
+            return ""
+        self._release_held()
+        return "".join(self._pieces)
+
+    def append(self, text: str) -> None:
+        """在刚写完的回答后面接上系统写的内容，和正文一起发出、一起落库。"""
+        self._emit_text("answer", text.replace("\x00", ""))
 
     def notify_broken(self) -> None:
         """出错提示单独成块：这是系统在说话，不能混进模型的回答。"""

@@ -38,7 +38,7 @@ from ragent_agent.chat.tasks import TaskManager
 from ragent_agent.errors import ClientError
 from ragent_agent.ids import Snowflake
 from ragent_agent.memory.service import MemoryService
-from ragent_agent.task.citations import CitationFilter, render_sources
+from ragent_agent.task.citations import CitationFilter
 from ragent_agent.task.run import TaskRun
 from ragent_agent.task.state import Workspace
 from ragent_agent.task.store import TaskStore, build_record
@@ -214,7 +214,8 @@ class ChatService:
         bridge = EventBridge(run.stream.send, run.facts, toolbox,
                              holds_batch=lambda names: asks_user(names, toolbox.needs_confirm, deps.locked),
                              denied=run.denied,
-                             citations=citations)
+                             citations=citations,
+                             holds_answer=lambda: task is not None and task.unchecked)
         kind = "ask" if "user_prompt" in run.inputs else "confirm_resume"
         root = None
         try:
@@ -309,7 +310,7 @@ class ChatService:
         """
         pending = pending_of(outcome.requests) if outcome.requests else {}
         if task and not outcome.requests:
-            self._conclude(run, bridge, outcome, task)
+            await self._conclude(run, bridge, outcome, task, citations)
         cited = citations.cited if citations else []
         if task:
             task.state.cited = cited
@@ -346,13 +347,14 @@ class ChatService:
         return transcript.content
 
     @staticmethod
-    def _conclude(run: Run, bridge: EventBridge, outcome: Outcome, task: TaskRun) -> None:
+    async def _conclude(run: Run, bridge: EventBridge, outcome: Outcome, task: TaskRun, citations: CitationFilter) -> None:
         if run.cancelled or outcome.broken:
             # 回答没写完，不算有结果，用户说继续时还能接着做
             task.state.outcome = None
             return
+        if answer := bridge.final_answer():
+            bridge.append(await task.closing(answer, citations))
         task.settle()
-        bridge.add_sources(lambda cited: render_sources(cited, task.ledger, task.state))
 
     async def _checkpoint(self, run: Run, messages: list[ModelMessage]) -> None:
         """存不下来只是少一道保险，不影响这次回答。"""

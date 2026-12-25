@@ -113,6 +113,17 @@ SCENARIOS: dict[str, Scenario] = {
             Reply(("拆封后不支持无理由退货[", "E1", "]，例外情形没有写明[E9", "9]。")),
         ),
     ),
+    # 列了计划，没核对就开始回答。这段回答用户看不到，接着查完才放行
+    "skip_check": Scenario(
+        "分几步查清楚保修能不能延长",
+        (
+            Reply(calls=(Call("plan_task", {"subgoals": ["保修能不能延长"]}),)),
+            Reply(("应该", "可以延长。")),
+            Reply(calls=(Call("search_knowledge", {"keywords": ["延长保修"]}), Call("search_knowledge", {"keywords": ["延保"]}))),
+            Reply(calls=(Call("note_finding", {"kind": "missing", "text": "没有写能不能延长", "closes": "S1"}),)),
+            Reply(("资料里", "没有写。")),
+        ),
+    ),
     # 换着词找同一样不存在的东西，一直没有新内容
     "stall": Scenario(
         "一直找一样资料里没有的东西",

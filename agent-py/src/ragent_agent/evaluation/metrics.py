@@ -10,6 +10,7 @@ from ragent_agent.evaluation.grade import gives_up, is_correct, support_of
 from ragent_agent.evaluation.judge import Verdict
 from ragent_agent.explorer import Exploration
 from ragent_agent.task.state import Standing
+from ragent_agent.trace.timing import helper_tokens
 
 # 连续几次没有新内容算走进了死路
 _DEAD_END = 2
@@ -35,6 +36,7 @@ LABELS: dict[str, tuple[str, bool]] = {
     "forced_stop": ("被强制叫停", True),
     "steps": ("模型调用步数", False),
     "tokens": ("token", False),
+    "helper_tokens": ("另外：核对用的 token", False),
     "seconds": ("秒", False),
     "first_text": ("首字（秒）", False),
 }
@@ -53,6 +55,7 @@ def measure(case: Case, found: Exploration, verdict: Verdict | None) -> dict[str
         **(_behaviour(case, record) if record else {}),
         "steps": found.steps,
         "tokens": found.tokens,
+        "helper_tokens": helper_tokens(found.trace) if found.trace else None,
         "seconds": found.duration_ms / 1000,
         "first_text": found.first_text_ms / 1000 if found.first_text_ms is not None else None,
     }

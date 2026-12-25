@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from pydantic_ai import Agent, CancellationToken, RunContext
+from pydantic_ai import Agent, CancellationToken, ModelRetry, RunContext
 from pydantic_ai.exceptions import ModelHTTPError, ModelServerError
 from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
@@ -17,7 +17,7 @@ from ragent_agent.chat.service import ChatService, Run
 from ragent_agent.config import TaskSettings
 from ragent_agent.task.hooks import KeepTaskInMind
 from ragent_agent.task.run import TaskRun
-from ragent_agent.task.state import Workspace
+from ragent_agent.task.state import Plan, Workspace
 
 LOOK, TALK, BROKEN = "look", "talk", "broken"
 
@@ -29,7 +29,7 @@ class Conversation:
         monkeypatch.setattr(service, "_RETRY_SECONDS", (0, 0))
         self.plan, self.looked, self.saved, self.events = list(plan), 0, [], []
         agent = Agent(FunctionModel(stream_function=self._reply), deps_type=object,
-                      capabilities=[KeepTaskInMind(), SaveProgress()])
+                      capabilities=[KeepTaskInMind(), SaveProgress()], retries={"output": 5})
 
         @agent.tool
         def look(ctx: RunContext[Any]) -> str:
@@ -49,6 +49,10 @@ class Conversation:
         step = self.plan.pop(0)
         if step == LOOK:
             yield {0: DeltaToolCall(name="look", json_args="{}", tool_call_id=f"c{len(self.plan)}")}
+        elif step == "say_and_look":
+            yield "我查"
+            yield "一下"
+            yield {1: DeltaToolCall(name="look", json_args="{}", tool_call_id="c0")}
         elif step == TALK:
             yield "答完了"
         elif step == BROKEN:
@@ -93,6 +97,35 @@ async def test_gives_up_on_hopeless_or_lasting_failures(monkeypatch, error, left
     assert outcome.broken and len(chat.plan) == left
     # 进度还在，用户说“继续”能接上
     assert isinstance(outcome.messages[-1], ModelRequest) and chat.looked == 1
+
+
+async def test_unchecked_answers_never_reach_the_user(monkeypatch):
+    chat = Conversation(monkeypatch, TALK, LOOK, TALK)
+    chat.task.plan(Plan.model_validate({"subgoals": [{"text": "一"}]}))
+    chat.bridge._holds_answer = lambda: chat.task.unchecked
+    verdicts = [["还有一问没答"], []]
+
+    @chat.run.active.agent.output_validator
+    async def check(ctx, output):
+        if problems := verdicts.pop(0):
+            raise ModelRetry("\n".join(problems))
+        return output
+
+    outcome = await chat.drive()
+    assert not outcome.broken and chat.looked == 1
+    # 第一次写的被退回，用户没看到；第二次的核对通过后一起给
+    assert [data["delta"] for name, data in chat.events if name == "message"] == []
+    assert chat.bridge.final_answer() == "答完了"
+    assert [data["delta"] for name, data in chat.events if name == "message"] == ["答完了"]
+    assert chat.bridge.finish().content == "答完了"
+
+
+async def test_words_before_a_tool_call_are_shown_as_usual(monkeypatch):
+    chat = Conversation(monkeypatch, "say_and_look", TALK)
+    chat.task.plan(Plan.model_validate({"subgoals": [{"text": "一"}]}))
+    chat.bridge._holds_answer = lambda: chat.task.unchecked
+    await chat.drive()
+    assert [data["delta"] for name, data in chat.events if name == "message"] == ["我查一下"]
 
 
 def test_half_written_calls_are_not_kept():

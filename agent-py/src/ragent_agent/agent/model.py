@@ -39,6 +39,8 @@ def build_chat_model(settings: Settings) -> OpenAIChatModel:
             openai_chat_send_back_thinking_parts="field",
             # 工具有可选参数，不符合严格模式“全部必填”的要求
             openai_supports_strict_tool_definition=False,
+            # 退回回答时框架会加一条意见。不少模型只认开头那条系统消息，让它按用户消息发
+            openai_chat_supports_multiple_system_messages=False,
         ),
     )
     return OpenAIChatModel(chat.model, provider=provider, profile=profile)

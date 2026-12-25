@@ -34,7 +34,7 @@ from ragent_agent.retrieval.repository import RetrievalRepository
 from ragent_agent.retrieval.settings import RetrievalSettings
 from ragent_agent.task.store import TaskStore
 from ragent_agent.task.tools import TaskTools
-from ragent_agent.task.verify import ClaimVerifier
+from ragent_agent.task.verify import Verifier
 from ragent_agent.tools import load_tools
 from ragent_agent.tools.mall.store import Mall
 from ragent_agent.trace.store import TraceMode, TraceStore
@@ -89,7 +89,7 @@ async def open_services(settings: Settings):
             pool=pool, model=model, memory=memory, compactor=Compactor(pool, ids, plain, limits), settings=settings.agent, repository=repository,
             space=space, tools=BusinessTools(tools, http, mall, McpServers(settings.agent.mcp.servers)),
             task_tools=TaskTools(space, include_doc_name=retrieval.include_doc_name),
-            verifier=ClaimVerifier(plain), tracing=tracing,
+            verifier=Verifier(plain, space), tracing=tracing,
         )
         explorer = Explorer(factory, PlainRag(space, model, settings.agent,
                                               include_doc_name=retrieval.include_doc_name, tracing=tracing), ids, tracing)

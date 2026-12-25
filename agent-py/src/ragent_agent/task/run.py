@@ -1,5 +1,6 @@
 """一次运行中的任务：记录行动，发现停滞和超限。这里的判断不受模型左右。"""
 
+import asyncio
 import json
 import re
 import time
@@ -7,7 +8,12 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Literal
 
 from ragent_agent.config import TaskSettings
-from ragent_agent.task.citations import CitationFilter
+from ragent_agent.task.citations import (
+    CORRECTIONS_TITLE,
+    CitationFilter,
+    likely_sources,
+    render_sources,
+)
 from ragent_agent.task.ledger import Ledger, Source
 from ragent_agent.task.review import MEANING, assess, review
 from ragent_agent.task.state import (
@@ -22,7 +28,7 @@ from ragent_agent.task.state import (
     TaskState,
     Workspace,
 )
-from ragent_agent.task.verify import ClaimVerifier
+from ragent_agent.task.verify import ClaimCheck, Verifier
 from ragent_agent.trace.checks import ADOPT, CITE
 from ragent_agent.tracing import Tracing
 
@@ -41,6 +47,10 @@ _REJECTIONS_MAX = 3
 # 留给最后写回答的时间占总时限的比例
 _ANSWER_SHARE = 0.2
 
+_COVERAGE = {
+    "full": Outcome.ANSWERED, "part": Outcome.PARTIAL, "none": Outcome.INSUFFICIENT, "clash": Outcome.CONFLICTING,
+}
+
 STOP_REASONS = {
     "steps": "已达到最大处理步数",
     "time": "已达到处理时限",
@@ -50,7 +60,7 @@ STOP_REASONS = {
 
 
 class TaskRun:
-    def __init__(self, workspace: Workspace, settings: TaskSettings, verifier: ClaimVerifier | None, *,
+    def __init__(self, workspace: Workspace, settings: TaskSettings, verifier: Verifier | None, *,
                  max_steps: int, timeout_seconds: float):
         if workspace.task is None:
             raise ValueError("工作台里没有任务")
@@ -169,17 +179,55 @@ class TaskRun:
 
         退回几次还不改，就按状态推断的完成情况放行，不和它一直耗下去，也不采信它的说法。
         """
-        wrong, partly = await self._verifier.check(self.state, self.ledger) if self._verifier else ([], [])
-        if wrong or partly:
-            self.state.revisions.append(Revision(step=self.state.steps, thought="核对依据", changes=[*wrong, *partly]))
-        problems = [*wrong, *review(self.state, outcome)]
+        checked, unanswered = ClaimCheck(), []
+        if self._verifier:
+            checked, unanswered = await asyncio.gather(
+                self._verifier.check_claims(self.state, self.ledger), self._verifier.check_goal(self.workspace))
+        problems = [*checked.problems, *review(self.state, outcome), *unanswered]
+        if found := [*checked.problems, *checked.partly, *unanswered]:
+            self.state.revisions.append(Revision(step=self.state.steps, thought="核对", changes=found))
         if problems and self._rejections < _REJECTIONS_MAX:
             self._rejections += 1
-            return problems, partly
+            return problems, list(checked.partly)
         self.state.outcome = assess(self.state) if problems else outcome
         self.state.unresolved = unresolved
         weak = [i for i, standing in self.state.standings().items() if standing in (Standing.HYPOTHESIS, Standing.SHAKEN)]
-        return [], [*partly, *([f"{'、'.join(weak)} 站不住，回答里不要当成事实说"] if weak else [])]
+        return [], [*checked.partly, *([f"{'、'.join(weak)} 站不住，回答里不要当成事实说"] if weak else [])]
+
+    @property
+    def unchecked(self) -> bool:
+        """列过计划、还没核对过的任务，这时写出来的回答不能直接给用户。被叫停的就按已有的写，不再核对。"""
+        return bool(self.state.subgoals) and self.state.outcome is None and self.state.stopped_by is None
+
+    async def before_answer(self) -> list[str]:
+        """没调用 finish_task 就开始回答的，系统替它核对。返回要先处理的问题。"""
+        return (await self.finish(assess(self.state), ""))[0] if self.unchecked else []
+
+    async def closing(self, answer: str, citations: CitationFilter) -> str:
+        """回答写完了，返回由系统接在后面的内容：更正和来源清单。"""
+        if not citations.cited:
+            seen = dict.fromkeys(i for move in self.state.moves for i in move.sources)
+            citations.adopt(likely_sources(answer, self.ledger, seen))
+        corrections = await self.review_answer(answer, citations.cited)
+        self.settle()
+        text = CORRECTIONS_TITLE + "\n".join(f"- {c}" for c in corrections) if corrections else ""
+        return text + render_sources(answer, citations.cited, self.ledger, self.state)
+
+    async def review_answer(self, answer: str, cited: list[str]) -> list[str]:
+        """没列计划的任务，回答发完后核对引用，返回给用户看的更正。完成情况也按核对结果定。
+
+        列过计划的在写回答前已经核对过了。
+        """
+        if self._verifier is None or not cited or self.state.subgoals or self.state.stopped_by:
+            return []
+        checked = await self._verifier.check_answer(self.workspace, answer, cited)
+        if checked.coverage:
+            self.state.outcome = _COVERAGE[checked.coverage]
+        if checked.corrections:
+            self.state.outcome = Outcome.UNCERTAIN
+            self.state.revisions.append(
+                Revision(step=self.state.steps, thought="核对回答", changes=[f"更正：{c}" for c in checked.corrections]))
+        return list(checked.corrections)
 
     def trail(self, tracing: Tracing, citations: CitationFilter) -> list[str]:
         """收尾时把依据的去向补进链路：看到的里面采用了哪些、引用了哪些。返回值得注意的事。"""
@@ -199,6 +247,8 @@ class TaskRun:
             notes.append(f"被强制收尾：{STOP_REASONS[self.state.stopped_by]}")
         if citations.dropped:
             notes.append(f"去掉了不存在的引用：{'、'.join(citations.dropped)}")
+        if citations.adopted:
+            notes.append("回答没有标引用，出处是按字面补的")
         if self._rejections >= _REJECTIONS_MAX:
             notes.append("收尾核对多次没通过，完成情况按记录推断")
         return notes

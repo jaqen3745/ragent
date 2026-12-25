@@ -1,5 +1,6 @@
 """执行保护，以及模型用的那组工具。知识库是假的。"""
 
+import json
 from datetime import date
 from types import SimpleNamespace
 
@@ -10,12 +11,13 @@ from ragent_agent.config import TaskSettings
 from ragent_agent.knowledge.repository import Base, Document
 from ragent_agent.knowledge.space import Found, Outline, Range, SearchFailed, fuse, sections_of
 from ragent_agent.retrieval.types import Chunk
+from ragent_agent.task.citations import CitationFilter
 from ragent_agent.task.ledger import Source
 from ragent_agent.task.render import render_task
 from ragent_agent.task.run import TaskRun, versions
 from ragent_agent.task.state import Outcome, Plan, Standing, Workspace
 from ragent_agent.task.tools import TaskTools
-from ragent_agent.task.verify import ClaimVerifier
+from ragent_agent.task.verify import Verifier, miscalculated
 
 DOCUMENT = Document("doc-1", "人事制度.md", "集团知识库", 3, date(2026, 3, 1))
 TEXTS = ["# 年假\n每年 10 天。", "## 例外\n试用期没有年假。", "附则。"]
@@ -247,12 +249,34 @@ async def test_stubborn_claims_are_replaced_by_what_the_record_shows():
     assert kit.run.state.outcome is Outcome.INSUFFICIENT
 
 
-async def test_unsupported_quote_is_caught_before_finishing():
-    class Model:
-        async def complete(self, messages, effort, purpose):
-            return '```json\n{"results":[{"id":"C1","verdict":"no","reason":"说的是试用期"},{"id":"C2","verdict":"partly","reason":"没写天数"}]}\n```'
+# ---------------------------------------------------------------- 核对
+class Model:
+    """按用途给出固定的核对结果，并记下问了什么。"""
 
-    kit = Kit(new_run(verifier=ClaimVerifier(Model())))
+    def __init__(self, **replies):
+        self.replies, self.asked = replies, {}
+
+    async def complete(self, messages, effort, purpose, *, as_json):
+        self.asked[purpose] = json.loads(messages[0].parts[1].content)
+        reply = self.replies.get(purpose, {})
+        if isinstance(reply, Exception):
+            raise reply
+        return "```json\n" + json.dumps(reply, ensure_ascii=False) + "\n```"
+
+
+def checked_kit(related: list[Chunk] | None = None, **replies) -> tuple[Kit, Model]:
+    model, space = Model(**replies), Space()
+
+    async def similar(chunk_id, limit):
+        return related or []
+
+    space.related = similar
+    return Kit(new_run(verifier=Verifier(model, space))), model
+
+
+async def test_unsupported_claim_is_caught_before_finishing():
+    kit, _ = checked_kit(claim_verify={"results": [
+        {"id": "C1", "verdict": "no", "reason": "说的是试用期"}, {"id": "C2", "verdict": "partly", "reason": "没写天数"}]})
     await kit("read", document=kit.run.ledger.label_document("doc-1"))
     await kit("note", kind="fact", text="正式员工没有年假", quotes=[{"source": "E2", "quote": "试用期没有年假"}])
     await kit("note", kind="fact", text="试用期没有年假", quotes=[{"source": "E2", "quote": "试用期没有年假"}])
@@ -264,15 +288,103 @@ async def test_unsupported_quote_is_caught_before_finishing():
     assert "可以写回答了" in text and "C1 站不住" in text
 
 
-async def test_broken_verifier_does_not_block_finishing():
-    class Model:
-        async def complete(self, *args):
-            raise RuntimeError
+@pytest.mark.parametrize(("text", "right"), [
+    ("1408×6=8448 元", None), ("1408 元 × 6 晚 = 8548 元", "1408 元 × 6 = 8448"), ("573×6 + 1452×4 = 9246", None),
+    ("合计 8448 + 5369 = 13917", "8448 + 5369 = 13817"), ("3,438+5,808=9,246", None), ("1/3×3=1，2026-12-25", None),
+    ("P6 每晚 1408 元", None), ("83×1.5=124.5", None), ("83×1.5=125", None), ("A=5，B=6", None),
+    ("8×(3+2)=40", None), ("总额 1596×7=11172 = 11172 元", None),
+])
+def test_sums_are_checked_by_code(text, right):
+    assert miscalculated(text) == right
 
-    kit = Kit(new_run(verifier=ClaimVerifier(Model())))
+
+async def test_wrong_sum_is_refused_even_if_the_model_agrees():
+    kit, _ = checked_kit(claim_verify={"results": [{"id": "C2", "verdict": "yes"}]})
+    await kit("search", query="年假")
+    await kit("note", **FACT)
+    await kit("note", kind="inference", text="三年一共 10×3=31 天")
+    assert "C2 的依据撑不起它：算错了，10×3 = 30" in await kit("finish", outcome="answered")
+
+
+async def test_opposite_words_elsewhere_are_brought_up_as_a_new_source():
+    other = Chunk("x9", "年假每年 12 天", "kb", 0.9, doc_id="doc-9", doc_name="行政手册.md", index=0)
+    kit, model = checked_kit([other], claim_verify={
+        "results": [{"id": "C1", "verdict": "yes"}], "clashes": [{"id": "C1", "document": "行政手册.md", "reason": "写的是 12 天"},
+                                                                 {"id": "C1", "document": "没给过的.md"}]})
+    await kit("search", query="年假")
+    await kit("note", **FACT)
+    text = await kit("finish", outcome="answered")
+    assert model.asked["claim_verify"]["others"] == [{"document": "行政手册.md", "text": "年假每年 12 天"}]
+    assert "《行政手册.md》[E2] 和 C1 说法不同：写的是 12 天" in text and "没给过的" not in text
+    assert kit.run.ledger.sources["E2"].text == "年假每年 12 天"
+
+
+async def test_every_point_the_user_asked_needs_an_answer():
+    kit, model = checked_kit(goal_check={"points": [{"ask": "天数", "covered": True}, {"ask": "怎么申请", "covered": False}]})
+    kit.run.workspace.said = ["我刚入职"]
+    await kit("search", query="年假")
+    await kit("note", **FACT)
+    assert "用户问的“怎么申请”还没有结论" in await kit("finish", outcome="answered")
+    asked = model.asked["goal_check"]
+    assert (asked["request"], asked["earlier"], asked["findings"]) == (["年假有几天"], ["我刚入职"], ["年假 10 天"])
+
+
+async def test_broken_verifier_does_not_block_finishing():
+    kit, _ = checked_kit(claim_verify=RuntimeError(), goal_check=RuntimeError())
     await kit("search", query="年假")
     await kit("note", **FACT)
     assert "可以写回答了" in await kit("finish", outcome="answered")
+
+
+async def test_planned_work_cannot_skip_the_check():
+    kit, _ = checked_kit(goal_check={"points": [{"ask": "天数", "covered": False}]})
+    assert not kit.run.unchecked and await kit.run.before_answer() == []
+    await kit("plan", subgoals=["查天数"])
+    assert kit.run.unchecked
+    problems = await kit.run.before_answer()
+    assert any("S1 还没了结" in p for p in problems) is False and any("天数" in p for p in problems)
+    # 一直不改也不会卡死，按记录定完成情况
+    for _ in range(2):
+        assert await kit.run.before_answer()
+    assert await kit.run.before_answer() == []
+    assert not kit.run.unchecked and kit.run.state.outcome is Outcome.INSUFFICIENT
+
+
+ANSWER = "正式员工每年 12 天年假 [E1]。"
+
+
+async def closing(kit: Kit, answer: str) -> str:
+    citations = CitationFilter(kit.run.ledger.sources.__contains__)
+    return await kit.run.closing(citations.feed(answer) + citations.flush(), citations)
+
+
+async def test_simple_answers_are_checked_after_they_are_sent():
+    wrong = {"source": "E1", "quote": "每年 10 天", "correction": "是 10 天，不是 12 天。"}
+    kit, _ = checked_kit(answer_check={"coverage": "full", "errors": [
+        wrong, wrong | {"quote": "编的原话"}, wrong | {"source": "E7"}, {"correction": "说不出依据"}]})
+    await kit("search", query="年假")
+    text = await closing(kit, ANSWER)
+    # 说不出原文怎么写的，不算数
+    assert text.startswith("\n\n**更正**\n\n- 是 10 天，不是 12 天。\n\n**依据**") and text.count("更正") == 1
+    assert "[E1] 《人事制度.md》第 1 段：“每年 10 天。”" in text
+    assert kit.run.state.outcome is Outcome.UNCERTAIN
+
+
+@pytest.mark.parametrize(("coverage", "outcome"), [
+    ("full", Outcome.ANSWERED), ("part", Outcome.PARTIAL), ("none", Outcome.INSUFFICIENT), ("clash", Outcome.CONFLICTING),
+    ("乱写", Outcome.ANSWERED)])
+async def test_outcome_of_simple_answers_comes_from_the_check(coverage, outcome):
+    kit, _ = checked_kit(answer_check={"coverage": coverage})
+    await kit("search", query="年假")
+    assert "更正" not in await closing(kit, ANSWER)
+    assert kit.run.state.outcome is outcome
+
+
+async def test_answers_without_sources_are_not_checked_but_get_likely_ones():
+    kit, model = checked_kit()
+    await kit("search", query="年假")
+    assert await closing(kit, "你好，很高兴认识你。") == "" and model.asked == {}
+    assert "[E1] 《人事制度.md》" in await closing(kit, "年假每年 10 天。")
 
 
 async def test_resume_goes_on_counting_and_may_be_repeated():

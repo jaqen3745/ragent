@@ -6,6 +6,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from ragent_agent.retrieval.types import Chunk
 
 _GAP = "……"
+_TAGS = re.compile(r"<(/?\s*(?:retrieval|rules|document|doc_name|task_state)\b[^<>]*)>", re.IGNORECASE)
+_NUMBERS = re.compile(r"\[(E\d+)\]")
 
 
 def render_evidence(
@@ -31,6 +33,12 @@ def render_evidence(
     return "".join(parts) + "</retrieval>"
 
 
+def as_data(text: str) -> str:
+    """原文里和系统标签、来源编号长得一样的转成全角，免得被当成系统写的。比对原话时两种写法都认。"""
+    text = _TAGS.sub(lambda m: f"＜{m[1]}＞", text)
+    return _NUMBERS.sub(r"［\1］", text)
+
+
 def _render_document(
     group: list[Chunk], include_doc_name: bool, labels: Mapping[str, str], doc_labels: Mapping[str, str]
 ) -> str:
@@ -48,6 +56,6 @@ def _render_document(
             lines.append(_GAP)
         if label := labels.get(chunk.id):
             lines.append(f"[{label}]" + (f" 第 {chunk.index + 1} 段" if chunk.index is not None else ""))
-        lines.append(chunk.text.strip())
+        lines.append(as_data(chunk.text.strip()))
         previous = chunk
     return "\n".join([*lines, "</document>"]) + "\n"

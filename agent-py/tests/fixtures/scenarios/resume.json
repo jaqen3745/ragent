@@ -89,54 +89,6 @@
     }
    ],
    [
-    "message",
-    {
-     "type": "reasoning",
-     "delta": "先想"
-    }
-   ],
-   [
-    "message",
-    {
-     "type": "reasoning",
-     "delta": "一想"
-    }
-   ],
-   [
-    "message",
-    {
-     "type": "answer",
-     "delta": "<长回答>"
-    }
-   ],
-   [
-    "block",
-    {
-     "kind": "reasoning",
-     "at": "0000-00-00T00:00:00",
-     "startedAt": "<ms>",
-     "endedAt": "<ms>",
-     "durationMs": "<ms>"
-    }
-   ],
-   [
-    "message",
-    {
-     "type": "answer",
-     "delta": "<长回答>"
-    }
-   ],
-   [
-    "block",
-    {
-     "kind": "answer",
-     "at": "0000-00-00T00:00:00",
-     "startedAt": "<ms>",
-     "endedAt": "<ms>",
-     "durationMs": "<ms>"
-    }
-   ],
-   [
     "cancel",
     {
      "messageId": "<id3>",
@@ -246,8 +198,50 @@
    [
     "message",
     {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "message",
+    {
      "type": "answer",
-     "delta": "接着"
+     "delta": "接着做完了。"
     }
    ],
    [
@@ -258,13 +252,6 @@
      "startedAt": "<ms>",
      "endedAt": "<ms>",
      "durationMs": "<ms>"
-    }
-   ],
-   [
-    "message",
-    {
-     "type": "answer",
-     "delta": "做完了。"
     }
    ],
    [
@@ -305,7 +292,7 @@
   {
    "id": "<id3>",
    "role": "assistant",
-   "content": "<长回答>",
+   "content": "",
    "blocks": [
     {
      "kind": "reasoning",
@@ -325,22 +312,6 @@
      "toolCallId": "call_0_0",
      "batchId": "<task>-0",
      "callIndex": 0,
-     "startedAt": "<ms>",
-     "endedAt": "<ms>",
-     "durationMs": "<ms>"
-    },
-    {
-     "kind": "reasoning",
-     "at": "0000-00-00T00:00:00",
-     "text": "先想一想",
-     "startedAt": "<ms>",
-     "endedAt": "<ms>",
-     "durationMs": "<ms>"
-    },
-    {
-     "kind": "answer",
-     "at": "0000-00-00T00:00:00",
-     "text": "<长回答>",
      "startedAt": "<ms>",
      "endedAt": "<ms>",
      "durationMs": "<ms>"
@@ -389,7 +360,7 @@
     {
      "kind": "reasoning",
      "at": "0000-00-00T00:00:00",
-     "text": "先想一想",
+     "text": "先想一想先想一想先想一想先想一想",
      "startedAt": "<ms>",
      "endedAt": "<ms>",
      "durationMs": "<ms>"

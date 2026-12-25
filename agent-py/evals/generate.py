@@ -387,7 +387,7 @@ class Paper:
         rule = f"自 2026 年 5 月 1 日起，前往{city}出差的，住宿费每晚上限在原标准基础上增加 {extra} 元。其他城市不变。"
         name = f"{HEAD}关于调整{city}住宿限额的通知.md"
         self.extra[name] = "\n".join([
-            f"# {name.removesuffix('.md')}", "", "> 评测用的虚构制度，不对应任何真实公司。", "", rule, "",
+            f"# {name.removesuffix('.md')}", "", "> 评测用的虚构制度，不对应任何真实公司。", "", f"适用范围：{HEAD}。{rule}", "",
             *(f"- {clause}" for clause in self.rng.sample(_CLAUSES, 3)), ""])
         for person in self.rng.sample(head.leads, 4):
             chain = Chain(head)

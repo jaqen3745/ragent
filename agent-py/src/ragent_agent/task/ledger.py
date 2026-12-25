@@ -16,7 +16,10 @@ _TOOL_TEXT_MAX = 8000
 _QUOTE_MIN = 2
 # 比对原话时忽略排版：空白、Markdown 记号，以及中英文标点的差别
 _LAYOUT = re.compile(r"[\s*#|>`_~\-]+")
-_PUNCTUATION = str.maketrans("，。；：！？（）【】“”‘’", ",.;:!?()[]\"\"''")
+# 后四个是给模型看之前转成全角的，见 retrieval/render.py
+_PUNCTUATION = str.maketrans("，。；：！？（）【】“”‘’＜＞［］", ",.;:!?()[]\"\"''<>[]")
+# 一句话，或表格的一行
+_PIECE = re.compile(r"(?<=[。！？；])|\n+")
 _ELLIPSIS = re.compile(r"…+|\.{3,}")
 
 
@@ -112,10 +115,37 @@ class Ledger(BaseModel):
             return f"{source_id} 里找不到这句原话：{missing[:40]}。照抄原文，不要改写或拼接"
         return None
 
-    def excerpt(self, source_id: str, limit: int) -> str:
-        source = self.sources.get(source_id)
-        text = " ".join((source.text or "").split()) if source else ""
-        return text if len(text) <= limit else text[:limit] + "…"
+    def around(self, source_id: str, quote: str, limit: int) -> str:
+        """原话前后的内容。太长时以最像这句话的地方为中心截取。"""
+        text = (source.text or "") if (source := self.sources.get(source_id)) else ""
+        if len(text) <= limit:
+            return text
+        start = max(text.find(closest(text, quote)) - limit // 2, 0)
+        return text[start:start + limit]
+
+
+def closest(text: str, statement: str) -> str:
+    """原文里和这句话最像的一句（或表格的一行），按共有的字算，不调模型。"""
+    wanted = _pairs(statement)
+    pieces = [piece for piece in _PIECE.split(text) if len(_plain(piece)) >= _QUOTE_MIN]
+    # 标题几乎总和问题沾边，但说明不了什么
+    pieces = [piece for piece in pieces if not piece.lstrip().startswith("#")] or pieces
+    if not pieces or not wanted:
+        return pieces[0] if pieces else ""
+    # 一样多时短的优先：太长的一段什么都沾一点
+    return max(pieces, key=lambda piece: len(wanted & (own := _pairs(piece))) / (len(own) ** 0.25 or 1))
+
+
+def shared(answer: str, text: str) -> float:
+    """回答里有几成的字能在原文里连着找到。"""
+    pairs = _pairs(answer)
+    return len(pairs & _pairs(text)) / len(pairs) if pairs else 0.0
+
+
+def _pairs(text: str) -> set[str]:
+    """相邻两个字一组，数字整个算一组。"""
+    plain = _plain(text)
+    return {plain[i:i + 2] for i in range(len(plain) - 1)} | set(re.findall(r"\d+", text))
 
 
 def _plain(text: str) -> str:

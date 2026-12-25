@@ -25,6 +25,12 @@ def breakdown(trace: RunTrace) -> dict[str, float]:
     return result
 
 
+def helper_tokens(trace: RunTrace) -> int:
+    """主循环以外的对话模型用了多少 token，主要是核对。向量和精排便宜得多，不算在里面。"""
+    return sum((step.get("inputTokens") or 0) + (step.get("outputTokens") or 0) for step in trace.spans
+               if (purpose := step.get("purpose")) and purpose not in _BY_PURPOSE)
+
+
 def _covered(ranges: Iterable[tuple[int, int]]) -> int:
     total, end = 0, 0
     for start, stop in sorted(ranges):

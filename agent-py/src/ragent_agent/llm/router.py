@@ -1,4 +1,4 @@
-"""辅助模型调用：改写、意图、歧义、审核、入库加工用的对话，以及向量、精排和图片识别。
+"""辅助模型调用：输入审核、入库加工用的对话，以及向量、精排和图片识别。
 
 按档位或优先级排候选，失败换下一个，连续失败就熔断。主对话不走这里，见 agent/model.py。
 """
@@ -17,7 +17,6 @@ from ragent_agent.tracing import DISABLED, Tracing, record_usage
 
 log = logging.getLogger(__name__)
 
-FAST = "fast"
 STANDARD = "standard"
 _NOOP = "noop"
 _DEFAULT_TIMEOUT = 60.0
@@ -77,14 +76,11 @@ class ModelRouter:
         temperature: float | None = None,
         top_p: float | None = None,
         max_tokens: int | None = None,
-        response_format: dict[str, Any] | None = None,
     ) -> str:
         options = {"temperature": temperature, "top_p": top_p, "max_tokens": max_tokens}
 
         async def call(target: _Target) -> str:
             body = {key: value for key, value in options.items() if value is not None}
-            if response_format and target.candidate.supports_json_schema:
-                body["response_format"] = response_format
             return (await self._complete(target, messages, purpose, body)).text
 
         return await self._first_success("对话", self._chat_targets(tier), call)

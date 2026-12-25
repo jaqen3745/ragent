@@ -130,7 +130,6 @@ class Candidate(Section):
     enabled: bool = True
     priority: int = 100
     dimension: int | None = None
-    supports_json_schema: bool = False
 
 
 class Tier(Section):

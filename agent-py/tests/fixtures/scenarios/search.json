@@ -133,6 +133,13 @@
     }
    ],
    [
+    "message",
+    {
+     "type": "answer",
+     "delta": "\n\n**依据**\n\n- [E1] 《比特严选-退换货政策.md》第 1 段：“3. 入耳式耳机（如 AirPods Pro 3、AirPods 4）出于卫生原因，拆封后不支持无理由退换；”"
+    }
+   ],
+   [
     "block",
     {
      "kind": "answer",
@@ -170,7 +177,7 @@
   {
    "id": "<id3>",
    "role": "assistant",
-   "content": "我查一下。入耳式耳机拆封后，不支持无理由退换。",
+   "content": "我查一下。入耳式耳机拆封后，不支持无理由退换。\n\n**依据**\n\n- [E1] 《比特严选-退换货政策.md》第 1 段：“3. 入耳式耳机（如 AirPods Pro 3、AirPods 4）出于卫生原因，拆封后不支持无理由退换；”",
    "blocks": [
     {
      "kind": "reasoning",
@@ -213,7 +220,7 @@
     {
      "kind": "answer",
      "at": "0000-00-00T00:00:00",
-     "text": "入耳式耳机拆封后，不支持无理由退换。",
+     "text": "入耳式耳机拆封后，不支持无理由退换。\n\n**依据**\n\n- [E1] 《比特严选-退换货政策.md》第 1 段：“3. 入耳式耳机（如 AirPods Pro 3、AirPods 4）出于卫生原因，拆封后不支持无理由退换；”",
      "startedAt": "<ms>",
      "endedAt": "<ms>",
      "durationMs": "<ms>"

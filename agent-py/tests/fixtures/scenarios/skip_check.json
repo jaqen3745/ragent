@@ -1,0 +1,444 @@
+{
+ "chat": {
+  "status": 200,
+  "contentType": "text/event-stream",
+  "events": [
+   [
+    "meta",
+    {
+     "conversationId": "<id1>",
+     "taskId": "<id2>"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "plan_task",
+     "displayName": "列出计划",
+     "status": "pending",
+     "toolCallId": "call_0_0",
+     "callIndex": 0
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "plan_task",
+     "displayName": "列出计划",
+     "status": "running",
+     "toolCallId": "call_0_0",
+     "callIndex": 0,
+     "batchId": "<task>-0"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "plan_task",
+     "displayName": "列出计划",
+     "status": "done",
+     "toolCallId": "call_0_0",
+     "callIndex": 0,
+     "batchId": "<task>-0",
+     "result": "已记录：\n- 新增子目标 S1：保修能不能延长",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "pending",
+     "toolCallId": "call_2_0",
+     "callIndex": 1
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "pending",
+     "toolCallId": "call_2_1",
+     "callIndex": 2
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "running",
+     "toolCallId": "call_2_0",
+     "callIndex": 1,
+     "batchId": "<task>-1"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "running",
+     "toolCallId": "call_2_1",
+     "callIndex": 2,
+     "batchId": "<task>-1"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "done",
+     "toolCallId": "call_2_0",
+     "callIndex": 1,
+     "batchId": "<task>-1",
+     "result": "没有找到。没查到不等于没有：换资料里可能用的说法、换关键词、看目录，或扩大范围再试。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "done",
+     "toolCallId": "call_2_1",
+     "callIndex": 2,
+     "batchId": "<task>-1",
+     "result": "没有找到。没查到不等于没有：换资料里可能用的说法、换关键词、看目录，或扩大范围再试。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "note_finding",
+     "displayName": "记录发现",
+     "status": "pending",
+     "toolCallId": "call_3_0",
+     "callIndex": 3
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "note_finding",
+     "displayName": "记录发现",
+     "status": "running",
+     "toolCallId": "call_3_0",
+     "callIndex": 3,
+     "batchId": "<task>-2"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "note_finding",
+     "displayName": "记录发现",
+     "status": "done",
+     "toolCallId": "call_3_0",
+     "callIndex": 3,
+     "batchId": "<task>-2",
+     "result": "已记录：\n- 子目标 S1：进行中 → 放弃\n- 新增缺口 G1：没有写能不能延长",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>",
+     "ok": true
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "先想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "reasoning",
+     "delta": "一想"
+    }
+   ],
+   [
+    "message",
+    {
+     "type": "answer",
+     "delta": "资料里没有写。"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "block",
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   [
+    "finish",
+    {
+     "messageId": "<id3>",
+     "title": "分几步查清楚保修能不能延长",
+     "durationMs": "<ms>",
+     "messageStatus": "NORMAL"
+    }
+   ],
+   [
+    "done",
+    "[DONE]"
+   ]
+  ]
+ },
+ "messages": [
+  {
+   "id": "<id4>",
+   "role": "user",
+   "content": "分几步查清楚保修能不能延长",
+   "blocks": null,
+   "messageStatus": "NORMAL",
+   "durationMs": null,
+   "createTime": "0000-00-00T00:00:00.000Z"
+  },
+  {
+   "id": "<id3>",
+   "role": "assistant",
+   "content": "资料里没有写。",
+   "blocks": [
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "plan_task",
+     "displayName": "列出计划",
+     "status": "done",
+     "result": "已记录：\n- 新增子目标 S1：保修能不能延长",
+     "toolCallId": "call_0_0",
+     "batchId": "<task>-0",
+     "callIndex": 0,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "done",
+     "result": "没有找到。没查到不等于没有：换资料里可能用的说法、换关键词、看目录，或扩大范围再试。",
+     "toolCallId": "call_2_0",
+     "batchId": "<task>-1",
+     "callIndex": 1,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "search_knowledge",
+     "displayName": "知识库检索",
+     "status": "done",
+     "result": "没有找到。没查到不等于没有：换资料里可能用的说法、换关键词、看目录，或扩大范围再试。",
+     "toolCallId": "call_2_1",
+     "batchId": "<task>-1",
+     "callIndex": 2,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "tool",
+     "at": "0000-00-00T00:00:00",
+     "name": "note_finding",
+     "displayName": "记录发现",
+     "status": "done",
+     "result": "已记录：\n- 子目标 S1：进行中 → 放弃\n- 新增缺口 G1：没有写能不能延长",
+     "toolCallId": "call_3_0",
+     "batchId": "<task>-2",
+     "callIndex": 3,
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "reasoning",
+     "at": "0000-00-00T00:00:00",
+     "text": "先想一想",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    },
+    {
+     "kind": "answer",
+     "at": "0000-00-00T00:00:00",
+     "text": "资料里没有写。",
+     "startedAt": "<ms>",
+     "endedAt": "<ms>",
+     "durationMs": "<ms>"
+    }
+   ],
+   "messageStatus": "NORMAL",
+   "durationMs": "<ms>",
+   "createTime": "0000-00-00T00:00:00.000Z"
+  }
+ ]
+}

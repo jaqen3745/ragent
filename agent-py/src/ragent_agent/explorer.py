@@ -17,6 +17,7 @@ from opentelemetry.trace import Span
 from pydantic_ai.messages import (
     FunctionToolCallEvent,
     ModelResponse,
+    ModelResponseRejectedEvent,
     PartDeltaEvent,
     PartStartEvent,
     TextPart,
@@ -96,7 +97,7 @@ class Explorer:
             with self._tracing.stage(CITE, plain.ledger.sources.values()) as stage:
                 stage.keep(plain.ledger.sources[i] for i in cited)
             return Exploration(
-                mode, text + render_sources(cited, plain.ledger), invalid_citations=invalid,
+                mode, text + render_sources(text, cited, plain.ledger), invalid_citations=invalid,
                 documents=_titles(plain.ledger), cited_documents=_titles(plain.ledger, cited),
                 tokens=plain.tokens, duration_ms=elapsed(), first_text_ms=first.at, cited_texts=_texts(plain.ledger, cited),
             )
@@ -120,13 +121,13 @@ class Explorer:
             return Exploration(mode, text, steps=steps, tokens=tokens, duration_ms=elapsed(), first_text_ms=first.at)
 
         text, citations = _check(text, task.ledger)
-        cited, invalid = citations.cited, citations.dropped
-        outcome = task.settle()
+        ending = await task.closing(text, citations)
+        cited, outcome = citations.cited, task.settle()
         root.set_attribute("ragent.notes", task.trail(self._tracing, citations))
         return Exploration(
-            mode, text + render_sources(cited, task.ledger, task.state), str(outcome),
-            build_record(task.state, workspace.constraints, task.ledger, cited, tokens, elapsed()), invalid,
-            _titles(task.ledger), _titles(task.ledger, cited), steps, tokens, elapsed(), first.at,
+            mode, text + ending, str(outcome),
+            build_record(task.state, workspace.constraints, task.ledger, cited, tokens, elapsed()),
+            citations.dropped, _titles(task.ledger), _titles(task.ledger, cited), steps, tokens, elapsed(), first.at,
             _texts(task.ledger, cited),
         )
 
@@ -148,7 +149,7 @@ class _FirstText:
                     return result
                 case PartStartEvent(part=TextPart(content=text)) | PartDeltaEvent(delta=TextPartDelta(content_delta=text)) if text:
                     self.seen()
-                case FunctionToolCallEvent():
+                case FunctionToolCallEvent() | ModelResponseRejectedEvent():
                     self.at = None
         raise RuntimeError("事件流结束了但没有结果")
 

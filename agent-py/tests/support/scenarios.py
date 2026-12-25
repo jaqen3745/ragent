@@ -55,7 +55,7 @@ def ask(name: str):
 
 
 for simple in ("plain", "search", "parallel", "max_iters", "unknown_tool", "masked_tool", "load_skill",
-               "model_error", "stream_cut", "cut_once", "multi_step", "stall"):
+               "model_error", "stream_cut", "cut_once", "multi_step", "skip_check", "stall"):
     ask(simple)
 
 
@@ -144,7 +144,7 @@ async def stop_thinking(users: Users) -> Record:
 async def resume(users: Users) -> Record:
     """做到一半停下来，再说继续，接的是原来的任务。"""
     out: Record = {}
-    on_event = stopper(users.me, lambda name, data: name == "message" and data["delta"] == "第5句。", out)
+    on_event = stopper(users.me, lambda name, data: name == "block" and data.get("name") == "plan_task" and data.get("ok"), out)
     reply = await users.me.chat(SCENARIOS["resume"].question, on_event=on_event)
     conversation = conversation_of(reply)
     after = await users.me.chat(SCENARIOS["go_on"].question, conversation)
