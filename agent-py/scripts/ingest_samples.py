@@ -4,7 +4,6 @@
     uv run --with openpyxl --with pillow python scripts/ingest_samples.py
 """
 
-import gzip
 import io
 import json
 import random
@@ -112,12 +111,11 @@ def excel_large() -> Workbook:
     return book
 
 
-# ------------------------------------------------------------------ 随机文本
+# ------------------------------------------------------------------ 随机句子，填表格用
 NOUNS = ["商家", "订单", "退款", "发票", "库存", "物流", "保证金", "优惠券", "客服", "平台", "账单", "合同", "会员", "仓库",
          "质检", "报表", "权限", "流程", "接口", "系统"]
 VERBS = ["提交", "审核", "处理", "取消", "查询", "同步", "生成", "确认", "驳回", "导出", "登记", "通知"]
 WORDS = ["order", "refund", "API", "timeout", "v2.0", "Redis", "user", "status", "HTTP", "config", "3.14", "SKU-01"]
-URLS = ["https://example.com/a/b?id=1&x=2", "http://docs.example.com/guide.html#part-3", "https://example.com/very/long/path"]
 
 
 def sentence(rng: random.Random) -> str:
@@ -129,126 +127,6 @@ def sentence(rng: random.Random) -> str:
         if rng.random() < 0.3:
             parts.append(rng.choice(["，", "、", "；", "："]))
     return "".join(parts) + rng.choice(["。", "。", "。", "！", "？", ". ", "", "；"])
-
-
-def inline(rng: random.Random) -> str:
-    roll = rng.random()
-    text = sentence(rng)
-    if roll < 0.08:
-        return f"**{text}**"
-    if roll < 0.14:
-        return f"*{rng.choice(NOUNS)}*{text}"
-    if roll < 0.22:
-        return f"`{rng.choice(WORDS)}`{text}"
-    if roll < 0.32:
-        return f"[{rng.choice(NOUNS)}]({rng.choice(URLS)}){text}"
-    if roll < 0.38:
-        return f"![{rng.choice(NOUNS)}](images/{rng.randint(1, 9)}.png)"
-    if roll < 0.44:
-        return f"{rng.choice(URLS)}{rng.choice([' ', chr(10), ''])}{text}"
-    if roll < 0.48:
-        return f"<b>{rng.choice(NOUNS)}</b>&amp;{text}"
-    if roll < 0.52:
-        return f"\\*{text}&nbsp;&lt;{rng.choice(WORDS)}&gt;"
-    return text
-
-
-def paragraph(rng: random.Random, longest: int = 40) -> str:
-    out = []
-    for _ in range(rng.choice([1, 2, 3, 5, 8, longest])):
-        out.append(inline(rng))
-        if rng.random() < 0.15:
-            out.append(rng.choice(["\n", "  \n", "\\\n"]))
-    return "".join(out).strip("\n")
-
-
-def bullets(rng: random.Random) -> str:
-    ordered, start = rng.random() < 0.4, rng.choice([1, 1, 3])
-    lines = []
-    for index in range(rng.choice([1, 3, 6, 18, 60])):
-        mark = f"{start + index}." if ordered else rng.choice("--*") if rng.random() < 0.02 else "-"
-        lines.append(f"{mark} {inline(rng).replace(chr(10), ' ')}")
-        roll = rng.random()
-        if roll < 0.06:
-            lines.append(f"    - {rng.choice(NOUNS)}子项")
-        elif roll < 0.09:
-            lines.append(f"\n    {sentence(rng)}\n")
-        elif roll < 0.11:
-            lines.append(f"\n    ```\n    {rng.choice(WORDS)} = 1\n    ```\n")
-    return "\n".join(lines)
-
-
-def table(rng: random.Random) -> str:
-    width = rng.randint(1, 6)
-
-    def cells(count: int) -> str:
-        texts = [rng.choice(["", rng.choice(NOUNS), rng.choice(WORDS), sentence(rng), r"a\|b", f"`{rng.choice(WORDS)}`",
-                             f"**{rng.choice(NOUNS)}**"]) for _ in range(count)]
-        return "| " + " | ".join(texts) + " |"
-
-    lines = [cells(width), "|" + rng.choice(["---", ":--", "--:", ":-:", " --- "]) * 1 + "|" + "---|" * (width - 1)]
-    lines += [cells(max(1, width + rng.choice([0, 0, 0, 0, -1, 1]))) for _ in range(rng.choice([0, 2, 6, 30, 90]))]
-    return "\n".join(lines)
-
-
-def html_table(rng: random.Random) -> str:
-    span = rng.choice(["", ' colspan="1" rowspan="1"', ' colspan="2"'])
-    rows = [f"<tr><td{span}>{rng.choice(NOUNS)}</td><td>{sentence(rng)}</td></tr>" for _ in range(rng.choice([1, 4, 20, 80]))]
-    return f"<table{rng.choice(['', ' border=1'])}>{rng.choice(['', chr(10)])}" + "\n".join(rows) + "</table>"
-
-
-def code(rng: random.Random) -> str:
-    lines = [f"{' ' * rng.choice([0, 2, 4])}{rng.choice(WORDS)}({rng.randint(1, 999)}) # {rng.choice(NOUNS)}"
-             for _ in range(rng.choice([1, 5, 30, 200]))]
-    if rng.random() < 0.2:
-        return "\n".join("    " + line for line in lines)
-    return f"```{rng.choice(['', 'python', 'java', 'json title=x'])}\n" + "\n".join(lines) + "\n```"
-
-
-def markdown(rng: random.Random) -> str:
-    blocks = []
-    for _ in range(rng.choice([1, 4, 10, 25, 60])):
-        roll = rng.random()
-        if roll < 0.28:
-            title = rng.choice(NOUNS) + rng.choice(["说明", "规则", " & 流程", "（试行）", ""])
-            blocks.append(rng.choice([f"{'#' * rng.randint(1, 6)} {title}", f"{'#' * rng.randint(1, 3)} {title}",
-                                      f"## {title} ##", f"{title}\n{rng.choice(['===', '---'])}"]))
-        elif roll < 0.62:
-            blocks.append(paragraph(rng))
-        elif roll < 0.74:
-            blocks.append(bullets(rng))
-        elif roll < 0.82:
-            blocks.append(table(rng))
-        elif roll < 0.86:
-            blocks.append(html_table(rng))
-        elif roll < 0.92:
-            blocks.append(code(rng))
-        elif roll < 0.95:
-            blocks.append(f"![{rng.choice(NOUNS)}图](https://example.com/{rng.randint(1, 99)}.{rng.choice(['png', 'jpg', 'svg', 'bmp'])}"
-                          + rng.choice([")", ' "图片标题")']))
-        elif roll < 0.98:
-            blocks.append("> " + paragraph(rng, 5).replace("\n", "\n> "))
-        else:
-            blocks.append(rng.choice(["---", "<div>片段</div>", "<!-- 注释 -->"]))
-    return "\n\n".join(blocks) + rng.choice(["", "\n", "\n\n"])
-
-
-def plain(rng: random.Random) -> str:
-    lines = []
-    for _ in range(rng.choice([1, 10, 60, 200])):
-        roll = rng.random()
-        if roll < 0.15:
-            lines.append("")
-        elif roll < 0.2:
-            lines.append("    " + sentence(rng))
-        elif roll < 0.25:
-            lines.append(f"{rng.randint(1, 20)}、{sentence(rng)}")
-        elif roll < 0.3:
-            lines.append(rng.choice(URLS))
-        else:
-            lines.append("".join(sentence(rng) for _ in range(rng.choice([1, 1, 3, 12]))))
-    text = rng.choice(["\n", "\n", "\r\n"]).join(lines)
-    return text.replace("。", "").replace("！", "") if rng.random() < 0.2 else text
 
 
 # ------------------------------------------------------------------ 其它格式
@@ -453,17 +331,12 @@ def main() -> None:
             convert(raw, "xlsx", raw.name)
             convert(raw, "xls", f"excel-{name}.xls")
         for name, source, targets in [
-            ("office", HTML.format(charset="utf-8"), ["docx:MS Word 2007 XML", "doc", "rtf", "odt"]),
+            ("office", HTML.format(charset="utf-8"), ["docx:MS Word 2007 XML", "rtf"]),
         ]:
             page = Path(work) / f"{name}.html"
             page.write_text(source, encoding="utf-8")
             for target in targets:
-                if target != "odt":
-                    convert_writer(page, target, f"{name}.{target.split(':')[0]}")
-        slides = Path(work) / "slides.fodp"
-        slides.write_text(FODP, encoding="utf-8")
-        convert(slides, "pptx", "slides.pptx")
-        convert(slides, "ppt", "slides.ppt")
+                convert_writer(page, target, f"{name}.{target.split(':')[0]}")
 
     text("syntax.md", SYNTAX)
     text("bom.md", "\ufeff# 带 BOM 的标题\n\n正文。\n")
@@ -501,12 +374,7 @@ def main() -> None:
     text("script.py", "print('hello')\n")
     (FILES / "mineru-result.zip").write_bytes(mineru_zip())
 
-    rng = random.Random(SEED)
-    cases = [{"name": f"random-{i:03d}.md", "text": markdown(rng)} for i in range(200)]
-    cases += [{"name": f"random-{i:03d}.txt", "text": plain(rng)} for i in range(200, 300)]
-    raw = json.dumps(cases, ensure_ascii=False).encode()
-    (TARGET / "random.json.gz").write_bytes(gzip.compress(raw, mtime=0))
-    print(f"文件 {len(list(FILES.iterdir()))} 个，随机样本 {len(cases)} 份，共 {len(raw) // 1024} KB")
+    print(f"文件 {len(list(FILES.iterdir()))} 个")
 
 
 def convert_writer(page: Path, target: str, name: str) -> None:
@@ -519,15 +387,6 @@ def convert_writer(page: Path, target: str, name: str) -> None:
         )
         shutil.copy(next(Path(work).glob(f"{page.stem}.{target.split(':')[0]}")), FILES / name)
 
-
-FODP = """<?xml version="1.0" encoding="UTF-8"?>
-<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
- xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
- xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" office:version="1.3"
- office:mimetype="application/vnd.oasis.opendocument.presentation"><office:body><office:presentation>
-<draw:page draw:name="1"><draw:frame svg:width="10cm" svg:height="3cm" svg:x="1cm" svg:y="1cm"><draw:text-box>
-<text:p>商家培训</text:p></draw:text-box></draw:frame></draw:page></office:presentation></office:body></office:document>
-"""
 
 if __name__ == "__main__":
     main()

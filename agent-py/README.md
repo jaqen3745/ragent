@@ -62,8 +62,8 @@ uv run pytest                        # 单测，本机就能跑
 ```bash
 scripts/remote.sh setup              # 首次准备
 scripts/remote.sh run bash -c 'uv sync && scripts/infra.sh build && scripts/infra.sh up && scripts/infra.sh restore \
-  && scripts/infra.sh model && scripts/infra.sh agent && scripts/infra.sh agent 9092 \
-  && scripts/infra.sh java && scripts/infra.sh java 9190 9092 \
+  && scripts/infra.sh model && scripts/infra.sh ingest && scripts/infra.sh agent && scripts/infra.sh agent 9093 \
+  && scripts/infra.sh java && scripts/infra.sh java 9190 9093 \
   && RAGENT_AGENT_URL=http://127.0.0.1:9090 RAGENT_AGENT_URL_2=http://127.0.0.1:9190 \
      RAGENT_MODEL_URL=http://127.0.0.1:18080 RAGENT_TEST_DB=1 uv run pytest'
 ```
@@ -114,7 +114,7 @@ uv run python -m ragent_agent.evaluation cases.jsonl --modes rag,react,task --re
 
 - `docs/contract.md`：前端依赖的接口行为。
 - `docs/task.md`：任务自主的设计。
-- `tests/fixtures/scenarios/`、`retrieval.json`：对话和检索的完整结果，用例逐条比对。
+- `tests/fixtures/scenarios/`、`retrieval.json`、`eval.json`：对话、检索和评测接口的完整结果，用例逐条比对。
 - `tests/fixtures/ingest/`：入库的样本文件，`expected/` 是解析和分块的结果。样本由 `scripts/ingest_samples.py` 生成。
 - `tests/fixtures/*.dump`：测试库快照，`infra.sh restore` 还原。
 

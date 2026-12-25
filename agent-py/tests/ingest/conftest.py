@@ -9,36 +9,24 @@ import uuid
 from dataclasses import asdict
 
 import httpx
-import psycopg
 import pytest
 
 from ragent_agent.config import load_settings
 from tests.support.ingest_models import Control, vector
+from tests.support.java import Java, connect
 
 JAVA = os.environ.get("RAGENT_INGEST_JAVA_URL")
 FAKES = os.environ.get("RAGENT_INGEST_FAKES_URL", "http://127.0.0.1:18081")
 
-class Knowledge:
+
+class Knowledge(Java):
     """一个临时知识库，和查库的办法。"""
 
-    def __init__(self, client: httpx.AsyncClient, db: psycopg.AsyncConnection, dimension: int):
-        self.client = client
-        self.db = db
+    def __init__(self, java: Java, dimension: int):
+        super().__init__(java.client, java.db)
         self.dimension = dimension
         self.id = ""
         self.collection = ""
-
-    async def call(self, method: str, path: str, **options):
-        response = await self.client.request(method, "/api/ragent" + path, **options)
-        if not response.content:  # 意图树的修改接口，成功时什么都不返回
-            return None
-        body = response.json()
-        if body["code"] != "0":
-            raise AssertionError(body["message"])
-        return body.get("data")
-
-    async def rows(self, sql: str, *args) -> list[tuple]:
-        return await (await self.db.execute(sql, args)).fetchall()
 
     async def upload(self, name: str, data: bytes | str = b"", spec: dict | None = None, **fields) -> str:
         form = {"sourceType": "file", "processMode": "chunk"} | fields
@@ -138,18 +126,10 @@ class Knowledge:
 
 @pytest.fixture
 async def kb():
-    settings = load_settings()
-    async with (
-        httpx.AsyncClient(base_url=JAVA, timeout=60) as client,
-        await psycopg.AsyncConnection.connect(**settings.pg_params, autocommit=True) as db,
-    ):
-        kb = Knowledge(client, db, int(settings.get("rag.default.dimension")))
-        login = await kb.call("POST", "/auth/login", json={"username": "admin", "password": "admin"})
-        client.headers["Authorization"] = login["token"]
-        name = kb.collection = f"flow{uuid.uuid4().hex[:10]}"
-        body = {"name": name, "collectionName": name, "embeddingModel": settings.ai.embedding.default_model}
-        await kb.call("POST", "/knowledge-base", json=body)
-        [[kb.id]] = await kb.rows("SELECT id FROM t_knowledge_base WHERE collection_name = %s", name)
+    async with connect(JAVA) as java:
+        kb = Knowledge(java, int(load_settings().get("rag.default.dimension")))
+        kb.collection = f"flow{uuid.uuid4().hex[:10]}"
+        kb.id = await kb.create_kb(kb.collection, kb.collection)
         await kb.fake(**asdict(Control()))
         yield kb
         await kb.fake(**asdict(Control()))

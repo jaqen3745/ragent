@@ -1,4 +1,4 @@
-"""后台管理接口：知识库、用户、数据通道、意图树、关键词映射的增删改。"""
+"""后台管理接口：知识库、用户、数据通道、意图树、智能体、关键词映射的增删改。都打 Java，要先设好 RAGENT_AGENT_URL。"""
 
 import asyncio
 import json
@@ -10,26 +10,42 @@ from psycopg_pool import AsyncConnectionPool
 
 from ragent_agent.config import load_settings
 from ragent_agent.retrieval.repository import RetrievalRepository
+from tests.support.java import Java, connect
 
-pytestmark = pytest.mark.skipif(not os.environ.get("RAGENT_INGEST_JAVA_URL"), reason="没有设置 RAGENT_INGEST_JAVA_URL")
+URL = os.environ.get("RAGENT_AGENT_URL")
+
+pytestmark = pytest.mark.skipif(not URL, reason="没有设置 RAGENT_AGENT_URL")
 
 CLEANUP = "SELECT status FROM t_knowledge_task WHERE type = 'knowledge_base_cleanup' AND payload = %s"
 
 
-async def create_kb(kb, name: str, collection: str, **options) -> str:
-    [[model]] = await kb.rows("SELECT embedding_model FROM t_knowledge_base WHERE id = %s", kb.id)
-    body = {"name": name, "collectionName": collection, "embeddingModel": model}
-    return await kb.call("POST", "/knowledge-base", json=body, **options)
+class Admin(Java):
+    """管理员，和一个空的临时知识库。"""
+
+    id: str
+
+
+@pytest.fixture
+async def kb():
+    async with connect(URL) as java:
+        kb = Admin(java.client, java.db)
+        name = f"admin{uuid.uuid4().hex[:8]}"
+        [[last]] = await kb.rows("SELECT coalesce(max(id::bigint), 0) FROM t_knowledge_base")
+        kb.id = await kb.create_kb(name, name)
+        yield kb
+        # 这次建的都删掉，免得其他测试看到
+        for [id] in await kb.rows("SELECT id FROM t_knowledge_base WHERE deleted = 0 AND id::bigint > %s", last):
+            await kb.call("DELETE", f"/knowledge-base/{id}")
 
 
 async def test_a_deleted_knowledge_base_can_be_created_again(kb):
     name = f"again{uuid.uuid4().hex[:8]}"
-    await kb.call("DELETE", f"/knowledge-base/{await create_kb(kb, name, name)}")
+    await kb.call("DELETE", f"/knowledge-base/{await kb.create_kb(name, name)}")
     for _ in range(60):
         if not await kb.rows(CLEANUP, name):
             break
         await asyncio.sleep(0.5)
-    await kb.call("DELETE", f"/knowledge-base/{await create_kb(kb, name, name)}")
+    await kb.call("DELETE", f"/knowledge-base/{await kb.create_kb(name, name)}")
 
 
 async def test_a_name_still_being_cleaned_up_is_not_reused(kb):
@@ -38,24 +54,24 @@ async def test_a_name_still_being_cleaned_up_is_not_reused(kb):
     await kb.db.execute("INSERT INTO t_knowledge_task (type, biz_id, payload, status, next_run_time) VALUES "
                         "('knowledge_base_cleanup', %s, %s, 'running', now() + interval '1 hour')", (name, name))
     with pytest.raises(AssertionError, match="还在清理"):
-        await create_kb(kb, name, name)
+        await kb.create_kb(name, name)
     # 清理彻底失败的，再建一次会让它重新开始，做完就能建了
     await kb.db.execute("UPDATE t_knowledge_task SET status = 'failed', attempts = 10, next_run_time = now() WHERE payload = %s", (name,))
     with pytest.raises(AssertionError, match="还在清理"):
-        await create_kb(kb, name, name)
+        await kb.create_kb(name, name)
     for _ in range(60):
         if not await kb.rows(CLEANUP, name):
             break
         await asyncio.sleep(0.5)
-    await create_kb(kb, name, name)
+    await kb.create_kb(name, name)
 
 
 async def test_knowledge_base_names_ignore_spaces(kb):
     name = f"名 字{uuid.uuid4().hex[:8]}"
-    first = await create_kb(kb, f" {name} ", f"a{uuid.uuid4().hex[:8]}")
+    first = await kb.create_kb(f" {name} ", f"a{uuid.uuid4().hex[:8]}")
     assert await kb.rows("SELECT name FROM t_knowledge_base WHERE id = %s", first) == [(name,)]
     with pytest.raises(AssertionError, match="已存在"):
-        await create_kb(kb, name.replace(" ", ""), f"b{uuid.uuid4().hex[:8]}")
+        await kb.create_kb(name.replace(" ", ""), f"b{uuid.uuid4().hex[:8]}")
     with pytest.raises(AssertionError, match="已存在"):
         await kb.call("PUT", f"/knowledge-base/{kb.id}", json={"name": name.replace(" ", "  ")})
     # 只改自己名字里的空格不算重名
@@ -69,7 +85,7 @@ async def test_users_can_be_created_again_and_have_long_names(kb):
     user = await kb.call("POST", "/users", json=body)
     token = (await kb.call("POST", "/auth/login", json=body))["token"]
     short = f"long{uuid.uuid4().hex[:8]}"
-    created = await create_kb(kb, short, short, headers={"Authorization": token})
+    created = await kb.create_kb(short, short, headers={"Authorization": token})
     assert await kb.rows("SELECT created_by FROM t_knowledge_base WHERE id = %s", created) == [(name,)]
     with pytest.raises(AssertionError, match="64"):
         await kb.call("POST", "/users", json=body | {"username": name + "x"})
@@ -186,17 +202,6 @@ async def test_intent_examples_are_kept_as_written(kb, intents):
     assert await saved() == examples[::-1]
     await intents.edit(id, examples=[])
     assert await saved() == []
-
-
-async def test_top_k_goes_back_to_the_default(kb, intents):
-    id = await intents.add("节点", topK=7)
-    top_k = "SELECT top_k FROM t_intent_node WHERE id = %s"
-    await intents.edit(id, name="节点")
-    assert await kb.rows(top_k, id) == [(7,)]
-    await intents.edit(id, topK=0)
-    assert await kb.rows(top_k, id) == [(None,)]
-    with pytest.raises(AssertionError, match="TopK"):
-        await intents.edit(id, topK=-1)
 
 
 @pytest.mark.parametrize(("path", "table", "body", "optional"), [

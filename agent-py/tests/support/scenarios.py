@@ -60,7 +60,7 @@ for simple in ("plain", "search", "parallel", "max_iters", "unknown_tool", "mask
 
 
 def decide(name: str, approved: bool):
-    """弹出确认卡片后同意或拒绝。"""
+    """弹出确认卡片后同意或拒绝。同一批里还有一个不用确认的调用。"""
 
     async def run(users: Users) -> Record:
         asked = await users.me.chat(SCENARIOS[name].question)
@@ -77,8 +77,6 @@ def decide(name: str, approved: bool):
     REGISTRY[name] = run
 
 
-decide("approve", True)
-decide("deny", False)
 decide("mixed_approve", True)
 decide("mixed_deny", False)
 

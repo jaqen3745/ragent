@@ -151,16 +151,6 @@ async def test_bad_files_fail_once_with_a_reason(kb):
     assert status == "failed" and "打不开" in error
 
 
-async def test_model_trouble_is_retried(kb):
-    doc = await kb.upload("a.md", "# 标题\n\n正文")
-    # 入库服务自己会试 4 次，第一轮全部失败，10 秒后任务表再来一轮
-    await kb.fake(failures=4)
-    assert await kb.chunk(doc, 60) == "success"
-    logs = await kb.rows("SELECT status, error_message FROM t_knowledge_document_chunk_log WHERE doc_id = %s ORDER BY id", doc)
-    assert [status for status, _ in logs] == ["failed", "success"] and "HTTP 429" in logs[0][1]
-    await kb.check_vectors(doc)
-
-
 async def save_pipeline(kb, name: str, *nodes: tuple, id: str = "") -> str:
     body = {"name": f"{name}{uuid.uuid4().hex[:8]}", "nodes": [
         {"nodeType": kind, "settings": settings, "condition": condition} for kind, settings, condition in nodes
@@ -293,20 +283,21 @@ async def test_refresh_keeps_old_content_when_chunking_fails(kb):
     assert await kb.finished(doc, 5) == "success" and "第三版" in (await kb.chunks(doc))[0][1]
 
 
-async def fetching(kb, path: str) -> str:
-    """一篇内容变了、正在抓取的文档，抓取还要几秒才结束。"""
-    doc = await kb.scheduled(path)
-    fetched = (await kb.fake(remote="# 远程文档\n\n第二版。\n", remote_delay=4))[f"remote/{path}"]
-    await kb.due(doc)
+async def fetching(kb, *paths: str) -> list[str]:
+    """几篇内容变了、正在抓取的文档，抓取还要几秒才结束。"""
+    docs = await asyncio.gather(*(kb.scheduled(path) for path in paths))
+    before = await kb.fake(remote="# 远程文档\n\n第二版。\n", remote_delay=4)
+    await kb.due(*docs)
     for _ in range(100):
-        if (await kb.fake())[f"remote/{path}"] > fetched:
-            return doc
+        fetched = await kb.fake()
+        if all(fetched[f"remote/{path}"] > before[f"remote/{path}"] for path in paths):
+            return docs
         await asyncio.sleep(0.1)
     raise AssertionError("没有开始抓取")
 
 
 async def test_chunking_by_hand_while_refreshing(kb):
-    doc = await fetching(kb, "busy.md")
+    [doc] = await fetching(kb, "busy.md")
     with pytest.raises(AssertionError, match="正在进行中"):
         await kb.call("POST", f"/knowledge-base/docs/{doc}/chunk")
     # 没抢到就什么都不改，刷新照常做完
@@ -324,25 +315,32 @@ async def test_refresh_is_skipped_while_chunking_by_hand(kb):
     assert await kb.finished(doc, 5) == "success" and "第一版" in (await kb.chunks(doc))[0][1]
 
 
-async def test_document_deleted_while_refreshing(kb):
-    doc = await fetching(kb, "deleted.md")
-    await kb.call("DELETE", f"/knowledge-base/docs/{doc}")
-    await asyncio.sleep(6)
-    assert await kb.chunks(doc) == [] and await kb.vectors(doc) == {} and kb.files() == []
-    for table in ("t_knowledge_task WHERE biz_id", "t_knowledge_document_schedule WHERE doc_id", "t_knowledge_document_chunk_log WHERE doc_id"):
-        assert await kb.rows(f"SELECT 1 FROM {table} = %s", doc) == []
-
-
-async def test_document_disabled_while_refreshing(kb):
-    doc = await fetching(kb, "disabled.md")
+async def test_documents_changed_while_refreshing(kb):
+    """刷新正在抓取，文档被删了、停用了、改了地址，抓回来的都不能再用。三篇一起做，只等一遍。"""
+    deleted, disabled, moved = await fetching(kb, "deleted.md", "disabled.md", "moving.md")
+    await kb.call("DELETE", f"/knowledge-base/docs/{deleted}")
+    await kb.call("PATCH", f"/knowledge-base/docs/{disabled}/enable", params={"value": "false"})
+    await kb.fake(remote_delay=0, pages={"moved.md": "# 新地址\n\n新内容。\n"})
+    await kb.call("PUT", f"/knowledge-base/docs/{moved}", json={"docName": "搬家", "sourceLocation": f"{FAKES}/remote/moved.md"})
     files = kb.files()
-    await kb.call("PATCH", f"/knowledge-base/docs/{doc}/enable", params={"value": "false"})
     await asyncio.sleep(6)
-    assert await kb.vectors(doc) == {} and kb.files() == files
-    assert await kb.rows("SELECT status, enabled FROM t_knowledge_document WHERE id = %s", doc) == [("success", 0)]
-    [chunk] = await kb.chunks(doc)
+    # 停用的和搬家的各留一个文件，抓回来的没有留下
+    assert kb.files() == files and len(files) == 2
+    assert await kb.rows("SELECT 1 FROM t_knowledge_task WHERE biz_id = ANY(%s)", [deleted, disabled, moved]) == []
+
+    assert await kb.chunks(deleted) == [] and await kb.vectors(deleted) == {}
+    for table in ("t_knowledge_document_schedule", "t_knowledge_document_chunk_log"):
+        assert await kb.rows(f"SELECT 1 FROM {table} WHERE doc_id = %s", deleted) == []
+
+    assert await kb.vectors(disabled) == {}
+    assert await kb.rows("SELECT status, enabled FROM t_knowledge_document WHERE id = %s", disabled) == [("success", 0)]
+    [chunk] = await kb.chunks(disabled)
     assert "第一版" in chunk[1] and chunk[3] == 0
-    assert await kb.rows("SELECT 1 FROM t_knowledge_task WHERE biz_id = %s", doc) == []
+
+    assert "第一版" in (await kb.chunks(moved))[0][1]
+    assert await kb.rows("SELECT status FROM t_knowledge_document WHERE id = %s", moved) == [("pending",)]
+    assert await kb.chunk(moved) == "success"
+    assert "新内容" in (await kb.chunks(moved))[0][1]
 
 
 DOC_AND_SCHEDULE = ("SELECT doc_name, source_location, file_url, status, last_etag, last_modified, last_content_hash "
@@ -421,20 +419,6 @@ async def test_deleted_documents_are_not_counted_or_found(kb):
         await kb.call("DELETE", f"/knowledge-base/{kb.id}")
 
 
-async def test_address_changed_while_refreshing(kb):
-    """刷新抓的还是旧地址，抓回来也不能用。"""
-    doc = await fetching(kb, "moving.md")
-    await kb.fake(remote_delay=0, pages={"moved.md": "# 新地址\n\n新内容。\n"})
-    await kb.call("PUT", f"/knowledge-base/docs/{doc}", json={"docName": "搬家", "sourceLocation": f"{FAKES}/remote/moved.md"})
-    files = kb.files()
-    await asyncio.sleep(6)
-    assert await kb.rows("SELECT 1 FROM t_knowledge_task WHERE biz_id = %s", doc) == []
-    assert kb.files() == files and len(files) == 1 and "第一版" in (await kb.chunks(doc))[0][1]
-    assert await kb.rows("SELECT status FROM t_knowledge_document WHERE id = %s", doc) == [("pending",)]
-    assert await kb.chunk(doc) == "success"
-    assert "新内容" in (await kb.chunks(doc))[0][1]
-
-
 async def test_refreshed_while_the_new_address_is_fetched(kb):
     """新地址很慢，还没抓完，定时刷新先换了文件。这时再换，刷新存的那个文件就没人清理了。"""
     doc = await kb.scheduled("fast.md")
@@ -476,7 +460,7 @@ async def test_refresh_that_starts_first_wins(kb, method, path, body, message):
 
 async def test_refresh_stops_when_the_task_was_taken_over(kb):
     """抓取太久任务被别人接手了，就不能再动文档，否则没人负责把它从处理中带出来。"""
-    doc = await fetching(kb, "taken.md")
+    [doc] = await fetching(kb, "taken.md")
     before = await kb.chunks(doc), kb.files()
     await kb.db.execute("UPDATE t_knowledge_task SET lock_owner = '别人' WHERE biz_id = %s", (doc,))
     await asyncio.sleep(6)

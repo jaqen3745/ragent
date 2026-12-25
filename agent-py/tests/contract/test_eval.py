@@ -1,6 +1,5 @@
-"""检索评测接口，经 Java 转给 Python。结果和录下的样本比对。"""
+"""检索评测接口，经 Java 转给 Python。检索得对不对由 tests/retrieval 看，这里只看接口给的内容。"""
 
-import asyncio
 import os
 
 import pytest
@@ -12,32 +11,17 @@ from tests.support import recorded
 from tests.support.client import AgentClient
 
 URL = os.environ.get("RAGENT_AGENT_URL")
-CASES = recorded.load("retrieval.json")
+QUESTION = "AirPods 拆封后是否支持七天无理由退货"
 
 pytestmark = pytest.mark.skipif(not URL, reason="没有设置 RAGENT_AGENT_URL")
 
 
-async def collect() -> dict:
+async def test_same_as_recorded():
     async with Redis(**load_settings().redis_params) as redis:
         client = AgentClient(URL, await login(redis, ADMIN))
-        slots = asyncio.Semaphore(4)
-
-        async def ask(question: str) -> dict:
-            async with slots:
-                return (await client.call("GET", "/rag/eval", params={"question": question})).json["data"]
-
-        answers = await asyncio.gather(*(ask(question) for question in CASES))
+        mine = (await client.call("GET", "/rag/eval", params={"question": QUESTION})).json["data"]
         await client.close()
-        return dict(zip(CASES, answers, strict=True))
-
-
-@pytest.fixture(scope="module")
-def actual() -> dict:
-    return asyncio.run(collect())
-
-
-@pytest.mark.parametrize("question", CASES, ids=lambda question: question[:20])
-def test_same_as_recorded(actual, question):
-    mine = actual[question]
     assert mine.pop("latencyMs") >= 0
-    recorded.check("retrieval.json", mine, question, "eval")
+    # 和对话时用的是同一套检索
+    assert mine["retrievedChunkIds"] == recorded.load("retrieval.json")[QUESTION]["chunks"]
+    recorded.check("eval.json", mine)

@@ -41,8 +41,8 @@ async def collect() -> dict:
             found = await space.search(question)
             requests = (await http.get(f"{MODEL_URL}/_requests")).json()
             out[question] = {
+                "chunks": [chunk.id for chunk in found.chunks],
                 "text": render_evidence(found.chunks, found.rules, include_doc_name=options.include_doc_name),
-                "chunk_ids": [chunk.id for chunk in found.chunks],
                 "missed": [r["kind"] for r in requests if r.get("miss")],
             }
     return out
@@ -55,8 +55,6 @@ def actual() -> dict:
 
 @pytest.mark.parametrize("question", CASES, ids=lambda question: question[:20])
 def test_same_as_recorded(actual, question):
-    mine, scored = actual[question], CASES[question]["eval"]
-    assert mine["missed"] == [], "发给模型的请求变了"
-    # 评测接口看到的，和对话时用的是同一次检索
-    assert mine["chunk_ids"] == scored["retrievedChunkIds"]
-    recorded.check("retrieval.json", mine["text"], question, "result")
+    mine = actual[question]
+    assert mine.pop("missed") == [], "发给模型的请求变了"
+    recorded.check("retrieval.json", mine, question)
