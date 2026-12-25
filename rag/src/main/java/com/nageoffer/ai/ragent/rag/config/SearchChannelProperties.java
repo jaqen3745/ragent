@@ -78,7 +78,7 @@ public class SearchChannelProperties {
     public static class Channels {
 
         /**
-         * 单个子问题检索超时（毫秒），超过按没有结果处理
+         * 单次检索超时（毫秒），超过按没有结果处理
          */
         private long timeoutMs = 15_000;
     }

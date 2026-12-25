@@ -123,14 +123,16 @@ class KnowledgeSpace:
     # ---------------------------------------------------------------- 检索
     async def search(self, query: str = "", keywords: Sequence[str] = (), within: Range = Range(),
                      limit: int | None = None) -> Found:
-        """按给的原样查，不改写。query 按意思找，keywords 找正文里真的出现这些词的，两个都给就合起来精排。
+        """query 按意思找，keywords 找正文里真的出现这些词的，两个都给就合起来精排。
+
+        只有 query 里配置过的术语会换成资料里的说法。keywords 要原样找，换了反而找不到正文里本来就那么写的。
 
         什么都没找到、又有哪一路没查成时，抛 SearchFailed：没查成和没有是两回事。
         """
         limit = limit or self._settings.top_k
         mappings, collections = await asyncio.gather(self._retrieval.term_mappings(), self._collections(within))
         query = normalize_terms(query.strip(), mappings)
-        words = _words(normalize_terms(word, mappings) for word in keywords)
+        words = _words(keywords)
         with self._tracing.stage("knowledge_search") as stage:
             self._tracing.content(stage.span, input={"query": query, "keywords": words, "limit": limit})
             by_meaning, by_words = await asyncio.gather(

@@ -132,6 +132,13 @@ async def test_query_is_used_as_written_apart_from_terms():
     assert len((await space().search("年休", limit=12)).chunks) == 12
 
 
+async def test_terms_are_not_swapped_in_keywords():
+    router, knowledge = Router(scores={0: 0.9}), Knowledge()
+    await space(router, knowledge=knowledge).search("年休几天", ["年休"])
+    # 按意思查的换成资料里的说法，关键词照原样找
+    assert {text for _, text in router.asked} == {"年休假几天"} and knowledge.words == ["年休"]
+
+
 async def test_each_collection_is_searched_with_its_own_model():
     router = Router(scores={0: 0.9})
     found = (await space(router).search("q", limit=20)).chunks

@@ -161,7 +161,7 @@ public class QueryTermMappingAdminServiceImpl implements QueryTermMappingAdminSe
     }
 
     /**
-     * 真正做匹配的是 agent-py 的 {@code retrieval/rewrite.py}，写错的正则在那边只会被跳过，所以保存时就拦下
+     * 真正做匹配的是 agent-py 的 {@code retrieval/terms.py}，写错的正则在那边只会被跳过，所以保存时就拦下
      */
     private static void validateMatching(QueryTermMappingDO record) {
         int type = record.getMatchType();

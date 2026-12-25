@@ -21,7 +21,7 @@ def render_evidence(
     groups: dict[str, list[Chunk]] = {}
     seen = set()
     for chunk in chunks:
-        # 多个子问题可能召回同一段，只出一次
+        # 同一段给了两次时只出一次
         key = (chunk.doc_id or chunk.id, chunk.index, chunk.text)
         if key not in seen:
             seen.add(key)
